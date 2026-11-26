@@ -11,8 +11,8 @@ interface EasyAssetsLogoProps {
 }
 
 /**
- * EasyAssets geometric portfolio-prism mark: three ascending asset strata
- * enclosed in a precision chamfered frame.
+ * EasyAssets geometric "EA" monogram: precision rounded square with
+ * electric-blue-to-emerald gradient stroke + optically kerned wordmark.
  */
 export function EasyAssetsLogo({
   size = 34,
@@ -20,7 +20,11 @@ export function EasyAssetsLogo({
   className,
   wordmarkClassName,
 }: EasyAssetsLogoProps) {
-  const gradId = useId();
+  const uid = useId();
+  const strokeGradId = `${uid}-stroke`;
+  const fillGradId = `${uid}-fill`;
+  const accentGradId = `${uid}-accent`;
+
   return (
     <span className={cn("inline-flex items-center gap-2.5 select-none", className)}>
       <svg
@@ -33,49 +37,84 @@ export function EasyAssetsLogo({
         className="shrink-0"
       >
         <defs>
-          <linearGradient id={gradId} x1="6" y1="58" x2="58" y2="6" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="var(--color-gradient-start)" />
-            <stop offset="55%" stopColor="var(--color-gradient-mid)" />
-            <stop offset="100%" stopColor="var(--color-gradient-end)" />
+          <linearGradient id={fillGradId} x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="var(--color-surface-dark-2)" />
+            <stop offset="100%" stopColor="var(--color-bg-dark)" />
+          </linearGradient>
+          <linearGradient id={strokeGradId} x1="6" y1="58" x2="58" y2="6" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="var(--color-primary)" />
+            <stop offset="55%" stopColor="var(--ea-chart-2)" />
+            <stop offset="100%" stopColor="var(--color-accent-emerald)" />
+          </linearGradient>
+          <linearGradient id={accentGradId} x1="33" y1="35" x2="46" y2="35" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="var(--color-primary)" />
+            <stop offset="100%" stopColor="var(--color-accent-emerald)" />
           </linearGradient>
         </defs>
-        <rect x="4" y="4" width="56" height="56" rx="16" fill={`url(#${gradId})`} />
+
+        {/* Rounded square frame with gradient hairline stroke */}
+        <rect x="4" y="4" width="56" height="56" rx="15" fill={`url(#${fillGradId})`} />
         <rect
           x="5"
           y="5"
           width="54"
           height="54"
-          rx="15"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="1.5"
+          rx="14"
+          stroke={`url(#${strokeGradId})`}
+          strokeWidth="2.2"
         />
-        {/* Stylised ascending asset strata + diamond anchor */}
+        <rect
+          x="8.5"
+          y="8.5"
+          width="47"
+          height="47"
+          rx="11"
+          stroke="rgba(255,255,255,0.07)"
+          strokeWidth="1"
+        />
+
+        {/* Geometric "E" */}
         <path
-          d="M17 41.5L27.5 31L35.5 37L47 21.5"
+          d="M28.5 22H17.5V42H28.5"
           stroke="var(--color-text-main)"
-          strokeWidth="3.6"
+          strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
-          d="M39.5 21.5H47V29"
+          d="M17.5 32H26.5"
           stroke="var(--color-text-main)"
-          strokeWidth="3.6"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+
+        {/* Geometric "A" */}
+        <path
+          d="M32.5 42L40 22L47.5 42"
+          stroke="var(--color-text-main)"
+          strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <rect x="16" y="45.5" width="9" height="4.5" rx="2.25" fill="rgba(250,250,250,0.68)" />
-        <rect x="27.5" y="42.5" width="9" height="7.5" rx="2.25" fill="rgba(250,250,250,0.84)" />
-        <rect x="39" y="38.5" width="9" height="11.5" rx="2.25" fill="var(--color-text-main)" />
+        <path
+          d="M35.5 35.5H44.5"
+          stroke={`url(#${accentGradId})`}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
       </svg>
+
       {showWordmark && (
         <span
           className={cn(
-            "font-heading text-lg font-bold tracking-tight text-[var(--ea-ink)]",
+            "font-heading text-[1.125rem] font-semibold tracking-[-0.035em] text-[var(--ea-ink)] leading-none",
             wordmarkClassName
           )}
         >
-          Easy<span className="text-primary">Assets</span>
+          Easy
+          <span className="font-bold tracking-[-0.03em] text-[var(--ea-primary-text)] ml-[0.5px]">
+            Assets
+          </span>
         </span>
       )}
     </span>

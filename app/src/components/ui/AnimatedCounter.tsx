@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { useMotionValue, useReducedMotion, useSpring } from "framer-motion";
 import { formatCurrency } from "@/lib/currency";
+import { MOTION } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 interface AnimatedCounterProps {
   value: number;
@@ -17,7 +18,9 @@ interface AnimatedCounterProps {
 }
 
 /**
- * RequestAnimationFrame-driven numeric counter with tabular numerals and reduced-motion support.
+ * Spring-driven numeric counter with tabular numerals.
+ * Re-animates only when `value` changes meaningfully (ignores unchanged SWR revalidations)
+ * and resolves instantaneously when `prefers-reduced-motion` is enabled.
  */
 export function AnimatedCounter({
   value,
@@ -26,48 +29,48 @@ export function AnimatedCounter({
   decimals,
   prefix = "",
   suffix = "",
-  durationMs = 560,
   className,
 }: AnimatedCounterProps) {
   const prefersReduced = useReducedMotion();
   const [display, setDisplay] = useState<number>(value);
-  const prevRef = useRef<number>(0);
+  const lastTargetRef = useRef<number>(0);
+  const mountedRef = useRef(false);
+
+  const mv = useMotionValue(0);
+  const springVal = useSpring(mv, MOTION.countUp.spring);
+
+  useEffect(() => {
+    const unsub = springVal.on("change", (latest) => {
+      setDisplay(latest);
+    });
+    return () => unsub();
+  }, [springVal]);
 
   useEffect(() => {
     if (prefersReduced) {
-      setTimeout(() => {
-        setDisplay(value);
-        prevRef.current = value;
-      }, 0);
-      return;
-    }
-
-    const from = prevRef.current;
-    const delta = value - from;
-    if (Math.abs(delta) < 0.001) {
+      lastTargetRef.current = value;
+      mv.jump(value);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDisplay(value);
+      mountedRef.current = true;
       return;
     }
 
-    let rafId = 0;
-    const startTime = performance.now();
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      lastTargetRef.current = value;
+      mv.jump(0);
+      mv.set(value);
+      return;
+    }
 
-    const tick = (now: number) => {
-      const elapsed = now - startTime;
-      const t = Math.min(elapsed / durationMs, 1);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(from + delta * eased);
-      if (t < 1) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        prevRef.current = value;
-        setDisplay(value);
-      }
-    };
+    if (Math.abs(value - lastTargetRef.current) < 0.001) {
+      return;
+    }
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [value, durationMs, prefersReduced]);
+    lastTargetRef.current = value;
+    mv.set(value);
+  }, [value, prefersReduced, mv]);
 
   const text = currency
     ? formatCurrency(display, currency, { compact, decimals })

@@ -1,4 +1,5 @@
 import { addDaysIso, getMonthBounds, shiftMonthKey, toIsoDate, toMonthKey } from "@/lib/dateUtils";
+import { ACCOUNT_TAG_COLORS } from "@/lib/design-tokens";
 import { computeHealthScore, computePercentDelta } from "@/lib/finance-math";
 import { synthesizeFinancialInsights } from "@/lib/insights-engine";
 import type { DashboardSummary } from "@/lib/types";
@@ -174,9 +175,9 @@ export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: st
     healthScore: healthBreakdown.score,
     healthBreakdown,
     accounts: [
-      { id: 1, name: "City Bank Savings", type: "bank", currency, balance: 390000, colorTag: "#136dec" },
-      { id: 2, name: "bKash Wallet", type: "mobile_wallet", currency, balance: 52000, colorTag: "#10b981" },
-      { id: 3, name: "Cash Reserve", type: "cash", currency, balance: 43000, colorTag: "#FFB800" },
+      { id: 1, name: "City Bank Savings", type: "bank", currency, balance: 390000, colorTag: ACCOUNT_TAG_COLORS.primary },
+      { id: 2, name: "bKash Wallet", type: "mobile_wallet", currency, balance: 52000, colorTag: ACCOUNT_TAG_COLORS.emerald },
+      { id: 3, name: "Cash Reserve", type: "cash", currency, balance: 43000, colorTag: ACCOUNT_TAG_COLORS.amber },
     ],
     budgets,
     categoryBreakdown,

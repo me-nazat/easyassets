@@ -57,7 +57,7 @@
   },
   "auth": {
     "signInTitle": "Welcome back to EasyAssets",
-    "signInSubtitle": "Access your encrypted financial command center.",
+    "signInSubtitle": "Sign in to your encrypted personal finance ledger.",
     "registerTitle": "Create your EasyAssets vault",
     "registerSubtitle": "Start tracking every asset, budget, and goal with BDT-first precision.",
     "continueGuest": "Continue in guest preview"

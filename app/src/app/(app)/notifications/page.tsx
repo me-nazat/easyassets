@@ -1,13 +1,15 @@
 "use client";
 
 import useSWR from "swr";
-import { BellIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 
 interface NotifRow {
   id: number;
@@ -43,26 +45,30 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Alerts &amp; Notifications
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Budget thresholds, renewal reminders, and security alerts.
-          </p>
-        </div>
-        {items.some((i) => !i.read) ? (
-          <Button size="sm" variant="secondary" onClick={markAll} leftIcon={<CheckIcon className="h-4 w-4" />}>
-            Mark all read
-          </Button>
-        ) : null}
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+        eyebrow="System"
+        title="Alerts & Notifications"
+        subtitle="Budget thresholds, renewal reminders, and security alerts."
+        actions={
+          items.some((i) => !i.read) ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={markAll}
+              leftIcon={<MaterialIcon name="check" size={20} />}
+            >
+              Mark all read
+            </Button>
+          ) : null
+        }
+      />
+      </PageSection>
 
       {items.length === 0 ? (
         <EmptyState
-          icon={<BellIcon className="h-6 w-6" />}
+          icon={<MaterialIcon name="notifications" size={20} />}
           title="All caught up"
           description="You have zero unread budget or renewal alerts."
         />
@@ -89,6 +95,6 @@ export default function NotificationsPage() {
           ))}
         </div>
       )}
-    </div>
+    </PageIntro>
   );
 }

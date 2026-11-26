@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { EA_EASE } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
 
 export interface ProgressBarProps {
   value: number;
@@ -27,33 +27,37 @@ export function ProgressBar({
     tone !== "auto"
       ? tone
       : ratio >= 1
-      ? "rose"
-      : ratio >= 0.85
-      ? "amber"
-      : "emerald";
+        ? "rose"
+        : ratio >= 0.85
+          ? "amber"
+          : "emerald";
 
-  const barColor = {
-    primary: "bg-primary",
-    emerald: "bg-accent-emerald",
+  const barFill = {
+    primary: "bg-[linear-gradient(90deg,var(--color-primary),var(--color-accent-emerald))]",
+    emerald: "bg-[linear-gradient(90deg,var(--color-primary),var(--color-accent-emerald))]",
     amber: "bg-accent-amber",
     rose: "bg-accent-rose",
   }[resolvedTone];
 
   return (
-    <div className={cn("space-y-1", className)}>
+    <div className={cn("space-y-1.5", className)}>
       <div
         role="progressbar"
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="h-2 w-full overflow-hidden rounded-full bg-[var(--ea-surface-2)]"
+        className="h-2 w-full overflow-hidden rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]"
       >
         <motion.div
           initial={reduced ? false : { scaleX: 0 }}
           animate={{ scaleX: ratio }}
-          transition={reduced ? { duration: 0.01 } : { duration: 0.55, ease: EA_EASE }}
+          transition={
+            reduced
+              ? INSTANT_TRANSITION
+              : { duration: MOTION.durations.large, ease: MOTION.easings.emphasized }
+          }
           style={{ transformOrigin: "left center" }}
-          className={cn("h-full w-full rounded-full", barColor)}
+          className={cn("h-full w-full rounded-[var(--radius-pill)]", barFill)}
         />
       </div>
       {showLabel ? (

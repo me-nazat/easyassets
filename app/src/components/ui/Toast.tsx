@@ -11,8 +11,8 @@ export function AppToaster() {
       toastOptions={{
         classNames: {
           toast:
-            "!rounded-2xl !border !border-[var(--ea-border-strong)] !bg-[var(--ea-surface)] !text-[var(--ea-ink)] !shadow-lg",
-          description: "!text-[var(--ea-ink-secondary)]",
+            "!rounded-[var(--ea-radius-md)] !border !border-[var(--ea-border-strong)] !bg-[var(--ea-surface-2)] !text-[var(--ea-ink)] !shadow-[var(--ea-elev-3)]",
+          description: "!text-[var(--ea-ink-muted)]",
         },
       }}
     />

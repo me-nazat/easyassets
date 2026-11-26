@@ -2,16 +2,6 @@
 
 import { useMemo, useState } from "react";
 import useSWR from "swr";
-import { motion, useReducedMotion } from "framer-motion";
-import {
-  CalendarDaysIcon,
-  CheckIcon,
-  DocumentDuplicateIcon,
-  PencilSquareIcon,
-  PlusIcon,
-  TrashIcon,
-  XMarkIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
@@ -22,7 +12,6 @@ import {
   toMonthKey,
 } from "@/lib/dateUtils";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
-import { fadeUpVariants, staggerParentVariants } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { ActivityHeatmap } from "@/components/charts/ActivityHeatmap";
 import { CashFlowBarComparison } from "@/components/charts/WealthCharts";
@@ -31,9 +20,13 @@ import { QuickAddModal } from "@/components/layout/QuickAddModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
+import { StatCard } from "@/components/ui/StatCard";
 import { toast } from "@/components/ui/Toast";
 
 interface TxItem {
@@ -64,19 +57,16 @@ const TX_CATEGORIES = [
 
 export default function MyMonthPage() {
   const { user, currency } = useApp();
-  const reduced = useReducedMotion();
   const currentMonth = toMonthKey();
   const [monthKey, setMonthKey] = useState(currentMonth);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
 
-  // DayDetailPopup create state
   const [newAmt, setNewAmt] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newCategory, setNewCategory] = useState("Food");
   const [newType, setNewType] = useState<"expense" | "earning">("expense");
 
-  // DayDetailPopup edit state
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editType, setEditType] = useState<"expense" | "earning">("expense");
   const [editAmt, setEditAmt] = useState("");
@@ -158,7 +148,6 @@ export default function MyMonthPage() {
     return { label: String(i + 1), income, expense };
   });
 
-  // MON-SUN alignment (0 = Monday, 6 = Sunday)
   const leadingEmptyDays = getMondayWeekdayIndex(start);
   const dayCells = Array.from({ length: daysInMonth }, (_, i) => {
     const dayStr = String(i + 1).padStart(2, "0");
@@ -263,104 +252,103 @@ export default function MyMonthPage() {
   }
 
   const dayList = selectedDay ? byDay.get(selectedDay) ?? [] : [];
+  const savingsRatio =
+    monthSummary.income > 0
+      ? Math.round(((monthSummary.income - monthSummary.expense) / monthSummary.income) * 100)
+      : 0;
 
   return (
-    <div className="space-y-6">
+    <PageIntro>
       {!user ? (
         <GuestGuard actionLabel="Sign in to create, edit, duplicate, and delete daily entries">
           <></>
         </GuestGuard>
       ) : null}
 
-      {/* Editorial oversized month wordmark + Controls */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ea-border)] pb-5">
-        <div>
-          <p className="font-display italic text-lg text-primary leading-none">
-            {activeMonthMeta.year}
-          </p>
-          <h1 className="font-heading text-4xl sm:text-5xl font-extrabold tracking-tight text-[var(--ea-ink)] leading-tight">
-            {activeMonthMeta.monthUpper}
-          </h1>
-          <p className="text-xs text-[var(--ea-ink-secondary)] mt-1">
-            Monthly command centre · Tap any day for full transaction CRUD
-          </p>
-        </div>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow={`My Month · ${activeMonthMeta.year}`}
+          title={activeMonthMeta.monthUpper}
+          subtitle="Daily cash-flow grid — select any date to inspect, edit, or duplicate transactions."
+          actions={
+            <>
+              <select
+                value={monthKey}
+                onChange={(e) => setMonthKey(e.target.value)}
+                aria-label="Select month"
+                className="h-10 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3.5 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)] cursor-pointer"
+              >
+                {monthOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            value={monthKey}
-            onChange={(e) => setMonthKey(e.target.value)}
-            aria-label="Select month"
-            className="h-11 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3.5 text-sm font-semibold text-[var(--ea-ink)]"
-          >
-            {monthOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+              <Button
+                size="sm"
+                sheen
+                onClick={() => setQuickAddOpen(true)}
+                leftIcon={<MaterialIcon name="add" size={20} />}
+              >
+                Add Transaction
+              </Button>
+            </>
+          }
+        />
+      </PageSection>
 
-          <Button
-            size="sm"
-            onClick={() => setQuickAddOpen(true)}
-            leftIcon={<PlusIcon className="h-4 w-4" />}
-          >
-            Add Transaction
-          </Button>
-        </div>
-      </div>
+      {/* Asymmetric 6 / 3 / 3 Month Position Bento */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <StatCard
+          featured
+          className="lg:col-span-6"
+          label="Monthly Net Position"
+          value={monthSummary.net}
+          currency={currency}
+          delta={`${savingsRatio}% net retention`}
+          deltaTone={monthSummary.net >= 0 ? "emerald" : "rose"}
+          hint={`${effectiveTransactions.length} entries recorded in ${activeMonthMeta.label}`}
+          icon={<MaterialIcon name="savings" size={20} />}
+          sparklineTone={monthSummary.net >= 0 ? "emerald" : "rose"}
+        />
+        <StatCard
+          className="lg:col-span-3"
+          label="Income"
+          value={monthSummary.income}
+          currency={currency}
+          delta="Period inflows"
+          deltaTone="emerald"
+          icon={<MaterialIcon name="trending_up" size={20} />}
+          sparklineTone="emerald"
+        />
+        <StatCard
+          className="lg:col-span-3"
+          label="Expenses"
+          value={monthSummary.expense}
+          currency={currency}
+          delta="Period outflows"
+          deltaTone="rose"
+          icon={<MaterialIcon name="credit_card" size={20} />}
+          sparklineTone="rose"
+        />
+      </PageSection>
 
-      {/* INCOME / EXPENSES / NET Strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card padding="sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--ea-ink-muted)]">
-            Income
-          </p>
-          <p className="font-heading text-2xl font-bold text-accent-emerald tabular-nums mt-1">
-            {formatCurrency(monthSummary.income, currency)}
-          </p>
-        </Card>
-        <Card padding="sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--ea-ink-muted)]">
-            Expenses
-          </p>
-          <p className="font-heading text-2xl font-bold text-accent-rose tabular-nums mt-1">
-            {formatCurrency(monthSummary.expense, currency)}
-          </p>
-        </Card>
-        <Card padding="sm">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--ea-ink-muted)]">
-            Net
-          </p>
-          <p
-            className={cn(
-              "font-heading text-2xl font-bold tabular-nums mt-1",
-              monthSummary.net >= 0 ? "text-accent-emerald" : "text-accent-rose"
-            )}
-          >
-            {formatCurrency(monthSummary.net, currency, { showSign: true })}
-          </p>
-        </Card>
-      </div>
-
-      {/* Main Split: MON-SUN Day Grid + Right Rail (Cash Flow Bar + Calendar Heatmap) */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      {/* Main Split: 7-col Calendar Grid + 5-col Analytics Rail */}
+      <PageSection stage="chart" className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <Card className="xl:col-span-7">
-          <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold uppercase tracking-wider text-[var(--ea-ink-muted)] pb-3">
+          <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)] pb-3">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
               <span key={d}>{d}</span>
             ))}
           </div>
 
-          <motion.div
+          <div
             key={monthKey}
-            variants={reduced ? undefined : staggerParentVariants}
-            initial={reduced ? undefined : "hidden"}
-            animate={reduced ? undefined : "visible"}
             className="grid grid-cols-7 gap-2"
           >
             {Array.from({ length: leadingEmptyDays }).map((_, i) => (
-              <div key={`pad-${i}`} className="min-h-[82px] rounded-xl bg-[var(--ea-surface-2)]/25" />
+              <div key={`pad-${i}`} className="min-h-[82px] rounded-[var(--radius-control)] bg-[var(--ea-surface-2)]/25" />
             ))}
             {dayCells.map((isoDay) => {
               const list = byDay.get(isoDay) ?? [];
@@ -372,18 +360,20 @@ export default function MyMonthPage() {
                 .reduce((s, t) => s + t.amountMajor, 0);
               const net = inc - exp;
               const dayNum = Number(isoDay.slice(-2));
+              const flowTotal = inc + exp;
+              const incSharePct = flowTotal > 0 ? Math.round((inc / flowTotal) * 100) : 0;
+              const expSharePct = flowTotal > 0 ? 100 - incSharePct : 0;
               return (
-                <motion.button
+                <button
                   key={isoDay}
-                  variants={reduced ? undefined : fadeUpVariants}
                   type="button"
                   onClick={() => {
                     setSelectedDay(isoDay);
                     setEditingId(null);
                   }}
                   className={cn(
-                    "min-h-[82px] rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-2 text-left flex flex-col justify-between cursor-pointer",
-                    "hover:border-primary/50 hover:bg-[var(--ea-surface-hover)] transition-colors"
+                    "min-h-[84px] rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-2 text-left flex flex-col justify-between cursor-pointer",
+                    "hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors"
                   )}
                 >
                   <div className="flex items-center justify-between w-full">
@@ -396,14 +386,14 @@ export default function MyMonthPage() {
                     </div>
                   </div>
                   {list.length > 0 ? (
-                    <div className="space-y-0.5 w-full">
+                    <div className="space-y-1 w-full">
                       {inc > 0 ? (
-                        <p className="truncate text-[10px] font-semibold tabular-nums text-accent-emerald">
+                        <p className="truncate text-[10px] font-semibold tabular-nums text-[var(--ea-emerald-text)]">
                           +{formatCurrency(inc, currency, { compact: true })}
                         </p>
                       ) : null}
                       {exp > 0 ? (
-                        <p className="truncate text-[10px] font-semibold tabular-nums text-accent-rose">
+                        <p className="truncate text-[10px] font-semibold tabular-nums text-[var(--ea-rose-text)]">
                           -{formatCurrency(exp, currency, { compact: true })}
                         </p>
                       ) : null}
@@ -412,25 +402,47 @@ export default function MyMonthPage() {
                           className={cn(
                             "inline-block rounded px-1 py-0.2 text-[9px] font-bold tabular-nums",
                             net >= 0
-                              ? "bg-accent-emerald/15 text-accent-emerald"
-                              : "bg-accent-rose/15 text-accent-rose"
+                              ? "bg-accent-emerald/10 text-[var(--ea-emerald-text)]"
+                              : "bg-accent-rose/10 text-[var(--ea-rose-text)]"
                           )}
                         >
                           {formatCurrency(net, currency, { compact: true, showSign: true })}
                         </span>
                       ) : null}
+                      {/* 3px micro stacked flow bar turning each cell into a daily mini-diagram */}
+                      {flowTotal > 0 ? (
+                        <div
+                          className={cn(
+                            "h-[3px] w-full overflow-hidden rounded-full bg-[var(--ea-surface)] flex",
+                            net >= 0 ? "ring-1 ring-accent-emerald/30" : "ring-1 ring-accent-rose/30"
+                          )}
+                          aria-hidden="true"
+                        >
+                          {incSharePct > 0 ? (
+                            <span
+                              style={{ width: `${incSharePct}%` }}
+                              className="h-full bg-accent-emerald"
+                            />
+                          ) : null}
+                          {expSharePct > 0 ? (
+                            <span
+                              style={{ width: `${expSharePct}%` }}
+                              className="h-full bg-accent-rose"
+                            />
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   ) : (
                     <span className="text-[10px] text-[var(--ea-ink-muted)]">—</span>
                   )}
-                </motion.button>
+                </button>
               );
             })}
-          </motion.div>
+          </div>
         </Card>
 
-        {/* Right Rail: Daily Cash Flow + Calendar View Heatmap */}
-        <div className="xl:col-span-5 space-y-6">
+        <div className="xl:col-span-5 space-y-5">
           <Card>
             <CardHeader
               title="Daily Cash Flow"
@@ -457,9 +469,9 @@ export default function MyMonthPage() {
             </div>
           </Card>
         </div>
-      </div>
+      </PageSection>
 
-      {/* DayDetailPopup with full CRUD (Create, Read, Update, Duplicate, Delete) */}
+      {/* DayDetailPopup with full CRUD */}
       <Modal
         open={Boolean(selectedDay)}
         onClose={() => {
@@ -471,9 +483,8 @@ export default function MyMonthPage() {
         maxWidthClassName="max-w-2xl"
       >
         <div className="space-y-5">
-          {/* Quick Create Row */}
-          <div className="rounded-2xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-3.5 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-[var(--ea-ink-muted)]">
+          <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
               Add Entry to {selectedDay}
             </p>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
@@ -512,17 +523,16 @@ export default function MyMonthPage() {
               />
             </div>
             <div className="flex justify-end">
-              <Button size="sm" onClick={handleAddForDay} leftIcon={<PlusIcon className="h-4 w-4" />}>
+              <Button size="sm" onClick={handleAddForDay} leftIcon={<MaterialIcon name="add" size={20} />}>
                 Save Entry
               </Button>
             </div>
           </div>
 
-          {/* Existing Entries List */}
-          <div className="divide-y divide-[var(--ea-border)] max-h-[340px] overflow-y-auto pr-1">
+          <div className="divide-y divide-[var(--ea-divider)] max-h-[340px] overflow-y-auto pr-1">
             {dayList.length === 0 ? (
               <div className="py-8 text-center text-xs text-[var(--ea-ink-muted)] flex flex-col items-center gap-2">
-                <CalendarDaysIcon className="h-6 w-6" />
+                <MaterialIcon name="calendar_month" size={24} />
                 <span>No entries logged on {selectedDay}.</span>
               </div>
             ) : (
@@ -569,14 +579,14 @@ export default function MyMonthPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => setEditingId(null)}
-                        leftIcon={<XMarkIcon className="h-3.5 w-3.5" />}
+                        leftIcon={<MaterialIcon name="close" size={20} />}
                       >
                         Cancel
                       </Button>
                       <Button
                         size="sm"
                         onClick={() => handleSaveEdit(tx.id)}
-                        leftIcon={<CheckIcon className="h-3.5 w-3.5" />}
+                        leftIcon={<MaterialIcon name="check" size={20} />}
                       >
                         Update
                       </Button>
@@ -593,14 +603,14 @@ export default function MyMonthPage() {
                           {tx.category}
                         </Badge>
                       </div>
-                      <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">{tx.date}</p>
+                      <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5 tabular-nums">{tx.date}</p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <span
                         className={cn(
                           "font-semibold tabular-nums mr-2",
-                          tx.type === "earning" ? "text-accent-emerald" : "text-[var(--ea-ink)]"
+                          tx.type === "earning" ? "text-[var(--ea-emerald-text)]" : "text-[var(--ea-ink)]"
                         )}
                       >
                         {tx.type === "earning" ? "+" : "-"}
@@ -611,27 +621,27 @@ export default function MyMonthPage() {
                         onClick={() => beginEdit(tx)}
                         aria-label="Edit transaction"
                         title="Edit"
-                        className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-primary cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                       >
-                        <PencilSquareIcon className="h-4 w-4" />
+                        <MaterialIcon name="edit" size={20} />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDuplicate(tx)}
                         aria-label="Duplicate transaction"
                         title="Duplicate"
-                        className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-accent-emerald cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-emerald-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                       >
-                        <DocumentDuplicateIcon className="h-4 w-4" />
+                        <MaterialIcon name="content_copy" size={20} />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(tx.id)}
                         aria-label="Delete transaction"
                         title="Delete"
-                        className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-accent-rose cursor-pointer"
+                        className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                       >
-                        <TrashIcon className="h-4 w-4" />
+                        <MaterialIcon name="delete" size={20} />
                       </button>
                     </div>
                   </div>
@@ -647,6 +657,6 @@ export default function MyMonthPage() {
         onClose={() => setQuickAddOpen(false)}
         onCreated={() => mutate()}
       />
-    </div>
+    </PageIntro>
   );
 }

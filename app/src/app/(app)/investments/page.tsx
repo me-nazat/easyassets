@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { BriefcaseIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
@@ -11,8 +10,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { StatCard } from "@/components/ui/StatCard";
 import { toast } from "@/components/ui/Toast";
@@ -77,20 +79,24 @@ export default function InvestmentsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Investment Portfolio
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Track equities, ETFs, Sukuk/bonds, mutual funds, and digital assets.
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
-          Add Holding
-        </Button>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Wealth & Planning"
+          title="Investment Portfolio"
+          subtitle="Track equities, ETFs, Sukuk/bonds, mutual funds, and digital assets."
+          actions={
+            <Button
+              size="sm"
+              sheen
+              onClick={() => setOpen(true)}
+              leftIcon={<MaterialIcon name="add" size={20} />}
+            >
+              Add Holding
+            </Button>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to track investment holdings and cost basis">
@@ -98,36 +104,47 @@ export default function InvestmentsPage() {
         </GuestGuard>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Portfolio Value" value={totalValue} currency={currency} />
-        <StatCard label="Cost Basis" value={totalCost} currency={currency} />
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <StatCard
+          featured
+          className="lg:col-span-6"
+          label="Portfolio Value"
+          value={totalValue}
+          currency={currency}
+          delta={`${holdings.length} holdings`}
+          deltaTone="primary"
+          icon={<MaterialIcon name="work" size={20} />}
+        />
+        <StatCard className="lg:col-span-3" label="Cost Basis" value={totalCost} currency={currency} deltaTone="neutral" />
+        <StatCard
+          className="lg:col-span-3"
           label="Unrealized Gain/Loss"
           value={gain}
           currency={currency}
           deltaTone={gain >= 0 ? "emerald" : "rose"}
         />
-      </div>
+      </PageSection>
 
       {holdings.length === 0 ? (
         <EmptyState
-          icon={<BriefcaseIcon className="h-6 w-6" />}
+          illustration="chart"
+          icon={<MaterialIcon name="work" size={20} />}
           title="No holdings added"
           description="Record stock, ETF, bond, or crypto positions to monitor returns."
           actionLabel="Add First Holding"
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {holdings.map((h) => {
             const val = h.quantity * h.currentPrice;
             const pnl = val - h.quantity * h.avgCost;
             return (
-              <Card key={h.id} className="space-y-2">
+              <Card key={h.id} className="space-y-2.5">
                 <div className="flex items-start justify-between">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-heading text-base font-bold text-[var(--ea-ink)]">
+                      <span className="font-heading text-base font-semibold text-[var(--ea-ink)]">
                         {h.ticker}
                       </span>
                       <Badge tone="primary">{h.assetType}</Badge>
@@ -138,9 +155,9 @@ export default function InvestmentsPage() {
                     type="button"
                     onClick={() => handleDelete(h.id)}
                     aria-label="Delete holding"
-                    className="text-accent-rose cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                   >
-                    <TrashIcon className="h-4 w-4" />
+                    <MaterialIcon name="delete" size={20} />
                   </button>
                 </div>
                 <div className="flex items-baseline justify-between pt-2">
@@ -190,6 +207,6 @@ export default function InvestmentsPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { DocumentTextIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { toast } from "@/components/ui/Toast";
 
 export default function BankImportPage() {
@@ -73,15 +75,14 @@ export default function BankImportPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-          Bank Statement Import
-        </h1>
-        <p className="text-sm text-[var(--ea-ink-secondary)]">
-          Parse CSV statements with automatic duplicate detection and review queue.
-        </p>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Ingestion"
+          title="Bank Statement Import"
+          subtitle="Parse CSV statements with automatic duplicate detection and review queue."
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to import CSV statements">
@@ -89,46 +90,60 @@ export default function BankImportPage() {
         </GuestGuard>
       ) : null}
 
-      <Card className="space-y-4">
-        <CardHeader title="CSV Column Mapper (date,description,amount,type,category)" />
-        <Input label="Bank / Source Name" value={bankName} onChange={(e) => setBankName(e.target.value)} />
-        <textarea
-          rows={5}
-          value={csvText}
-          onChange={(e) => setCsvText(e.target.value)}
-          className="w-full rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3 font-mono text-xs text-[var(--ea-ink)]"
-        />
-        <Button onClick={handleCommit} loading={importing} disabled={!user} leftIcon={<DocumentTextIcon className="h-4 w-4" />}>
-          Import &amp; Reconcile Rows
-        </Button>
-      </Card>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7 space-y-4">
+          <CardHeader title="CSV Column Mapper (date,description,amount,type,category)" />
+          <Input label="Bank / Source Name" value={bankName} onChange={(e) => setBankName(e.target.value)} />
+          <textarea
+            rows={6}
+            value={csvText}
+            onChange={(e) => setCsvText(e.target.value)}
+            className="w-full rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5 font-mono text-xs text-[var(--ea-ink)] focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)]"
+          />
+          <Button
+            onClick={handleCommit}
+            sheen
+            loading={importing}
+            disabled={!user}
+            leftIcon={<MaterialIcon name="upload_file" size={20} />}
+          >
+            Import &amp; Reconcile Rows
+          </Button>
+        </Card>
 
-      {(data?.queue ?? []).length > 0 ? (
-        <Card className="space-y-3">
-          <CardHeader title="Duplicate Review Queue" />
-          {(data?.queue ?? []).map((q) => (
-            <div key={q.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ea-border)] p-3 text-xs">
-              <span className="font-mono">{q.rowJson}</span>
-              <div className="flex gap-2">
-                <Button size="sm" variant="secondary" onClick={() => resolveQueue(q.id, "kept_both")}>Keep Both</Button>
-                <Button size="sm" variant="ghost" onClick={() => resolveQueue(q.id, "discarded")}>Discard</Button>
+        <div className="lg:col-span-5 space-y-5">
+          <Card className="space-y-3">
+            <CardHeader title="Import History" subtitle="Recent committed CSV batches" />
+            {(data?.batches ?? []).length === 0 ? (
+              <p className="text-xs text-[var(--ea-ink-muted)] py-4">No CSV batches committed yet.</p>
+            ) : (
+              <div className="divide-y divide-[var(--ea-divider)]">
+                {(data?.batches ?? []).map((b) => (
+                  <div key={b.id} className="flex items-center justify-between py-2.5 text-xs">
+                    <span>{b.bankName} · {b.fileName}</span>
+                    <Badge tone="emerald">{b.totalRows} rows</Badge>
+                  </div>
+                ))}
               </div>
-            </div>
-          ))}
-        </Card>
-      ) : null}
+            )}
+          </Card>
 
-      {(data?.batches ?? []).length > 0 ? (
-        <Card className="space-y-2">
-          <CardHeader title="Import History" />
-          {(data?.batches ?? []).map((b) => (
-            <div key={b.id} className="flex items-center justify-between py-2 text-xs border-b border-[var(--ea-border)]">
-              <span>{b.bankName} · {b.fileName}</span>
-              <Badge tone="emerald">{b.totalRows} rows</Badge>
-            </div>
-          ))}
-        </Card>
-      ) : null}
-    </div>
+          {(data?.queue ?? []).length > 0 ? (
+            <Card className="space-y-3">
+              <CardHeader title="Duplicate Review Queue" />
+              {(data?.queue ?? []).map((q) => (
+                <div key={q.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] p-3 text-xs">
+                  <span className="font-mono break-all">{q.rowJson}</span>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="secondary" onClick={() => resolveQueue(q.id, "kept_both")}>Keep Both</Button>
+                    <Button size="sm" variant="ghost" onClick={() => resolveQueue(q.id, "discarded")}>Discard</Button>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </PageIntro>
   );
 }

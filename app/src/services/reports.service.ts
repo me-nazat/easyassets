@@ -3,6 +3,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { convertCurrencyAmount, formatCurrency } from "@/lib/currency";
 import { getMonthBounds, toMonthKey } from "@/lib/dateUtils";
+import { assignCategoryColorSlots, CHART_SERIES_PRINT_RGB } from "@/lib/design-tokens";
 import { getUsdExchangeRates } from "@/lib/rates";
 import { listBudgetsForUser } from "@/repositories/planning.repo";
 import { listTransactionsForUser } from "@/repositories/transactions.repo";
@@ -277,10 +278,91 @@ export async function generatePdfReport(
 
   const afterSummaryY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 220;
 
+  // Print-ready solid-background vector chart panel (2x high-DPI vector scale for crisp PDF print)
+  const chartTopY = afterSummaryY + 14;
+  const chartBoxW = pageWidth - 80;
+  const chartBoxH = 128;
+
+  // Solid light surface background card for print legibility
+  doc.setFillColor(246, 248, 251);
+  doc.setDrawColor(216, 224, 236);
+  doc.setLineWidth(0.75);
+  doc.roundedRect(40, chartTopY, chartBoxW, chartBoxH, 8, 8, "FD");
+
+  // Left sub-panel: Cash Flow Bar Visual
+  doc.setFontSize(9.5);
+  doc.setTextColor(11, 18, 33);
+  doc.text("Cash Flow Snapshot", 54, chartTopY + 18);
+
+  const flowMax = Math.max(1, report.kpis.totalIncome, report.kpis.totalExpense, Math.abs(report.kpis.netCashFlow));
+  const barAreaW = (chartBoxW / 2) - 96;
+  const flowBars: Array<{ label: string; value: number; rgb: readonly [number, number, number] }> = [
+    { label: "Income", value: report.kpis.totalIncome, rgb: [16, 185, 129] },
+    { label: "Expense", value: report.kpis.totalExpense, rgb: [255, 42, 95] },
+    {
+      label: "Net",
+      value: Math.abs(report.kpis.netCashFlow),
+      rgb: report.kpis.netCashFlow >= 0 ? [19, 109, 236] : [255, 42, 95],
+    },
+  ];
+  flowBars.forEach((b, idx) => {
+    const rowY = chartTopY + 34 + idx * 28;
+    doc.setFontSize(8);
+    doc.setTextColor(86, 98, 117);
+    doc.text(b.label, 54, rowY + 9);
+
+    doc.setFillColor(232, 238, 246);
+    doc.roundedRect(102, rowY, barAreaW, 12, 3, 3, "F");
+
+    const w = Math.max(2, (b.value / flowMax) * barAreaW);
+    doc.setFillColor(b.rgb[0], b.rgb[1], b.rgb[2]);
+    doc.roundedRect(102, rowY, w, 12, 3, 3, "F");
+
+    doc.setTextColor(11, 18, 33);
+    doc.text(formatCurrency(b.value, report.currency, { compact: true }), 108 + barAreaW, rowY + 9);
+  });
+
+  // Right sub-panel: Category Allocation Stacked Distribution Bar + Top 4 Swatches
+  const rightX = 40 + chartBoxW / 2 + 12;
+  doc.setFontSize(9.5);
+  doc.setTextColor(11, 18, 33);
+  doc.text("Category Allocation", rightX, chartTopY + 18);
+
+  const topCats = report.categories.slice(0, 5);
+  const catSlots = assignCategoryColorSlots(topCats.map((c) => c.category));
+  const stackW = chartBoxW / 2 - 28;
+  if (topCats.length > 0) {
+    const stackTotal = Math.max(1, topCats.reduce((s, c) => s + c.amount, 0));
+    let segX = rightX;
+    topCats.forEach((cat, idx) => {
+      const slot = catSlots.get(cat.category) ?? idx % CHART_SERIES_PRINT_RGB.length;
+      const rgb = CHART_SERIES_PRINT_RGB[slot] ?? [19, 109, 236];
+      const segW = Math.max(3, (cat.amount / stackTotal) * stackW);
+      doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+      doc.rect(segX, chartTopY + 30, segW, 11, "F");
+      segX += segW;
+
+      if (idx < 4) {
+        const legendY = chartTopY + 56 + idx * 16;
+        doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+        doc.circle(rightX + 4, legendY - 2.5, 3.2, "F");
+        doc.setFontSize(8);
+        doc.setTextColor(11, 18, 33);
+        doc.text(`${cat.category.slice(0, 16)} (${cat.sharePct}%)`, rightX + 12, legendY);
+      }
+    });
+  } else {
+    doc.setFontSize(8);
+    doc.setTextColor(120, 130, 145);
+    doc.text("No category expenses recorded in selected range.", rightX, chartTopY + 46);
+  }
+
+  const afterChartY = chartTopY + chartBoxH;
+
   // Category Breakdown Table
   if (report.categories.length > 0) {
     autoTable(doc, {
-      startY: afterSummaryY + 18,
+      startY: afterChartY + 14,
       head: [["Category", `Amount (${report.currency})`, "Share"]],
       body: report.categories.map((c) => [
         c.category,
@@ -293,7 +375,7 @@ export async function generatePdfReport(
   }
 
   const afterCatY =
-    (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? afterSummaryY + 24;
+    (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? afterChartY + 20;
 
   // Transactions Table
   autoTable(doc, {

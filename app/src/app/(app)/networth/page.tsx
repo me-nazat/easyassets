@@ -2,12 +2,6 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
-import {
-  BuildingLibraryIcon,
-  PencilSquareIcon,
-  PlusIcon,
-  TrashIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
@@ -20,8 +14,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { StatCard } from "@/components/ui/StatCard";
 import { toast } from "@/components/ui/Toast";
@@ -139,29 +136,34 @@ export default function NetWorthPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Net Worth &amp; Balance Sheet
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Real-time Assets − Liabilities computation paired with 6-month projected trajectory.
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <div className="w-48">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter assets..."
-            />
-          </div>
-          <Button size="sm" onClick={openCreate} leftIcon={<PlusIcon className="h-4 w-4" />}>
-            Add Asset / Liability
-          </Button>
-        </div>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Wealth & Balance Sheet"
+          title="Net Worth & Balance Sheet"
+          subtitle="Real-time Assets − Liabilities computation paired with 6-month projected trajectory."
+          actions={
+            <>
+              <div className="w-48">
+                <Input
+                  value={search}
+                  leftAdornment={<MaterialIcon name="search" size={20} />}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Filter assets..."
+                />
+              </div>
+              <Button
+                size="sm"
+                sheen
+                onClick={openCreate}
+                leftIcon={<MaterialIcon name="add" size={20} />}
+              >
+                Add Asset / Liability
+              </Button>
+            </>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to track assets, liabilities, and encrypted net-worth snapshots">
@@ -169,57 +171,65 @@ export default function NetWorthPage() {
         </GuestGuard>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Asymmetric 5 / 7 Net Worth Bento */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <StatCard
-          label="Total Assets"
-          value={Math.round(assets * 100) / 100}
-          currency={currency}
-          deltaTone="emerald"
-        />
-        <StatCard
-          label="Total Liabilities"
-          value={Math.round(liabilities * 100) / 100}
-          currency={currency}
-          deltaTone="rose"
-        />
-        <StatCard
+          featured
+          className="lg:col-span-5"
           label="Total Net Worth"
           value={Math.round((dash?.netWorth ?? assets - liabilities) * 100) / 100}
           currency={currency}
-          hint="Liquid accounts + assets − liabilities"
-        />
-        <StatCard
-          label="Month-over-Month Delta"
-          value={momDeltaPct}
-          suffix="%"
-          delta={momDeltaPct >= 0 ? "Growing" : "Contracting"}
+          delta={`${momDeltaPct >= 0 ? "+" : ""}${momDeltaPct}% MoM`}
           deltaTone={momDeltaPct >= 0 ? "emerald" : "rose"}
-          hint="Compared to prior snapshot"
+          hint="Liquid accounts + assets − liabilities"
+          icon={<MaterialIcon name="account_balance" size={20} />}
+          sparkline={dash?.sparklines.netWorth}
+          sparklineTone="primary"
         />
-      </div>
-
-      {/* Historical Net Worth + 6M AI Forecast Overlay */}
-      <Card>
-        <CardHeader
-          title="Historical Net Worth & 6-Month AI Forecast"
-          subtitle="Solid curve tracks actual valuations; dashed green overlay projects 6 months forward"
-          action={<Badge tone="emerald">{currency}</Badge>}
-        />
-        <div className="mt-4">
-          <NetWorthForecastChart data={timeline} currency={currency} />
+        <div className="lg:col-span-7 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <StatCard
+            label="Total Assets"
+            value={Math.round(assets * 100) / 100}
+            currency={currency}
+            delta="Valuations"
+            deltaTone="emerald"
+            sparklineTone="emerald"
+          />
+          <StatCard
+            label="Total Liabilities"
+            value={Math.round(liabilities * 100) / 100}
+            currency={currency}
+            delta="Obligations"
+            deltaTone="rose"
+            sparklineTone="rose"
+          />
         </div>
-      </Card>
+      </PageSection>
+
+      <PageSection stage="chart">
+        <Card>
+          <CardHeader
+            title="Historical Net Worth & 6-Month AI Forecast"
+            subtitle="Solid curve tracks actual valuations; dashed green overlay projects 6 months forward"
+            action={<Badge tone="emerald">{currency}</Badge>}
+          />
+          <div className="mt-4">
+            <NetWorthForecastChart data={timeline} currency={currency} />
+          </div>
+        </Card>
+      </PageSection>
 
       {items.length === 0 ? (
         <EmptyState
-          icon={<BuildingLibraryIcon className="h-6 w-6" />}
+          illustration="chart"
+          icon={<MaterialIcon name="account_balance" size={20} />}
           title="No assets or liabilities logged"
           description="Record property, savings bonds, loans, or equity positions."
           actionLabel="Add First Item"
           onAction={openCreate}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {items.map((item) => (
             <Card key={item.id} className="flex items-center justify-between gap-4">
               <div>
@@ -227,11 +237,11 @@ export default function NetWorthPage() {
                   <span className="font-semibold text-[var(--ea-ink)]">{item.label}</span>
                   <Badge tone={item.kind === "liability" ? "rose" : "emerald"}>{item.kind}</Badge>
                 </div>
-                <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
+                <p className="text-xs text-[var(--ea-ink-muted)] mt-1 tabular-nums">
                   {item.recordedDate} {item.note ? `· ${item.note}` : ""}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span className="font-heading text-base font-bold tabular-nums mr-1">
                   {formatCurrency(item.amount, item.currency)}
                 </span>
@@ -239,17 +249,17 @@ export default function NetWorthPage() {
                   type="button"
                   onClick={() => openEdit(item)}
                   aria-label="Edit entry"
-                  className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-primary cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                 >
-                  <PencilSquareIcon className="h-4 w-4" />
+                  <MaterialIcon name="edit" size={20} />
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleDelete(item)}
                   aria-label="Delete"
-                  className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-accent-rose cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                 >
-                  <TrashIcon className="h-4 w-4" />
+                  <MaterialIcon name="delete" size={20} />
                 </button>
               </div>
             </Card>
@@ -314,6 +324,6 @@ export default function NetWorthPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

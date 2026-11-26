@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { XMarkIcon } from "@heroicons/react/24/outline";
 import { cn } from "@/lib/utils";
-import { modalPanelVariants } from "@/lib/motion";
+import { INSTANT_TRANSITION, modalPanelVariants, MOTION, resolveMotionVariant } from "@/lib/motion";
+import { MaterialIcon } from "./Icon";
 
 export interface ModalProps {
   open: boolean;
@@ -87,39 +87,43 @@ export function Modal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0.01 : 0.16 }}
+            transition={
+              reduced
+                ? INSTANT_TRANSITION
+                : { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+            }
             onClick={onClose}
-            className="fixed inset-0 bg-black/55 backdrop-blur-sm"
+            className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
           />
 
           <motion.div
             ref={panelRef}
-            variants={reduced ? undefined : modalPanelVariants}
-            initial={reduced ? undefined : "hidden"}
-            animate={reduced ? undefined : "visible"}
-            exit={reduced ? undefined : "exit"}
+            variants={resolveMotionVariant(modalPanelVariants, reduced, "opacity")}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
             className={cn(
-              "relative z-10 w-full rounded-2xl ea-surface-elevated p-6 max-h-[88dvh] flex flex-col",
+              "relative z-10 w-full rounded-[var(--ea-radius-lg)] ea-surface-elevated p-6 max-h-[88dvh] flex flex-col",
               maxWidthClassName
             )}
           >
             {(title || description) && (
-              <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--ea-border)]">
+              <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--ea-divider)]">
                 <div className="space-y-1">
                   {title ? (
-                    <h2 className="font-heading text-lg font-bold text-[var(--ea-ink)]">{title}</h2>
+                    <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">{title}</h2>
                   ) : null}
                   {description ? (
-                    <p className="text-xs text-[var(--ea-ink-secondary)]">{description}</p>
+                    <p className="text-xs text-[var(--ea-ink-muted)]">{description}</p>
                   ) : null}
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
                   aria-label="Close modal"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
                 >
-                  <XMarkIcon className="h-5 w-5" />
+                  <MaterialIcon name="close" size={20} />
                 </button>
               </div>
             )}
@@ -127,7 +131,7 @@ export function Modal({
             <div className="flex-1 overflow-y-auto py-4">{children}</div>
 
             {footer ? (
-              <div className="pt-4 border-t border-[var(--ea-border)] flex items-center justify-end gap-2">
+              <div className="pt-4 border-t border-[var(--ea-divider)] flex items-center justify-end gap-2">
                 {footer}
               </div>
             ) : null}

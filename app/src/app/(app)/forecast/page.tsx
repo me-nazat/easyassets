@@ -7,21 +7,35 @@ import {
   AreaChart,
   CartesianGrid,
   ResponsiveContainer,
-  Tooltip,
+  Tooltip as RechartsTooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { useReducedMotion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
-import { computeNiceAxisDomain, formatChartCurrencyTick } from "@/lib/chart-format";
+import {
+  computeNiceAxisDomain,
+  computeNiceTicks,
+  formatChartCurrencyTick,
+} from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
 import { simulateWhatIfYear } from "@/lib/finance-math";
+import { MOTION } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
+import { ChartFrame, ChartLegend, ChartTooltip, useChartTheme } from "@/components/charts/kit";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { StatCard } from "@/components/ui/StatCard";
 
 export default function ForecastPage() {
   const { user, currency } = useApp();
+  const reduced = useReducedMotion();
+  const theme = useChartTheme();
+  const [showBaseline, setShowBaseline] = useState(true);
+  const [showSimulated, setShowSimulated] = useState(true);
   const { data } = useSWR<DashboardSummary>(
     user ? `/api/dashboard?currency=${currency}` : null
   );
@@ -73,36 +87,43 @@ export default function ForecastPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            What-If Financial Simulator
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Zero-latency client-side scenario modeling across 12 months.
-          </p>
-        </div>
-        <Badge tone="primary">Client-Side Engine</Badge>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Wealth & Planning"
+          title="What-If Financial Simulator"
+          subtitle="Zero-latency client-side scenario modeling across 12 months."
+          actions={<Badge tone="primary">Client-Side Engine</Badge>}
+        />
+      </PageSection>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Current Monthly Surplus" value={sim.baseSurplus} currency={currency} />
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <StatCard
+          featured
+          className="lg:col-span-6"
+          label="12-Month Net Worth Delta"
+          value={sim.projected12MDelta}
+          currency={currency}
+          deltaTone={sim.projected12MDelta >= 0 ? "emerald" : "rose"}
+          icon={<MaterialIcon name="trending_up" size={20} />}
+        />
+        <StatCard
+          className="lg:col-span-3"
+          label="Current Monthly Surplus"
+          value={sim.baseSurplus}
+          currency={currency}
+          deltaTone="neutral"
+        />
+        <StatCard
+          className="lg:col-span-3"
           label="Simulated Surplus"
           value={sim.simulatedSurplus}
           currency={currency}
           deltaTone={sim.simulatedSurplus >= sim.baseSurplus ? "emerald" : "rose"}
         />
-        <StatCard
-          label="12-Month Net Worth Delta"
-          value={sim.projected12MDelta}
-          currency={currency}
-          deltaTone={sim.projected12MDelta >= 0 ? "emerald" : "rose"}
-        />
-      </div>
+      </PageSection>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <PageSection stage="chart" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-5 space-y-4">
           <CardHeader title="Scenario Levers" subtitle="Adjust habits and income in real time" />
           <div className="space-y-4">
@@ -133,45 +154,129 @@ export default function ForecastPage() {
             title="12-Month Trajectory Comparison"
             subtitle="Baseline path vs simulated cash-flow strategy"
           />
-          <div className="h-[340px] w-full mt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={sim.months} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--ea-grid-line)" vertical={false} />
-                <XAxis dataKey="month" tick={{ fill: "var(--ea-ink-muted)", fontSize: 11 }} />
-                <YAxis
-                  domain={computeNiceAxisDomain(
-                    sim.months.flatMap((m) => [m.baseline, m.simulated]),
-                    { allowNegative: true, fallbackMax: 100000 }
-                  )}
-                  tickFormatter={(v: number) => formatChartCurrencyTick(v, currency)}
-                  tick={{ fill: "var(--ea-ink-muted)", fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={68}
-                />
-                <Tooltip formatter={(v) => formatCurrency(Number(v ?? 0), currency)} />
-                <Area
-                  type="monotone"
-                  dataKey="baseline"
-                  name="Current Trajectory"
-                  stroke="var(--color-text-muted)"
-                  fill="var(--color-text-muted)"
-                  fillOpacity={0.12}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="simulated"
-                  name="Simulated Path"
-                  stroke="var(--color-accent-emerald)"
-                  strokeWidth={2.5}
-                  fill="var(--color-accent-emerald)"
-                  fillOpacity={0.22}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          {(() => {
+            const fcDomain = computeNiceAxisDomain(
+              sim.months.flatMap((m) => [
+                showBaseline ? m.baseline : 0,
+                showSimulated ? m.simulated : 0,
+              ]),
+              { allowNegative: true, fallbackMax: 100000 }
+            );
+            const fcTicks = computeNiceTicks(fcDomain, 6);
+            const hiddenSet = new Set<string>();
+            if (!showBaseline) hiddenSet.add("baseline");
+            if (!showSimulated) hiddenSet.add("simulated");
+
+            return (
+              <ChartFrame
+                size="lg"
+                height={320}
+                className="mt-4"
+                isEmpty={sim.months.length === 0}
+                legend={
+                  <ChartLegend
+                    items={[
+                      { key: "baseline", label: "Current Trajectory", color: theme.inkMuted, active: showBaseline },
+                      { key: "simulated", label: "Simulated Path", color: theme.emerald, active: showSimulated },
+                    ]}
+                    onToggle={(k) => {
+                      if (k === "baseline") setShowBaseline((v) => (v && !showSimulated ? true : !v));
+                      else setShowSimulated((v) => (v && !showBaseline ? true : !v));
+                    }}
+                  />
+                }
+                ariaLabel={`12-month forecast trajectory comparing baseline vs simulated surplus (${sim.projected12MDelta >= 0 ? "+" : ""}${formatCurrency(sim.projected12MDelta, currency, { compact: true })} delta)`}
+                dataTable={{
+                  caption: `12-Month What-If Forecast in ${currency}`,
+                  headers: ["Month", "Baseline", "Simulated"],
+                  rows: sim.months.map((m) => [
+                    m.month,
+                    formatCurrency(m.baseline, currency),
+                    formatCurrency(m.simulated, currency),
+                  ]),
+                }}
+              >
+                <div className="h-[320px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={sim.months} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="eaFcBaseline" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={theme.inkMuted} stopOpacity={0.14} />
+                          <stop offset="92%" stopColor={theme.inkMuted} stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="eaFcSimulated" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={theme.emerald} stopOpacity={0.22} />
+                          <stop offset="92%" stopColor={theme.emerald} stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke={theme.gridLine} vertical={false} />
+                      <XAxis
+                        dataKey="month"
+                        tick={{ fill: theme.inkMuted, fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        domain={fcDomain}
+                        ticks={fcTicks}
+                        tickFormatter={(v: number) => formatChartCurrencyTick(v, currency)}
+                        tick={{ fill: theme.inkMuted, fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={66}
+                      />
+                      <RechartsTooltip
+                        isAnimationActive={false}
+                        cursor={{ stroke: theme.borderStrong, strokeDasharray: "4 4", strokeWidth: 1 }}
+                        content={(tipProps) => (
+                          <ChartTooltip
+                            active={tipProps.active}
+                            label={tipProps.label as string | number | undefined}
+                            payload={tipProps.payload as never}
+                            currency={currency}
+                            hiddenKeys={hiddenSet}
+                          />
+                        )}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="baseline"
+                        name="Current Trajectory"
+                        stroke={theme.inkMuted}
+                        strokeWidth={showBaseline ? 2 : 0}
+                        strokeOpacity={showBaseline ? 1 : 0}
+                        fill="url(#eaFcBaseline)"
+                        fillOpacity={showBaseline ? 1 : 0}
+                        isAnimationActive={!reduced}
+                        animationDuration={MOTION.durationsMs.standard}
+                        animationEasing="ease-out"
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="simulated"
+                        name="Simulated Path"
+                        stroke={theme.emerald}
+                        strokeWidth={showSimulated ? 2 : 0}
+                        strokeOpacity={showSimulated ? 1 : 0}
+                        fill="url(#eaFcSimulated)"
+                        fillOpacity={showSimulated ? 1 : 0}
+                        activeDot={
+                          showSimulated
+                            ? { r: 4, fill: theme.emerald, stroke: theme.surface, strokeWidth: 2 }
+                            : false
+                        }
+                        isAnimationActive={!reduced}
+                        animationDuration={MOTION.durationsMs.standard}
+                        animationEasing="ease-out"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </ChartFrame>
+            );
+          })()}
         </Card>
-      </div>
-    </div>
+      </PageSection>
+    </PageIntro>
   );
 }

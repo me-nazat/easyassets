@@ -5,14 +5,15 @@ import {
   motion,
   useMotionValue,
   useReducedMotion,
+  useScroll,
   useSpring,
   useTransform,
 } from "framer-motion";
-import { SparklesIcon } from "@heroicons/react/24/outline";
 import { formatCurrency } from "@/lib/currency";
-import { EA_EASE } from "@/lib/motion";
+import { MOTION, resolveMotionVariant, riseIn } from "@/lib/motion";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 
 const MOCK_VIEWS = {
@@ -44,12 +45,18 @@ export function InteractiveMockup() {
   const [range, setRange] = useState<"1M" | "6M" | "1Y">("1M");
   const [mockCurrency, setMockCurrency] = useState<"BDT" | "USD">("BDT");
 
+  const { scrollY } = useScroll();
+  const rawScrollRotateX = useTransform(scrollY, [0, 320], [8, 0]);
+  const rawScrollY = useTransform(scrollY, [0, 420], [0, -24]);
+  const scrollRotateX = useSpring(rawScrollRotateX, MOTION.springs.parallax);
+  const scrollLiftY = useSpring(rawScrollY, MOTION.springs.parallax);
+
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
-  const sx = useSpring(mx, { stiffness: 220, damping: 24 });
-  const sy = useSpring(my, { stiffness: 220, damping: 24 });
-  const rotateX = useTransform(sy, [-0.5, 0.5], ["7deg", "-7deg"]);
-  const rotateY = useTransform(sx, [-0.5, 0.5], ["-7deg", "7deg"]);
+  const sx = useSpring(mx, MOTION.springs.gentle);
+  const sy = useSpring(my, MOTION.springs.gentle);
+  const rotateX = useTransform(sy, [-0.5, 0.5], ["4deg", "-4deg"]);
+  const rotateY = useTransform(sx, [-0.5, 0.5], ["-4deg", "4deg"]);
 
   const active = MOCK_VIEWS[range];
   const convertedValue =
@@ -64,96 +71,124 @@ export function InteractiveMockup() {
 
   return (
     <motion.div
-      initial={reduced ? undefined : { opacity: 0, y: 24 }}
-      animate={reduced ? undefined : { opacity: 1, y: 0 }}
-      transition={{ duration: 0.58, delay: 0.15, ease: EA_EASE }}
-      style={reduced ? undefined : { rotateX, rotateY, transformPerspective: 1100 }}
-      onMouseMove={onMove}
-      onMouseLeave={() => {
-        mx.set(0);
-        my.set(0);
-      }}
-      className="ea-surface-elevated rounded-3xl p-5 sm:p-6 space-y-5"
+      style={
+        reduced
+          ? undefined
+          : {
+            y: scrollLiftY,
+            rotateX: scrollRotateX,
+            transformPerspective: 1100,
+          }
+      }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-accent-emerald" />
-          <span className="text-xs font-semibold text-[var(--ea-ink-secondary)]">
-            Live Portfolio Workspace
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMockCurrency((c) => (c === "BDT" ? "USD" : "BDT"))}
-            className="rounded-lg border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 py-1 text-[11px] font-bold text-[var(--ea-ink)] cursor-pointer hover:border-primary/40"
-          >
-            {mockCurrency === "BDT" ? "৳ BDT" : "$ USD"}
-          </button>
-          <SegmentedControl
-            layoutId="hero-mock-range"
-            value={range}
-            onChange={setRange}
-            options={[
-              { value: "1M", label: "1M" },
-              { value: "6M", label: "6M" },
-              { value: "1Y", label: "1Y" },
-            ]}
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
-          <p className="text-[11px] font-semibold text-[var(--ea-ink-muted)]">Net Worth</p>
-          <AnimatedCounter
-            value={convertedValue}
-            currency={mockCurrency}
-            className="font-heading text-2xl font-bold text-[var(--ea-ink)] block mt-1"
-          />
-          <Badge tone="emerald" className="mt-2">
-            {active.delta}
-          </Badge>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
-          <p className="text-[11px] font-semibold text-[var(--ea-ink-muted)]">Savings Rate</p>
-          <p className="font-heading text-2xl font-bold tabular-nums text-[var(--ea-ink)] mt-1">
-            {active.savingsRate}%
-          </p>
-          <p className="text-[11px] text-[var(--ea-ink-secondary)] mt-2">
-            Health Score: <strong className="text-primary">88 / 100</strong>
-          </p>
-        </div>
-      </div>
-
-      {/* Animated Bar Velocity Strip */}
-      <div className="rounded-2xl border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 space-y-2.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-[var(--ea-ink)]">Monthly Cash Velocity</span>
-          <span className="tabular-nums text-[var(--ea-ink-muted)]">
-            Reserve {formatCurrency(convertedValue * 0.24, mockCurrency, { compact: true })}
-          </span>
-        </div>
-        <div className="grid grid-cols-6 gap-2 items-end h-20 pt-2">
-          {active.bars.map((pct, i) => (
-            <motion.div
-              key={`${range}-${i}`}
-              initial={reduced ? false : { scaleY: 0.25, opacity: 0.4 }}
-              animate={{ scaleY: 1, opacity: 1 }}
-              transition={{ duration: 0.42, delay: i * 0.04, ease: EA_EASE }}
-              style={{ height: `${pct}%`, transformOrigin: "bottom center" }}
-              className="w-full rounded-lg bg-gradient-to-t from-primary to-accent-emerald"
+      <motion.div
+        variants={resolveMotionVariant(riseIn, reduced, "opacity")}
+        initial="hidden"
+        animate="visible"
+        transition={{
+          duration: MOTION.durations.hero,
+          delay: reduced ? 0 : MOTION.stagger.chartsDelay,
+          ease: MOTION.easings.emphasized,
+        }}
+        style={reduced ? undefined : { rotateX, rotateY, transformPerspective: 1100 }}
+        onMouseMove={onMove}
+        onMouseLeave={() => {
+          mx.set(0);
+          my.set(0);
+        }}
+        className="ea-surface-elevated rounded-[var(--ea-radius-lg)] p-5 sm:p-6 space-y-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-accent-emerald" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+              Live Ledger Snapshot
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <motion.button
+              type="button"
+              whileTap={reduced ? undefined : { scale: 0.96 }}
+              transition={MOTION.springs.snappy}
+              onClick={() => setMockCurrency((c) => (c === "BDT" ? "USD" : "BDT"))}
+              className="h-9 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 text-xs font-semibold text-[var(--ea-ink)] cursor-pointer hover:border-[var(--ea-border-interactive)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors tabular-nums"
+            >
+              {mockCurrency === "BDT" ? "৳ BDT" : "$ USD"}
+            </motion.button>
+            <SegmentedControl
+              layoutId="hero-mock-range"
+              value={range}
+              onChange={setRange}
+              options={[
+                { value: "1M", label: "1M" },
+                { value: "6M", label: "6M" },
+                { value: "1Y", label: "1Y" },
+              ]}
             />
-          ))}
+          </div>
         </div>
-      </div>
 
-      {/* AI Coach Insight Strip */}
-      <div className="flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/8 p-3.5">
-        <SparklesIcon className="h-4 w-4 shrink-0 text-primary mt-0.5" />
-        <p className="text-xs leading-relaxed text-[var(--ea-ink)]">{active.coachTip}</p>
-      </div>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+              Consolidated Net Worth
+            </p>
+            <AnimatedCounter
+              value={convertedValue}
+              currency={mockCurrency}
+              className="font-heading text-2xl font-bold text-[var(--ea-ink)] block mt-1.5"
+            />
+            <Badge tone="emerald" className="mt-2.5">
+              {active.delta}
+            </Badge>
+          </div>
+
+          <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+              Savings Rate
+            </p>
+            <p className="font-heading text-2xl font-bold tabular-nums text-[var(--ea-ink)] mt-1.5">
+              {active.savingsRate}%
+            </p>
+            <p className="text-xs text-[var(--ea-ink-secondary)] mt-2.5 tabular-nums">
+              Health Score: <strong className="text-[var(--ea-primary-text)]">88 / 100</strong>
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-[var(--ea-ink)]">Monthly Cash Velocity</span>
+            <span className="tabular-nums text-[var(--ea-ink-muted)]">
+              Reserve {formatCurrency(convertedValue * 0.24, mockCurrency, { compact: true })}
+            </span>
+          </div>
+          <div className="grid grid-cols-6 gap-2 items-end h-20 pt-2">
+            {active.bars.map((pct, i) => (
+              <motion.div
+                key={`${range}-${i}`}
+                initial={reduced ? false : { scaleY: 0.25, opacity: 0.4 }}
+                animate={{ scaleY: 1, opacity: 1 }}
+                transition={
+                  reduced
+                    ? { duration: 0 }
+                    : {
+                      ...MOTION.springs.gentle,
+                      delay: i * MOTION.stagger.cards,
+                    }
+                }
+                style={{ height: `${pct}%`, transformOrigin: "bottom center" }}
+                className="w-full rounded-[var(--ea-radius-sm)] bg-[linear-gradient(180deg,var(--color-accent-emerald),var(--color-primary))]"
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-start gap-2.5 rounded-[var(--ea-radius-md)] border border-primary/20 bg-primary/8 p-3.5">
+          <MaterialIcon name="auto_awesome" size={20} className="text-[var(--ea-primary-text)] mt-0.5" />
+          <p className="text-xs leading-relaxed text-[var(--ea-ink)]">{active.coachTip}</p>
+        </div>
+      </motion.div>
     </motion.div>
   );
 }

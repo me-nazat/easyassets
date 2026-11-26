@@ -8,6 +8,8 @@ import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
 
@@ -49,13 +51,14 @@ export default function NewTourPage() {
   }
 
   return (
-    <div className="max-w-xl mx-auto space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-[var(--ea-ink)]">Create Group Trip</h1>
-        <p className="text-sm text-[var(--ea-ink-secondary)]">
-          Set up shared expenses, itinerary segments, and a packing checklist.
-        </p>
-      </div>
+    <PageIntro className="max-w-xl mx-auto space-y-8">
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Group Travel"
+          title="Create Group Trip"
+          subtitle="Set up shared expenses, itinerary segments, and a packing checklist."
+        />
+      </PageSection>
       <Card>
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input label="Trip Name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Sylhet Tea Valley Escape" />
@@ -80,6 +83,6 @@ export default function NewTourPage() {
           </Button>
         </form>
       </Card>
-    </div>
+    </PageIntro>
   );
 }

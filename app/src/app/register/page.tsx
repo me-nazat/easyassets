@@ -7,7 +7,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { CURRENCY_CATALOG, SUPPORTED_CURRENCIES } from "@/lib/currency";
-import { fadeUpVariants } from "@/lib/motion";
+import { errorShakeVariants, resolveMotionVariant, riseIn } from "@/lib/motion";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -27,6 +27,7 @@ export default function RegisterPage() {
   const [locale, setLocale] = useState<"en" | "bn">("en");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shakeCount, setShakeCount] = useState(0);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -45,6 +46,7 @@ export default function RegisterPage() {
       toast.success("EasyAssets vault created");
       router.push("/dashboard");
     } catch (err) {
+      setShakeCount((c) => c + 1);
       setErrorMsg(err instanceof Error ? err.message : "Could not create account.");
     } finally {
       setSubmitting(false);
@@ -55,36 +57,43 @@ export default function RegisterPage() {
     <main className="relative min-h-dvh flex items-center justify-center px-4 py-12 bg-[var(--ea-bg)] overflow-hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-tr from-primary/20 via-gradient-mid/15 to-accent-emerald/20 blur-3xl ea-aurora"
+        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-tr from-primary/16 via-gradient-mid/12 to-accent-emerald/14 blur-3xl ea-aurora"
       />
 
       <motion.div
-        variants={reduced ? undefined : fadeUpVariants}
-        initial={reduced ? undefined : "hidden"}
-        animate={reduced ? undefined : "visible"}
+        variants={resolveMotionVariant(riseIn, reduced, "opacity")}
+        initial="hidden"
+        animate="visible"
         className="relative z-10 w-full max-w-md space-y-6"
       >
         <div className="flex flex-col items-center text-center space-y-2">
           <Link href="/" aria-label="EasyAssets Home">
             <EasyAssetsLogo size={40} />
           </Link>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--ea-ink)] pt-2">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-[var(--ea-ink)] pt-2">
             {t("auth.registerTitle")}
           </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">{t("auth.registerSubtitle")}</p>
+          <p className="text-sm text-[var(--ea-ink-muted)]">{t("auth.registerSubtitle")}</p>
         </div>
 
         <Card elevated className="space-y-5">
           {errorMsg ? (
             <div
               role="alert"
-              className="rounded-xl border border-accent-rose/30 bg-accent-rose/10 px-3.5 py-2.5 text-xs font-medium text-accent-rose"
+              className="rounded-[var(--radius-control)] border border-accent-rose/30 bg-accent-rose/10 px-3.5 py-2.5 text-xs font-medium text-[var(--ea-rose-text)]"
             >
               {errorMsg}
             </div>
           ) : null}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <motion.form
+            key={`reg-form-${shakeCount}`}
+            onSubmit={handleSubmit}
+            variants={reduced ? undefined : errorShakeVariants}
+            initial={shakeCount > 0 && !reduced ? "shake" : "idle"}
+            animate="idle"
+            className="space-y-4"
+          >
             <Input
               label="Full name"
               type="text"
@@ -136,15 +145,15 @@ export default function RegisterPage() {
               />
             </div>
 
-            <Button type="submit" className="w-full" loading={submitting}>
+            <Button type="submit" className="w-full" sheen loading={submitting}>
               Create EasyAssets Vault
             </Button>
-          </form>
+          </motion.form>
         </Card>
 
-        <p className="text-center text-xs text-[var(--ea-ink-secondary)]">
+        <p className="text-center text-xs text-[var(--ea-ink-muted)]">
           Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-primary hover:underline">
+          <Link href="/login" className="font-semibold text-[var(--ea-primary-text)] hover:underline">
             Sign in
           </Link>
         </p>

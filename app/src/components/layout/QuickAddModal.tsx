@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { SparklesIcon } from "@heroicons/react/24/outline";
+import { motion, useReducedMotion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
+import { errorShakeVariants, MOTION } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -52,6 +54,7 @@ export function QuickAddModal({
   onCreated?: () => void;
   initialValues?: QuickAddInitialValues | null;
 }) {
+  const reduced = useReducedMotion();
   const { user, currency } = useApp();
   const [nlText, setNlText] = useState("");
   const [parsing, setParsing] = useState(false);
@@ -62,6 +65,8 @@ export function QuickAddModal({
   const [description, setDescription] = useState("");
   const [date, setDate] = useState(toIsoDate());
   const [saving, setSaving] = useState(false);
+  const [savedSuccess, setSavedSuccess] = useState(false);
+  const [shakeCount, setShakeCount] = useState(0);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
   const isEditing = Boolean(initialValues?.editId);
@@ -70,6 +75,8 @@ export function QuickAddModal({
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setFieldError(null);
+    setSavedSuccess(false);
+    setShakeCount(0);
     setType(initialValues?.type ?? "expense");
     setAmount(initialValues?.amount !== undefined ? String(initialValues.amount) : "");
     setTxCurrency(initialValues?.currency ?? currency);
@@ -119,12 +126,14 @@ export function QuickAddModal({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!user) {
+      setShakeCount((c) => c + 1);
       toast.error("Sign in to save transactions");
       return;
     }
     const num = Number(amount);
     if (!Number.isFinite(num) || num <= 0) {
       setFieldError("Amount must be a positive number.");
+      setShakeCount((c) => c + 1);
       return;
     }
     setFieldError(null);
@@ -161,8 +170,13 @@ export function QuickAddModal({
       setDescription("");
       setNlText("");
       onCreated?.();
-      onClose();
+      setSavedSuccess(true);
+      window.setTimeout(() => {
+        setSavedSuccess(false);
+        onClose();
+      }, reduced ? 20 : MOTION.durationsMs.submitMorph);
     } catch (err) {
+      setShakeCount((c) => c + 1);
       toast.error(err instanceof Error ? err.message : "Failed to save transaction");
     } finally {
       setSaving(false);
@@ -182,9 +196,9 @@ export function QuickAddModal({
     >
       <div className="space-y-5">
         {!isEditing ? (
-          <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-              <SparklesIcon className="h-4 w-4" />
+          <div className="rounded-[var(--ea-radius-md)] border border-primary/25 bg-primary/5 p-3.5 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ea-primary-text)]">
+              <MaterialIcon name="auto_awesome" size={20} className="!text-[16px] !w-4 !h-4" />
               <span>Natural Language Capture</span>
             </div>
             <div className="flex gap-2">
@@ -200,7 +214,15 @@ export function QuickAddModal({
           </div>
         ) : null}
 
-        <form id="quick-add-form" onSubmit={handleSubmit} className="space-y-4">
+        <motion.form
+          key={`qa-form-${shakeCount}`}
+          id="quick-add-form"
+          onSubmit={handleSubmit}
+          variants={reduced ? undefined : errorShakeVariants}
+          initial={shakeCount > 0 && !reduced ? "shake" : "idle"}
+          animate="idle"
+          className="space-y-4"
+        >
           <SegmentedControl
             layoutId="quick-add-type"
             value={type}
@@ -262,11 +284,11 @@ export function QuickAddModal({
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" loading={saving}>
+            <Button type="submit" loading={saving} success={savedSuccess} successLabel={isEditing ? "Updated" : "Logged"}>
               {isEditing ? "Save Changes" : "Save Entry"}
             </Button>
           </div>
-        </form>
+        </motion.form>
       </div>
     </Modal>
   );

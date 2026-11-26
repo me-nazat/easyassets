@@ -1,5 +1,5 @@
-import { DashboardSkeleton } from "@/components/ui/Skeleton";
+import { RouteSkeleton } from "@/components/ui/Skeleton";
 
 export default function AppLoading() {
-  return <DashboardSkeleton />;
+  return <RouteSkeleton preset="dashboard" />;
 }

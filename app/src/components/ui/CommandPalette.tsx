@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { MagnifyingGlassIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
-import { modalPanelVariants } from "@/lib/motion";
+import { INSTANT_TRANSITION, listItem, modalPanelVariants, MOTION, resolveMotionVariant, staggerFast } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { MaterialIcon } from "./Icon";
 
 export interface CommandItem {
   id: string;
@@ -95,6 +95,10 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, items, activeIndex, onClose, router]);
 
+  const panelVariants = resolveMotionVariant(modalPanelVariants, reduced, "opacity");
+  const containerVariants = resolveMotionVariant(staggerFast, reduced, "opacity");
+  const itemVariants = resolveMotionVariant(listItem, reduced, "opacity");
+
   return (
     <AnimatePresence>
       {open ? (
@@ -108,20 +112,24 @@ export function CommandPalette({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0.01 : 0.14 }}
+            transition={
+              reduced
+                ? INSTANT_TRANSITION
+                : { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+            }
             onClick={onClose}
-            className="fixed inset-0 bg-black/55 backdrop-blur-sm"
+            className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
           />
 
           <motion.div
-            variants={reduced ? undefined : modalPanelVariants}
-            initial={reduced ? undefined : "hidden"}
-            animate={reduced ? undefined : "visible"}
-            exit={reduced ? undefined : "exit"}
-            className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl ea-surface-elevated"
+            variants={panelVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className="relative z-10 w-full max-w-xl overflow-hidden rounded-[var(--ea-radius-lg)] ea-surface-elevated"
           >
-            <div className="flex items-center gap-3 border-b border-[var(--ea-border)] px-4 py-3.5">
-              <MagnifyingGlassIcon className="h-5 w-5 text-[var(--ea-ink-muted)]" />
+            <div className="flex items-center gap-3 border-b border-[var(--ea-divider)] px-4 py-3.5">
+              <MaterialIcon name="search" size={20} className="text-[var(--ea-ink-muted)]" />
               <input
                 autoFocus
                 type="text"
@@ -130,12 +138,17 @@ export function CommandPalette({
                 placeholder="Jump to a route, tool, or setting..."
                 className="w-full bg-transparent text-sm text-[var(--ea-ink)] placeholder:text-[var(--ea-ink-muted)] focus:outline-none"
               />
-              <kbd className="rounded-md border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-ink-muted)]">
+              <kbd className="rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-ink-muted)]">
                 ESC
               </kbd>
             </div>
 
-            <div className="max-h-80 overflow-y-auto p-2">
+            <motion.div
+              variants={containerVariants}
+              initial="hidden"
+              animate="visible"
+              className="max-h-80 overflow-y-auto p-2"
+            >
               {items.length === 0 ? (
                 <p className="py-8 text-center text-sm text-[var(--ea-ink-muted)]">
                   No matching routes or actions.
@@ -143,10 +156,12 @@ export function CommandPalette({
               ) : (
                 items.map((item, idx) => {
                   const selected = idx === activeIndex;
+                  const capped = idx < MOTION.stagger.maxRowStagger;
                   return (
-                    <button
+                    <motion.button
                       key={item.id}
                       type="button"
+                      variants={capped ? itemVariants : undefined}
                       onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => {
                         onClose();
@@ -154,24 +169,29 @@ export function CommandPalette({
                         else if (item.href) router.push(item.href);
                       }}
                       className={cn(
-                        "flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm cursor-pointer",
+                        "group flex w-full items-center justify-between rounded-[var(--radius-control)] px-3.5 py-2.5 text-left text-sm cursor-pointer transition-colors duration-150",
+                        "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
                         selected
-                          ? "bg-primary/14 text-primary"
+                          ? "bg-primary/12 text-[var(--ea-primary-text)]"
                           : "text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]"
                       )}
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ea-ink-muted)] w-24">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)] w-24 shrink-0">
                           {item.group}
                         </span>
-                        <span className="font-medium">{item.label}</span>
+                        <span className="font-medium truncate">{item.label}</span>
                       </div>
-                      <ArrowRightIcon className="h-4 w-4 opacity-70" />
-                    </button>
+                      <MaterialIcon
+                        name="arrow_forward"
+                        size={20}
+                        className="opacity-70 transition-transform duration-150 group-hover:translate-x-0.5"
+                      />
+                    </motion.button>
                   );
                 })
               )}
-            </div>
+            </motion.div>
           </motion.div>
         </div>
       ) : null}

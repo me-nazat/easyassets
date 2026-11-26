@@ -2,31 +2,17 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import useSWR from "swr";
-import { motion, useReducedMotion } from "framer-motion";
-import {
-  AdjustmentsHorizontalIcon,
-  ArrowDownIcon,
-  ArrowTrendingUpIcon,
-  ArrowUpIcon,
-  BanknotesIcon,
-  CreditCardIcon,
-  ExclamationTriangleIcon,
-  GlobeAltIcon,
-  NewspaperIcon,
-  PlusIcon,
-  SparklesIcon,
-  BuildingLibraryIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { sliceNetWorthTimeline, type NetWorthRange } from "@/lib/chart-format";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { getMonthDropdownOptions, toIsoDate, toMonthKey, type DashboardPeriod } from "@/lib/dateUtils";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
-import { fadeUpVariants, staggerParentVariants } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
 import { ActivityHeatmap } from "@/components/charts/ActivityHeatmap";
+import { BudgetBulletBar } from "@/components/charts/diagrams";
 import {
   CategoryAllocationDonut,
   HealthScoreGauge,
@@ -42,9 +28,11 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { PrivacyAmount } from "@/components/ui/PrivacyAmount";
-import { ProgressBar } from "@/components/ui/ProgressBar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { DashboardSkeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
@@ -62,7 +50,7 @@ type WidgetKey =
   | "recent";
 
 const DEFAULT_WIDGET_ORDER: Array<{ key: WidgetKey; label: string; visible: boolean }> = [
-  { key: "kpis", label: "KPI Summary Cards", visible: true },
+  { key: "kpis", label: "KPI Summary Bento", visible: true },
   { key: "trends_health", label: "Spending Trends & Health Score", visible: true },
   { key: "networth_categories", label: "Net Worth Timeline & Category Mix", visible: true },
   { key: "heatmap", label: "365-Day Cash Flow Heatmap", visible: true },
@@ -120,8 +108,8 @@ function parseSavedLayout(raw: string | null | undefined) {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { user, loadingUser, currency, rates, refreshUser } = useApp();
-  const reduced = useReducedMotion();
   const currentMonth = toMonthKey();
   const todayIso = toIsoDate();
 
@@ -174,7 +162,7 @@ export default function DashboardPage() {
     user && data ? data : buildGuestPreviewSummary(currency, selectedMonth);
   const activeCurrency = summary.currency;
   const visibleMap = new Map(activeLayout.map((w) => [w.key, w.visible]));
-  const firstName = user ? user.name.split(" ")[0] : "Strategist";
+  const firstName = user ? user.name.split(" ")[0] : "Member";
   const slicedNetWorth = sliceNetWorthTimeline(summary.netWorthTimeline, nwRange);
 
   const formatDelta = (pct: number) =>
@@ -220,70 +208,78 @@ export default function DashboardPage() {
 
   const widgets: Record<WidgetKey, React.ReactNode> = {
     kpis: (
-      <div key="kpis" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <PageSection key="kpis" stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Hero Balance & Net Worth Card (5 cols) */}
         <StatCard
-          label="Total Balance"
+          featured
+          className="lg:col-span-5"
+          label="Total Liquid Balance"
           value={summary.liquidCash}
           currency={activeCurrency}
-          delta={`${summary.accounts.length} accounts`}
+          delta={`${summary.accounts.length} active accounts`}
           deltaTone="primary"
-          hint={`Net worth ${formatCurrency(summary.netWorth, activeCurrency, { compact: true })}`}
-          icon={<BuildingLibraryIcon className="h-4 w-4" />}
+          hint={`Consolidated net worth ${formatCurrency(summary.netWorth, activeCurrency, { compact: true })}`}
+          icon={<MaterialIcon name="account_balance" size={20} />}
           sparkline={summary.sparklines.liquidCash}
           sparklineTone="primary"
         />
-        <StatCard
-          label="Monthly Earnings"
-          value={summary.monthlyIncome}
-          currency={activeCurrency}
-          delta={formatDelta(summary.deltas.incomePct)}
-          deltaTone={summary.deltas.incomePct >= 0 ? "emerald" : "amber"}
-          hint="Verified period inflows"
-          icon={<ArrowTrendingUpIcon className="h-4 w-4" />}
-          sparkline={summary.sparklines.income}
-          sparklineTone="emerald"
-        />
-        <StatCard
-          label="Monthly Expenses"
-          value={summary.monthlyExpense}
-          currency={activeCurrency}
-          delta={formatDelta(summary.deltas.expensePct)}
-          deltaTone={summary.deltas.expensePct <= 0 ? "emerald" : "rose"}
-          hint={`${summary.budgets.length} active budgets`}
-          icon={<CreditCardIcon className="h-4 w-4" />}
-          sparkline={summary.sparklines.expense}
-          sparklineTone="rose"
-        />
-        <StatCard
-          label="Net Savings"
-          value={summary.netSavings}
-          currency={activeCurrency}
-          delta={formatDelta(summary.deltas.netSavingsPct)}
-          deltaTone={summary.netSavings >= 0 ? "emerald" : "rose"}
-          hint={`${summary.savingsRate}% savings rate`}
-          icon={<BanknotesIcon className="h-4 w-4" />}
-          sparkline={summary.sparklines.netSavings}
-          sparklineTone={summary.netSavings >= 0 ? "emerald" : "rose"}
-        />
-      </div>
+
+        {/* Secondary Asymmetric Metric Cluster (7 cols: 2 top + 1 full-width runway strip) */}
+        <div className="lg:col-span-7 min-w-0 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <StatCard
+            label="Monthly Earnings"
+            value={summary.monthlyIncome}
+            currency={activeCurrency}
+            delta={formatDelta(summary.deltas.incomePct)}
+            deltaTone={summary.deltas.incomePct >= 0 ? "emerald" : "amber"}
+            hint="Verified period inflows"
+            icon={<MaterialIcon name="trending_up" size={20} />}
+            sparkline={summary.sparklines.income}
+            sparklineTone="emerald"
+          />
+          <StatCard
+            label="Monthly Expenses"
+            value={summary.monthlyExpense}
+            currency={activeCurrency}
+            delta={formatDelta(summary.deltas.expensePct)}
+            deltaTone={summary.deltas.expensePct <= 0 ? "emerald" : "rose"}
+            hint={`${summary.budgets.length} active guardrails`}
+            icon={<MaterialIcon name="credit_card" size={20} />}
+            sparkline={summary.sparklines.expense}
+            sparklineTone="rose"
+          />
+          <StatCard
+            className="sm:col-span-2"
+            label="Net Period Savings"
+            value={summary.netSavings}
+            currency={activeCurrency}
+            delta={formatDelta(summary.deltas.netSavingsPct)}
+            deltaTone={summary.netSavings >= 0 ? "emerald" : "rose"}
+            hint={`${summary.savingsRate}% of period inflows retained`}
+            icon={<MaterialIcon name="savings" size={20} />}
+            sparkline={summary.sparklines.netSavings}
+            sparklineTone={summary.netSavings >= 0 ? "emerald" : "rose"}
+          />
+        </div>
+      </PageSection>
     ),
 
     trends_health: (
-      <div key="trends_health" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <motion.div variants={reduced ? undefined : fadeUpVariants} className="lg:col-span-2">
-          <Card>
+      <PageSection key="trends_health" stage="chart" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-8 min-w-0">
+          <Card className="h-full">
             <CardHeader
               title="Spending & Earnings Trends"
-              subtitle="12-month cash flow with interactive legend toggles & brush range"
+              subtitle="12-month cash flow with interactive series toggles and brush range"
               action={<Badge tone="primary">{summary.periodLabel}</Badge>}
             />
             <div className="mt-4">
               <SpendingTrendsAreaChart data={summary.monthlyTrends} currency={activeCurrency} />
             </div>
           </Card>
-        </motion.div>
+        </div>
 
-        <motion.div variants={reduced ? undefined : fadeUpVariants}>
+        <div className="lg:col-span-4 min-w-0">
           <Card className="h-full flex flex-col justify-between">
             <CardHeader
               title="Financial Health Score"
@@ -293,16 +289,16 @@ export default function DashboardPage() {
               <HealthScoreGauge breakdown={summary.healthBreakdown} />
             </div>
           </Card>
-        </motion.div>
-      </div>
+        </div>
+      </PageSection>
     ),
 
     networth_categories: (
-      <div key="networth_categories" className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <PageSection key="networth_categories" stage="section" scrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
           <CardHeader
             title="Net Worth Trajectory"
-            subtitle="Historical position & 6-month AI dashed projection"
+            subtitle="Historical position and 6-month dashed projection"
             action={
               <SegmentedControl
                 layoutId="nw-range"
@@ -323,10 +319,10 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="lg:col-span-5">
           <CardHeader
             title="Category Allocation"
-            subtitle="Click a slice or row to drill down"
+            subtitle="Select a slice or row to inspect entries"
           />
           <div className="mt-3">
             <CategoryAllocationDonut
@@ -336,13 +332,13 @@ export default function DashboardPage() {
             />
           </div>
           {summary.categoryBreakdown.length > 0 ? (
-            <div className="space-y-1.5 mt-3">
+            <div className="space-y-1.5 mt-3 pt-3 border-t border-[var(--ea-divider)]">
               {summary.categoryBreakdown.slice(0, 4).map((c) => (
                 <button
                   key={c.category}
                   type="button"
                   onClick={() => setDrillCategory(c.category)}
-                  className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                  className="flex w-full items-center justify-between rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
                 >
                   <span className="font-medium text-[var(--ea-ink)]">{c.category}</span>
                   <span className="tabular-nums text-[var(--ea-ink-secondary)]">
@@ -353,46 +349,49 @@ export default function DashboardPage() {
             </div>
           ) : null}
         </Card>
-      </div>
+      </PageSection>
     ),
 
     heatmap: (
-      <Card key="heatmap">
-        <CardHeader
-          title="Annual Cash Flow Heatmap"
-          subtitle="Normalized 365-day activity across expenses and earnings"
-        />
-        <div className="mt-4">
-          <ActivityHeatmap
-            dailySeries={summary.dailyActivity}
-            currency={activeCurrency}
-            mode="year"
-            defaultSeries="expense"
+      <PageSection key="heatmap" stage="section" scrollReveal>
+        <Card>
+          <CardHeader
+            title="Annual Cash Flow Heatmap"
+            subtitle="Normalized 365-day activity across expenses and earnings"
           />
-        </div>
-      </Card>
+          <div className="mt-4">
+            <ActivityHeatmap
+              dailySeries={summary.dailyActivity}
+              currency={activeCurrency}
+              mode="year"
+              defaultSeries="expense"
+            />
+          </div>
+        </Card>
+      </PageSection>
     ),
 
     alerts_hub: (
-      <div key="alerts_hub" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
+      <PageSection key="alerts_hub" stage="section" scrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-5">
           <CardHeader
-            title="Budget Guardrails & Alerts"
+            title="Budget Guardrails"
             subtitle={`Category utilization for ${summary.targetMonth}`}
             action={
-              <Link href="/budget" className="text-xs font-semibold text-primary hover:underline">
-                Manage budgets
+              <Link href="/budget" className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline">
+                Manage
               </Link>
             }
           />
           <div className="mt-4 space-y-4">
             {summary.budgets.length === 0 ? (
               <EmptyState
-                icon={<CreditCardIcon className="h-6 w-6" />}
+                illustration="chart"
+                icon={<MaterialIcon name="pie_chart" size={20} />}
                 title="No budgets configured"
                 description="Set monthly spending caps per category to receive early overrun warnings."
                 actionLabel="Configure Budgets"
-                onAction={() => (window.location.href = "/budget")}
+                onAction={() => router.push("/budget")}
                 className="p-4"
               />
             ) : (
@@ -403,7 +402,7 @@ export default function DashboardPage() {
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ea-ink)]">
                         {alert?.severity === "critical" ? (
-                          <ExclamationTriangleIcon className="h-3.5 w-3.5 text-accent-rose" />
+                          <MaterialIcon name="warning" size={20} className="!text-[16px] !w-4 !h-4 text-[var(--ea-rose-text)]" />
                         ) : null}
                         {b.category}
                       </span>
@@ -412,7 +411,13 @@ export default function DashboardPage() {
                         <PrivacyAmount amount={b.limit} currency={b.currency} />
                       </span>
                     </div>
-                    <ProgressBar value={b.spent} max={b.limit} />
+                    <BudgetBulletBar
+                      compact
+                      category={b.category}
+                      spent={b.spent}
+                      limit={b.limit}
+                      currency={b.currency}
+                    />
                   </div>
                 );
               })
@@ -420,35 +425,35 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card>
+        <Card className="lg:col-span-7">
           <CardHeader
             title="Intelligence Hub"
-            subtitle="Live FX desk, market brief & compounding signals"
+            subtitle="Live FX desk, macro brief & compounding signals"
             action={
               <Tabs
                 layoutId="intel-hub-tabs"
                 value={hubTab}
                 onChange={setHubTab}
                 items={[
-                  { id: "rates", label: "Rates", icon: <GlobeAltIcon className="h-3.5 w-3.5" /> },
-                  { id: "news", label: "News", icon: <NewspaperIcon className="h-3.5 w-3.5" /> },
-                  { id: "growth", label: "Growth", icon: <SparklesIcon className="h-3.5 w-3.5" /> },
+                  { id: "rates", label: "Rates", icon: <MaterialIcon name="currency_exchange" size={20} className="!text-[16px] !w-4 !h-4" /> },
+                  { id: "news", label: "News", icon: <MaterialIcon name="newspaper" size={20} className="!text-[16px] !w-4 !h-4" /> },
+                  { id: "growth", label: "Growth", icon: <MaterialIcon name="auto_awesome" size={20} className="!text-[16px] !w-4 !h-4" /> },
                 ]}
               />
             }
           />
           <div className="mt-4 space-y-3">
             {hubTab === "rates" ? (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {ratePairs.map((code) => {
                   const targetUsdRate = rates[code] ?? 1;
                   const cross = baseUsdRate / targetUsdRate;
                   return (
                     <div
                       key={code}
-                      className="rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3"
+                      className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5"
                     >
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ea-ink-muted)]">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
                         1 {code} → {activeCurrency}
                       </span>
                       <p className="mt-1 font-heading text-base font-bold tabular-nums text-[var(--ea-ink)]">
@@ -463,7 +468,7 @@ export default function DashboardPage() {
                 {NEWS_FEED.map((item) => (
                   <div
                     key={item.headline}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-3"
+                    className="flex items-start justify-between gap-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-3.5"
                   >
                     <div>
                       <p className="text-xs font-semibold leading-snug text-[var(--ea-ink)]">
@@ -483,14 +488,14 @@ export default function DashboardPage() {
                 ).map((line, i) => (
                   <div
                     key={i}
-                    className="flex items-start gap-2.5 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3 text-xs leading-relaxed text-[var(--ea-ink-secondary)]"
+                    className="flex items-start gap-2.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-xs leading-relaxed text-[var(--ea-ink-secondary)]"
                   >
-                    <SparklesIcon className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+                    <MaterialIcon name="auto_awesome" size={20} className="text-[var(--ea-primary-text)] mt-0.5" />
                     <span>{line}</span>
                   </div>
                 ))}
                 <div className="flex justify-end gap-2 pt-1">
-                  <Link href="/forecast" className="text-xs font-semibold text-primary hover:underline">
+                  <Link href="/forecast" className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline">
                     Open What-If Simulator →
                   </Link>
                 </div>
@@ -498,34 +503,33 @@ export default function DashboardPage() {
             )}
           </div>
         </Card>
-      </div>
+      </PageSection>
     ),
 
     recent: (
-      <div key="recent" className="space-y-3">
+      <PageSection key="recent" stage="table" scrollReveal className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-heading text-base font-bold text-[var(--ea-ink)]">
+            <h2 className="font-heading text-base font-semibold text-[var(--ea-ink)]">
               Recent Ledger Transactions
             </h2>
             <p className="text-xs text-[var(--ea-ink-muted)]">
               Multi-currency conversions displayed with original amounts preserved beneath
             </p>
           </div>
-          <Link href="/transactions" className="text-xs font-semibold text-primary hover:underline">
+          <Link href="/transactions" className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline">
             View full ledger
           </Link>
         </div>
         {summary.recentTransactions.length === 0 ? (
-          <Card>
-            <EmptyState
-              icon={<BanknotesIcon className="h-6 w-6" />}
-              title="No transactions recorded"
-              description="Log your first income or expense to populate analytics and insights."
-              actionLabel="Log First Entry"
-              onAction={() => setQuickAddOpen(true)}
-            />
-          </Card>
+          <EmptyState
+            illustration="ledger"
+            icon={<MaterialIcon name="receipt_long" size={20} />}
+            title="No transactions recorded"
+            description="Log your first income or expense to populate analytics and insights."
+            actionLabel="Log First Entry"
+            onAction={() => setQuickAddOpen(true)}
+          />
         ) : (
           <Table
             rows={summary.recentTransactions.slice(0, 8)}
@@ -537,13 +541,20 @@ export default function DashboardPage() {
                 render: (tx) => (
                   <div className="flex items-center gap-3">
                     <CategoryIcon category={tx.category} />
-                    <div>
-                      <p className="font-medium text-[var(--ea-ink)]">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[var(--ea-ink)]">
                         {tx.description || tx.category}
                       </p>
                       <p className="text-xs text-[var(--ea-ink-muted)]">{tx.category}</p>
                     </div>
                   </div>
+                ),
+              },
+              {
+                key: "category",
+                header: "Category",
+                render: (tx) => (
+                  <Badge tone="neutral">{tx.category}</Badge>
                 ),
               },
               {
@@ -560,7 +571,7 @@ export default function DashboardPage() {
                     <span
                       className={
                         tx.type === "earning"
-                          ? "font-semibold text-accent-emerald tabular-nums"
+                          ? "font-semibold text-[var(--ea-emerald-text)] tabular-nums"
                           : "font-semibold text-[var(--ea-ink)] tabular-nums"
                       }
                     >
@@ -578,7 +589,7 @@ export default function DashboardPage() {
             ]}
           />
         )}
-      </div>
+      </PageSection>
     ),
   };
 
@@ -587,85 +598,76 @@ export default function DashboardPage() {
     : [];
 
   return (
-    <motion.div
-      variants={reduced ? undefined : staggerParentVariants}
-      initial={reduced ? undefined : "hidden"}
-      animate={reduced ? undefined : "visible"}
-      className="space-y-6"
-    >
+    <PageIntro>
       {!user ? (
         <GuestGuard actionLabel="Sign in to sync your personal ledger, budgets, and AI insights">
           <></>
         </GuestGuard>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            EasyAssets Command
-          </p>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            {getTimeGreeting()}, {firstName} 👋
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)] mt-0.5">
-            Calm visibility across liquid accounts, cash flow, and net worth in {activeCurrency}.
-          </p>
-        </div>
+      <PageSection stage="header">
+        <PageHeader
+        eyebrow="EasyAssets Command"
+        title={`${getTimeGreeting()}, ${firstName}`}
+        subtitle={`Liquid accounts, period cash flow, and net worth trajectory in ${activeCurrency}.`}
+        actions={
+          <>
+            <select
+              aria-label="Select month"
+              value={selectedMonth}
+              onChange={(e) => {
+                setSelectedMonth(e.target.value);
+                if (period !== "this_month" && period !== "quarter" && period !== "year") {
+                  setPeriod("this_month");
+                }
+              }}
+              className="h-10 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)] cursor-pointer"
+            >
+              {monthOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            aria-label="Select month"
-            value={selectedMonth}
-            onChange={(e) => {
-              setSelectedMonth(e.target.value);
-              if (period !== "this_month" && period !== "quarter" && period !== "year") {
-                setPeriod("this_month");
-              }
-            }}
-            className="h-10 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)]"
-          >
-            {monthOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            <SegmentedControl
+              layoutId="dash-period"
+              value={period}
+              onChange={setPeriod}
+              options={[
+                { value: "this_month", label: "Month" },
+                { value: "week", label: "Week" },
+                { value: "biweek", label: "Bi-Week" },
+                { value: "quarter", label: "Quarter" },
+                { value: "year", label: "Year" },
+                { value: "custom", label: "Custom" },
+              ]}
+            />
 
-          <SegmentedControl
-            layoutId="dash-period"
-            value={period}
-            onChange={setPeriod}
-            options={[
-              { value: "this_month", label: "Month" },
-              { value: "week", label: "Week" },
-              { value: "biweek", label: "Bi-Week" },
-              { value: "quarter", label: "Quarter" },
-              { value: "year", label: "Year" },
-              { value: "custom", label: "Custom" },
-            ]}
-          />
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setDraftLayout(savedLayout);
+                setCustomizeOpen(true);
+              }}
+              leftIcon={<MaterialIcon name="tune" size={20} />}
+            >
+              Customize
+            </Button>
 
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setDraftLayout(savedLayout);
-              setCustomizeOpen(true);
-            }}
-            leftIcon={<AdjustmentsHorizontalIcon className="h-4 w-4" />}
-          >
-            Customize
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => setQuickAddOpen(true)}
-            leftIcon={<PlusIcon className="h-4 w-4" />}
-          >
-            Log Entry
-          </Button>
-        </div>
-      </div>
+            <Button
+              size="sm"
+              sheen
+              onClick={() => setQuickAddOpen(true)}
+              leftIcon={<MaterialIcon name="add" size={20} />}
+            >
+              Log Entry
+            </Button>
+          </>
+        }
+      />
+      </PageSection>
 
       {period === "custom" ? (
         <Card padding="sm">
@@ -698,7 +700,7 @@ export default function DashboardPage() {
             drillTransactions.map((tx) => (
               <div
                 key={tx.id}
-                className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] p-3 text-sm"
+                className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--ea-border)] p-3 text-sm"
               >
                 <div>
                   <p className="font-medium text-[var(--ea-ink)]">{tx.description || tx.category}</p>
@@ -730,7 +732,7 @@ export default function DashboardPage() {
           {activeLayout.map((item, idx) => (
             <div
               key={item.key}
-              className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 px-3 py-2.5"
+              className="flex items-center justify-between rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3.5 py-2.5"
             >
               <Toggle
                 checked={item.visible}
@@ -748,18 +750,18 @@ export default function DashboardPage() {
                   disabled={idx === 0}
                   onClick={() => moveWidget(idx, -1)}
                   aria-label={`Move ${item.label} up`}
-                  className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] disabled:opacity-30 cursor-pointer"
+                  className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] disabled:opacity-30 focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                 >
-                  <ArrowUpIcon className="h-4 w-4" />
+                  <MaterialIcon name="arrow_upward" size={20} />
                 </button>
                 <button
                   type="button"
                   disabled={idx === activeLayout.length - 1}
                   onClick={() => moveWidget(idx, 1)}
                   aria-label={`Move ${item.label} down`}
-                  className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] disabled:opacity-30 cursor-pointer"
+                  className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] disabled:opacity-30 focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                 >
-                  <ArrowDownIcon className="h-4 w-4" />
+                  <MaterialIcon name="arrow_downward" size={20} />
                 </button>
               </div>
             </div>
@@ -782,6 +784,6 @@ export default function DashboardPage() {
           </div>
         </div>
       </Modal>
-    </motion.div>
+    </PageIntro>
   );
 }

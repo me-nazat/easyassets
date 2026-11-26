@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
-import { ArrowDownTrayIcon, LinkIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { toIsoDate, toMonthKey } from "@/lib/dateUtils";
-import { readCssToken } from "@/lib/design-tokens";
+import { assignCategoryColorSlots, CHART_SERIES_VARS, readCssToken } from "@/lib/design-tokens";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import type { DashboardSummary } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 
@@ -56,18 +56,17 @@ export function SnapshotCardGenerator() {
 
     const tkBgDark = readCssToken("--color-bg-dark");
     const tkSurfaceDark = readCssToken("--color-surface-dark");
+    const tkSurfaceDark2 = readCssToken("--color-surface-dark-2");
     const tkEdge = readCssToken("--ea-snapshot-edge");
     const tkPrimary = readCssToken("--color-primary");
     const tkEmerald = readCssToken("--color-accent-emerald");
     const tkAmber = readCssToken("--color-accent-amber");
     const tkRose = readCssToken("--color-accent-rose");
-    const tkSky = readCssToken("--ea-chart-sky");
     const tkTextMain = readCssToken("--color-text-main");
     const tkTextSec = readCssToken("--color-text-secondary");
     const tkTextMuted = readCssToken("--color-text-muted");
-    const tkSurfaceWhite = readCssToken("--color-surface-light");
+    const palette = CHART_SERIES_VARS.map((v) => readCssToken(v.slice(4, -1)));
 
-    // Background gradient
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, tkBgDark);
     bg.addColorStop(0.55, tkSurfaceDark);
@@ -75,21 +74,23 @@ export function SnapshotCardGenerator() {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle glowing orb accents
     const glow = ctx.createRadialGradient(1320, 180, 40, 1320, 180, 420);
-    glow.addColorStop(0, "rgba(19, 109, 236, 0.28)");
+    glow.addColorStop(0, "rgba(19, 109, 236, 0.24)");
     glow.addColorStop(1, "rgba(19, 109, 236, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Brand monogram & title
-    ctx.fillStyle = tkPrimary;
+    // Geometric EA monogram
+    ctx.fillStyle = tkSurfaceDark2;
+    ctx.strokeStyle = tkPrimary;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(72, 68, 64, 64, 16);
+    ctx.roundRect(72, 68, 64, 64, 15);
     ctx.fill();
-    ctx.fillStyle = tkSurfaceWhite;
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillText("EA", 85, 110);
+    ctx.stroke();
+    ctx.fillStyle = tkTextMain;
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillText("EA", 86, 110);
 
     ctx.fillStyle = tkTextMain;
     ctx.font = "bold 38px sans-serif";
@@ -102,7 +103,6 @@ export function SnapshotCardGenerator() {
       138
     );
 
-    // Stat pills (up to 4)
     const resolveStat = (key: StatOption): { title: string; value: string; accent: string } => {
       if (key === "netWorth") {
         return {
@@ -152,30 +152,31 @@ export function SnapshotCardGenerator() {
       const x = 72 + idx * (cardW + gap);
       const y = 200;
       const st = resolveStat(key);
-      ctx.fillStyle = "rgba(26, 34, 56, 0.9)";
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
-      ctx.lineWidth = 2;
+      ctx.fillStyle = tkSurfaceDark2;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(x, y, cardW, 152, 22);
+      ctx.roundRect(x, y, cardW, 152, 20);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = tkTextMuted;
-      ctx.font = "bold 18px sans-serif";
-      ctx.fillText(st.title, x + 26, y + 48);
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText(st.title, x + 26, y + 46);
 
       ctx.fillStyle = tkTextMain;
-      ctx.font = "bold 40px sans-serif";
-      ctx.fillText(st.value, x + 26, y + 108);
+      ctx.font = "bold 38px sans-serif";
+      ctx.fillText(st.value, x + 26, y + 106);
 
       ctx.fillStyle = st.accent;
-      ctx.fillRect(x + 26, y + 128, 60, 5);
+      ctx.fillRect(x + 26, y + 128, 56, 4);
     });
 
-    // Net Worth Sparkline panel (bottom left)
-    ctx.fillStyle = "rgba(26, 34, 56, 0.85)";
+    ctx.fillStyle = tkSurfaceDark2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(72, 396, 860, 390, 24);
+    ctx.roundRect(72, 396, 860, 390, 20);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
@@ -188,7 +189,7 @@ export function SnapshotCardGenerator() {
       const maxV = Math.max(...spark);
       const span = maxV - minV || 1;
       ctx.strokeStyle = tkEmerald;
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 5;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -201,39 +202,38 @@ export function SnapshotCardGenerator() {
       ctx.stroke();
     }
 
-    // Category Donut panel (bottom right)
-    ctx.fillStyle = "rgba(26, 34, 56, 0.85)";
+    ctx.fillStyle = tkSurfaceDark2;
     ctx.beginPath();
-    ctx.roundRect(964, 396, 564, 390, 24);
+    ctx.roundRect(964, 396, 564, 390, 20);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
     ctx.font = "bold 24px sans-serif";
     ctx.fillText("Category Mix", 996, 444);
 
-    const palette = [tkPrimary, tkEmerald, tkAmber, tkSky, tkRose];
     const cats = summary.categoryBreakdown.slice(0, 5);
+    const catSlots = assignCategoryColorSlots(cats.map((c) => c.category));
     const totalCat = cats.reduce((s, c) => s + c.amount, 0) || 1;
     let angle = -Math.PI / 2;
     const cx = 1130;
     const cy = 620;
     cats.forEach((c, idx) => {
+      const sliceColor = palette[catSlots.get(c.category) ?? idx % palette.length] || tkPrimary;
       const sweep = (c.amount / totalCat) * Math.PI * 2;
       ctx.beginPath();
-      ctx.strokeStyle = palette[idx % palette.length];
-      ctx.lineWidth = 36;
+      ctx.strokeStyle = sliceColor;
+      ctx.lineWidth = 34;
       ctx.arc(cx, cy, 100, angle, angle + sweep);
       ctx.stroke();
       angle += sweep;
 
-      ctx.fillStyle = palette[idx % palette.length];
+      ctx.fillStyle = sliceColor;
       ctx.fillRect(1285, 515 + idx * 46, 16, 16);
       ctx.fillStyle = tkTextMain;
       ctx.font = "20px sans-serif";
       ctx.fillText(`${c.category} (${c.share}%)`, 1312, 530 + idx * 46);
     });
 
-    // Footer tagline
     ctx.fillStyle = tkTextMuted;
     ctx.font = "20px sans-serif";
     ctx.fillText("EasyAssets · Every asset. Every decision. One intelligent platform.", 72, 845);
@@ -296,14 +296,14 @@ export function SnapshotCardGenerator() {
               variant="secondary"
               loading={sharing}
               onClick={() => void handleCreateShareLink()}
-              leftIcon={<LinkIcon className="h-4 w-4" />}
+              leftIcon={<MaterialIcon name="link" size={20} />}
             >
               Copy 30-Day Link
             </Button>
             <Button
               size="sm"
               onClick={handleDownloadPng}
-              leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
+              leftIcon={<MaterialIcon name="download" size={20} />}
             >
               Download PNG
             </Button>
@@ -311,7 +311,7 @@ export function SnapshotCardGenerator() {
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-[var(--ea-ink-muted)] mr-1">
             Stat pills (up to 4):
@@ -325,8 +325,8 @@ export function SnapshotCardGenerator() {
                 onClick={() => toggleStat(st.key)}
                 className={
                   active
-                    ? "rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white cursor-pointer"
-                    : "rounded-full border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 py-1 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer"
+                    ? "rounded-[var(--radius-pill)] bg-primary px-3 py-1 text-xs font-semibold text-white cursor-pointer"
+                    : "rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 py-1 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
                 }
               >
                 {st.label}
@@ -342,9 +342,9 @@ export function SnapshotCardGenerator() {
       </div>
 
       {shareUrl ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-accent-emerald/35 bg-accent-emerald/10 px-4 py-2.5 text-xs">
+        <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-accent-emerald/35 bg-accent-emerald/10 px-4 py-2.5 text-xs">
           <span className="inline-flex items-center gap-2 text-[var(--ea-ink)] truncate">
-            <ShieldCheckIcon className="h-4 w-4 text-accent-emerald shrink-0" />
+            <MaterialIcon name="verified_user" size={20} className="text-[var(--ea-emerald-text)] shrink-0" />
             <a href={shareUrl} target="_blank" rel="noreferrer" className="underline truncate">
               {shareUrl}
             </a>
@@ -353,7 +353,7 @@ export function SnapshotCardGenerator() {
         </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-2xl border border-[var(--ea-border-strong)]">
+      <div className="overflow-hidden rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)]">
         <canvas
           ref={canvasRef}
           width={1600}

@@ -2,26 +2,20 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
-import {
-  BanknotesIcon,
-  BriefcaseIcon,
-  BuildingLibraryIcon,
-  CreditCardIcon,
-  DevicePhoneMobileIcon,
-  PlusIcon,
-  ScaleIcon,
-  TrashIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { cn } from "@/lib/utils";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { StatCard } from "@/components/ui/StatCard";
 import { toast } from "@/components/ui/Toast";
@@ -35,12 +29,17 @@ interface AccountRow {
 }
 
 function AccountTypeIcon({ type }: { type: string }) {
-  const cls = "h-5 w-5 text-primary";
-  if (type === "bank") return <BuildingLibraryIcon className={cls} />;
-  if (type === "card") return <CreditCardIcon className={cls} />;
-  if (type === "mobile_wallet") return <DevicePhoneMobileIcon className={cls} />;
-  if (type === "investment") return <BriefcaseIcon className={cls} />;
-  return <BanknotesIcon className={cls} />;
+  const iconName =
+    type === "bank"
+      ? "account_balance"
+      : type === "card"
+      ? "credit_card"
+      : type === "mobile_wallet"
+      ? "smartphone"
+      : type === "investment"
+      ? "work"
+      : "payments";
+  return <MaterialIcon name={iconName} size={20} className="text-[var(--ea-primary-text)]" />;
 }
 
 export default function AccountsPage() {
@@ -54,7 +53,6 @@ export default function AccountsPage() {
   const [accCurrency, setAccCurrency] = useState(currency);
   const [openingBalance, setOpeningBalance] = useState("0");
 
-  // Reconciliation modal state
   const [reconcileTarget, setReconcileTarget] = useState<AccountRow | null>(null);
   const [reconcileName, setReconcileName] = useState("");
   const [reconcileBalance, setReconcileBalance] = useState("");
@@ -148,29 +146,34 @@ export default function AccountsPage() {
       : 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Accounts &amp; Wallets
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Manage bank accounts, cards, cash reserves, and bKash/Nagad wallets with balance reconciliation.
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <div className="w-48">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search accounts..."
-            />
-          </div>
-          <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
-            New Account
-          </Button>
-        </div>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Wealth & Accounts"
+          title="Accounts & Wallets"
+          subtitle="Manage bank accounts, cards, cash reserves, and bKash/Nagad wallets with statement reconciliation."
+          actions={
+            <>
+              <div className="w-48">
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  leftAdornment={<MaterialIcon name="search" size={20} />}
+                  placeholder="Search accounts..."
+                />
+              </div>
+              <Button
+                size="sm"
+                sheen
+                onClick={() => setOpen(true)}
+                leftIcon={<MaterialIcon name="add" size={20} />}
+              >
+                New Account
+              </Button>
+            </>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to manage and reconcile bank accounts and wallets">
@@ -178,43 +181,53 @@ export default function AccountsPage() {
         </GuestGuard>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* Asymmetric 8 / 4 Summary Bento */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <StatCard
+          featured
+          className="lg:col-span-8"
           label={`Total Consolidated Cash (${currency})`}
           value={Math.round(totalBaseBalance * 100) / 100}
           currency={currency}
+          delta={`${(data?.accounts ?? []).length} connected`}
+          deltaTone="primary"
           hint="Auto-converted across foreign & local accounts"
-          icon={<BanknotesIcon className="h-4 w-4" />}
+          icon={<MaterialIcon name="account_balance_wallet" size={20} />}
         />
         <StatCard
+          className="lg:col-span-4"
           label="Active Accounts"
           value={(data?.accounts ?? []).length}
           hint="Audit-logged balance adjustments"
-          icon={<ScaleIcon className="h-4 w-4" />}
+          delta="Reconcilable"
+          deltaTone="emerald"
+          icon={<MaterialIcon name="balance" size={20} />}
         />
-      </div>
+      </PageSection>
 
       {accounts.length === 0 ? (
         <EmptyState
-          icon={<BanknotesIcon className="h-6 w-6" />}
+          illustration="vault"
+          icon={<MaterialIcon name="account_balance_wallet" size={20} />}
           title="No accounts added"
           description="Create your first bank, cash, or mobile wallet account."
           actionLabel="Add Account"
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {accounts.map((acc) => {
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+          {accounts.map((acc, idx) => {
             const inBase = convertCurrencyAmount(acc.currentBalance, acc.currency, currency, rates);
+            const span = idx === 0 && accounts.length % 2 === 1 ? "md:col-span-12" : idx === 0 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
             return (
-              <Card key={acc.id} className="space-y-3">
-                <div className="flex items-start justify-between">
+              <Card key={acc.id} elevated={idx === 0} className={cn("space-y-4 flex flex-col justify-between", span)}>
+                <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10">
                       <AccountTypeIcon type={acc.type} />
                     </span>
                     <div>
-                      <h3 className="font-heading text-base font-bold text-[var(--ea-ink)]">
+                      <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">
                         {acc.name}
                       </h3>
                       <Badge tone="primary" className="mt-0.5">
@@ -226,9 +239,9 @@ export default function AccountsPage() {
                     type="button"
                     onClick={() => void handleDelete(acc)}
                     aria-label="Delete account"
-                    className="text-[var(--ea-ink-muted)] hover:text-accent-rose cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                   >
-                    <TrashIcon className="h-4 w-4" />
+                    <MaterialIcon name="delete" size={20} />
                   </button>
                 </div>
 
@@ -243,12 +256,12 @@ export default function AccountsPage() {
                   ) : null}
                 </div>
 
-                <div className="pt-2 border-t border-[var(--ea-border)] flex justify-end">
+                <div className="pt-3 border-t border-[var(--ea-divider)] flex justify-end">
                   <Button
                     size="sm"
                     variant="secondary"
                     onClick={() => openReconcile(acc)}
-                    leftIcon={<ScaleIcon className="h-3.5 w-3.5" />}
+                    leftIcon={<MaterialIcon name="balance" size={20} />}
                   >
                     Reconcile
                   </Button>
@@ -327,13 +340,13 @@ export default function AccountsPage() {
             onChange={(e) => setReconcileBalance(e.target.value)}
           />
           {reconcileTarget ? (
-            <div className="rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3 text-xs flex justify-between">
+            <div className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3 text-xs flex justify-between">
               <span className="text-[var(--ea-ink-secondary)]">Adjustment Delta</span>
               <span
                 className={
                   deltaPreview >= 0
-                    ? "font-bold text-accent-emerald tabular-nums"
-                    : "font-bold text-accent-rose tabular-nums"
+                    ? "font-bold text-[var(--ea-emerald-text)] tabular-nums"
+                    : "font-bold text-[var(--ea-rose-text)] tabular-nums"
                 }
               >
                 {formatCurrency(deltaPreview, reconcileTarget.currency, { showSign: true })}
@@ -350,6 +363,6 @@ export default function AccountsPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

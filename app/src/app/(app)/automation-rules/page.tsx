@@ -2,15 +2,17 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { AdjustmentsHorizontalIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
@@ -70,20 +72,24 @@ export default function AutomationRulesPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Automation Rules Engine
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Automatically categorize transactions and flag tax deductions on ingestion.
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
-          New Rule
-        </Button>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Automation & Vault"
+          title="Automation Rules Engine"
+          subtitle="Automatically categorize transactions and flag tax deductions on ingestion."
+          actions={
+            <Button
+              size="sm"
+              sheen
+              onClick={() => setOpen(true)}
+              leftIcon={<MaterialIcon name="add" size={20} />}
+            >
+              New Rule
+            </Button>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to configure transaction automation rules">
@@ -93,19 +99,19 @@ export default function AutomationRulesPage() {
 
       {rules.length === 0 ? (
         <EmptyState
-          icon={<AdjustmentsHorizontalIcon className="h-6 w-6" />}
+          icon={<MaterialIcon name="tune" size={20} />}
           title="No automation rules active"
           description='Match merchants like "Shwapno" or "Pathao" to auto-assign categories.'
           actionLabel="Create First Rule"
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {rules.map((r) => (
-            <Card key={r.id} className="space-y-3">
-              <div className="flex items-start justify-between">
+            <Card key={r.id} className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-heading text-base font-bold text-[var(--ea-ink)]">{r.name}</h3>
+                  <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{r.name}</h3>
                   <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
                     If description contains &ldquo;{r.triggerValue}&rdquo; → {r.actionValue}
                   </p>
@@ -114,9 +120,9 @@ export default function AutomationRulesPage() {
                   type="button"
                   onClick={() => handleDelete(r.id)}
                   aria-label="Delete rule"
-                  className="text-accent-rose cursor-pointer"
+                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                 >
-                  <TrashIcon className="h-4 w-4" />
+                  <MaterialIcon name="delete" size={20} />
                 </button>
               </div>
               <Toggle checked={r.active} onChange={() => handleToggle(r)} label="Rule active" />
@@ -143,6 +149,6 @@ export default function AutomationRulesPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

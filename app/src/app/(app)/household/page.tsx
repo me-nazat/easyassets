@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { HomeIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
@@ -11,7 +10,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { toast } from "@/components/ui/Toast";
 
 interface Household {
@@ -84,15 +86,14 @@ export default function HouseholdPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-          Household Space
-        </h1>
-        <p className="text-sm text-[var(--ea-ink-secondary)]">
-          Collaborate on shared family or roommate budgets with invite codes.
-        </p>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Collaboration"
+          title="Household Space"
+          subtitle="Collaborate on shared family or roommate budgets with invite codes."
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to create or join a shared household">
@@ -100,32 +101,32 @@ export default function HouseholdPage() {
         </GuestGuard>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <Card>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
           <CardHeader title="Create Household" />
-          <form onSubmit={handleCreate} className="mt-4 flex gap-2">
+          <form onSubmit={handleCreate} className="mt-4 flex gap-2.5 items-start">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rahman Family" required />
-            <Button type="submit" disabled={!user}>Create</Button>
+            <Button type="submit" className="h-12" disabled={!user}>Create</Button>
           </form>
         </Card>
-        <Card>
+        <Card className="lg:col-span-5">
           <CardHeader title="Join with Invite Code" />
-          <form onSubmit={handleJoin} className="mt-4 flex gap-2">
+          <form onSubmit={handleJoin} className="mt-4 flex gap-2.5 items-start">
             <Input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Enter invite code" required />
-            <Button type="submit" variant="secondary" disabled={!user}>Join</Button>
+            <Button type="submit" className="h-12" variant="secondary" disabled={!user}>Join</Button>
           </form>
         </Card>
       </div>
 
       {households.length === 0 ? (
         <EmptyState
-          icon={<HomeIcon className="h-6 w-6" />}
+          icon={<MaterialIcon name="home" size={20} />}
           title="No household spaces yet"
           description="Create a shared space or enter an invite code above."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card className="space-y-4">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <Card className="lg:col-span-5 space-y-4">
             <CardHeader
               title={households[0].name}
               action={<Badge tone="primary">Code: {households[0].inviteCode}</Badge>}
@@ -137,9 +138,9 @@ export default function HouseholdPage() {
             </form>
           </Card>
 
-          <Card className="space-y-3">
+          <Card className="lg:col-span-7 space-y-3">
             <CardHeader title="Household Ledger" />
-            <div className="divide-y divide-[var(--ea-border)]">
+            <div className="divide-y divide-[var(--ea-divider)]">
               {expenses.map((ex) => (
                 <div key={ex.id} className="flex justify-between py-2.5 text-sm">
                   <span>{ex.description}</span>
@@ -150,6 +151,6 @@ export default function HouseholdPage() {
           </Card>
         </div>
       )}
-    </div>
+    </PageIntro>
   );
 }

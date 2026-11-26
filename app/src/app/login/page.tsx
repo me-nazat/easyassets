@@ -5,17 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { motion, useReducedMotion } from "framer-motion";
-import {
-  FingerPrintIcon,
-  KeyIcon,
-  ShieldCheckIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch, ClientApiError } from "@/lib/client-api";
-import { fadeUpVariants } from "@/lib/motion";
+import { errorShakeVariants, resolveMotionVariant, riseIn } from "@/lib/motion";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
@@ -33,6 +29,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [shakeCount, setShakeCount] = useState(0);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -56,6 +53,7 @@ export default function LoginPage() {
       toast.success("Signed in to EasyAssets");
       router.push("/dashboard");
     } catch (err) {
+      setShakeCount((c) => c + 1);
       if (err instanceof ClientApiError && err.code === "TOTP_REQUIRED") {
         setNeedsTotp(true);
         setErrorMsg("Enter your 6-digit authenticator code or recovery code.");
@@ -107,36 +105,43 @@ export default function LoginPage() {
     <main className="relative min-h-dvh flex items-center justify-center px-4 py-12 bg-[var(--ea-bg)] overflow-hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-tr from-primary/20 via-gradient-mid/15 to-accent-emerald/20 blur-3xl ea-aurora"
+        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-tr from-primary/16 via-gradient-mid/12 to-accent-emerald/14 blur-3xl ea-aurora"
       />
 
       <motion.div
-        variants={reduced ? undefined : fadeUpVariants}
-        initial={reduced ? undefined : "hidden"}
-        animate={reduced ? undefined : "visible"}
+        variants={resolveMotionVariant(riseIn, reduced, "opacity")}
+        initial="hidden"
+        animate="visible"
         className="relative z-10 w-full max-w-md space-y-6"
       >
         <div className="flex flex-col items-center text-center space-y-2">
           <Link href="/" aria-label="EasyAssets Home">
             <EasyAssetsLogo size={40} />
           </Link>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--ea-ink)] pt-2">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-[var(--ea-ink)] pt-2">
             {t("auth.signInTitle")}
           </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">{t("auth.signInSubtitle")}</p>
+          <p className="text-sm text-[var(--ea-ink-muted)]">{t("auth.signInSubtitle")}</p>
         </div>
 
         <Card elevated className="space-y-5">
           {errorMsg ? (
             <div
               role="alert"
-              className="rounded-xl border border-accent-rose/30 bg-accent-rose/10 px-3.5 py-2.5 text-xs font-medium text-accent-rose"
+              className="rounded-[var(--radius-control)] border border-accent-rose/30 bg-accent-rose/10 px-3.5 py-2.5 text-xs font-medium text-[var(--ea-rose-text)]"
             >
               {errorMsg}
             </div>
           ) : null}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <motion.form
+            key={`login-form-${shakeCount}`}
+            onSubmit={handleSubmit}
+            variants={reduced ? undefined : errorShakeVariants}
+            initial={shakeCount > 0 && !reduced ? "shake" : "idle"}
+            animate="idle"
+            className="space-y-4"
+          >
             <Input
               label="Email address"
               type="email"
@@ -165,7 +170,7 @@ export default function LoginPage() {
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value)}
                 placeholder="123456 or XXXX-XXXX"
-                leftAdornment={<KeyIcon className="h-4 w-4" />}
+                leftAdornment={<MaterialIcon name="key" size={20} />}
               />
             ) : null}
 
@@ -175,17 +180,17 @@ export default function LoginPage() {
               label="Keep session active for 30 days"
             />
 
-            <Button type="submit" className="w-full" loading={submitting}>
+            <Button type="submit" className="w-full" sheen loading={submitting}>
               {needsTotp ? "Verify & Sign in" : "Sign in"}
             </Button>
-          </form>
+          </motion.form>
 
           <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-[var(--ea-border)]" />
-            <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--ea-ink-muted)]">
+            <div className="flex-grow border-t border-[var(--ea-divider)]" />
+            <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
               or
             </span>
-            <div className="flex-grow border-t border-[var(--ea-border)]" />
+            <div className="flex-grow border-t border-[var(--ea-divider)]" />
           </div>
 
           <div className="grid grid-cols-1 gap-2.5">
@@ -194,7 +199,7 @@ export default function LoginPage() {
               className="w-full"
               loading={passkeyBusy}
               onClick={handlePasskeySignIn}
-              leftIcon={<FingerPrintIcon className="h-4 w-4 text-primary" />}
+              leftIcon={<MaterialIcon name="fingerprint" size={20} className="text-[var(--ea-primary-text)]" />}
             >
               Sign in with Passkey
             </Button>
@@ -223,12 +228,12 @@ export default function LoginPage() {
           </div>
         </Card>
 
-        <div className="flex items-center justify-between text-xs text-[var(--ea-ink-secondary)] px-1">
+        <div className="flex items-center justify-between text-xs text-[var(--ea-ink-muted)] px-1">
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheckIcon className="h-4 w-4 text-accent-emerald" />
+            <MaterialIcon name="verified_user" size={20} className="text-[var(--ea-emerald-text)]" />
             AES-256-GCM &amp; bcrypt hardened
           </span>
-          <Link href="/register" className="font-semibold text-primary hover:underline">
+          <Link href="/register" className="font-semibold text-[var(--ea-primary-text)] hover:underline">
             Create an account
           </Link>
         </div>

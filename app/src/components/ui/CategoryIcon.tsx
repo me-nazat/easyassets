@@ -1,34 +1,71 @@
-import {
-  BanknotesIcon,
-  BriefcaseIcon,
-  BuildingLibraryIcon,
-  FilmIcon,
-  HeartIcon,
-  HomeModernIcon,
-  ShoppingBagIcon,
-  SparklesIcon,
-  TruckIcon,
-  AcademicCapIcon,
-  BoltIcon,
-  TagIcon,
-} from "@heroicons/react/24/outline";
 import { cn } from "@/lib/utils";
+import { MaterialIcon } from "./Icon";
 
-const CATEGORY_STYLES: Record<string, { icon: typeof TagIcon; tone: string }> = {
-  food: { icon: ShoppingBagIcon, tone: "bg-accent-amber/15 text-accent-amber" },
-  groceries: { icon: ShoppingBagIcon, tone: "bg-accent-amber/15 text-accent-amber" },
-  transport: { icon: TruckIcon, tone: "bg-primary/15 text-primary" },
-  housing: { icon: HomeModernIcon, tone: "bg-indigo-500/15 text-indigo-400" },
-  utilities: { icon: BoltIcon, tone: "bg-cyan-500/15 text-cyan-400" },
-  entertainment: { icon: FilmIcon, tone: "bg-purple-500/15 text-purple-400" },
-  shopping: { icon: ShoppingBagIcon, tone: "bg-pink-500/15 text-pink-400" },
-  health: { icon: HeartIcon, tone: "bg-accent-rose/15 text-accent-rose" },
-  education: { icon: AcademicCapIcon, tone: "bg-sky-500/15 text-sky-400" },
-  business: { icon: BriefcaseIcon, tone: "bg-slate-500/15 text-slate-400" },
-  salary: { icon: BanknotesIcon, tone: "bg-accent-emerald/15 text-accent-emerald" },
-  freelance: { icon: SparklesIcon, tone: "bg-accent-emerald/15 text-accent-emerald" },
-  investment: { icon: BuildingLibraryIcon, tone: "bg-accent-emerald/15 text-accent-emerald" },
-  savings: { icon: BuildingLibraryIcon, tone: "bg-accent-emerald/15 text-accent-emerald" },
+const CATEGORY_STYLES: Record<string, { icon: string; tone: string }> = {
+  food: {
+    icon: "restaurant",
+    tone: "bg-accent-amber/10 text-[var(--ea-amber-text)] border-accent-amber/20",
+  },
+  groceries: {
+    icon: "shopping_cart",
+    tone: "bg-accent-amber/10 text-[var(--ea-amber-text)] border-accent-amber/20",
+  },
+  transport: {
+    icon: "directions_car",
+    tone: "bg-primary/10 text-[var(--ea-primary-text)] border-primary/20",
+  },
+  housing: {
+    icon: "home",
+    tone: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
+  },
+  utilities: {
+    icon: "bolt",
+    tone: "bg-primary/10 text-[var(--ea-primary-text)] border-primary/20",
+  },
+  entertainment: {
+    icon: "movie",
+    tone: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
+  },
+  shopping: {
+    icon: "shopping_bag",
+    tone: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
+  },
+  health: {
+    icon: "favorite",
+    tone: "bg-accent-rose/10 text-[var(--ea-rose-text)] border-accent-rose/20",
+  },
+  education: {
+    icon: "school",
+    tone: "bg-primary/10 text-[var(--ea-primary-text)] border-primary/20",
+  },
+  business: {
+    icon: "work",
+    tone: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
+  },
+  travel: {
+    icon: "flight",
+    tone: "bg-primary/10 text-[var(--ea-primary-text)] border-primary/20",
+  },
+  salary: {
+    icon: "payments",
+    tone: "bg-accent-emerald/10 text-[var(--ea-emerald-text)] border-accent-emerald/20",
+  },
+  freelance: {
+    icon: "auto_awesome",
+    tone: "bg-accent-emerald/10 text-[var(--ea-emerald-text)] border-accent-emerald/20",
+  },
+  dividends: {
+    icon: "account_balance",
+    tone: "bg-accent-emerald/10 text-[var(--ea-emerald-text)] border-accent-emerald/20",
+  },
+  investment: {
+    icon: "trending_up",
+    tone: "bg-accent-emerald/10 text-[var(--ea-emerald-text)] border-accent-emerald/20",
+  },
+  savings: {
+    icon: "savings",
+    tone: "bg-accent-emerald/10 text-[var(--ea-emerald-text)] border-accent-emerald/20",
+  },
 };
 
 export function CategoryIcon({
@@ -40,20 +77,19 @@ export function CategoryIcon({
 }) {
   const key = category.trim().toLowerCase();
   const entry = CATEGORY_STYLES[key] ?? {
-    icon: TagIcon,
-    tone: "bg-primary/12 text-primary",
+    icon: "sell",
+    tone: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
   };
-  const Icon = entry.icon;
 
   return (
     <span
       className={cn(
-        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border",
         entry.tone,
         className
       )}
     >
-      <Icon className="h-4 w-4" aria-hidden="true" />
+      <MaterialIcon name={entry.icon} size={20} />
     </span>
   );
 }

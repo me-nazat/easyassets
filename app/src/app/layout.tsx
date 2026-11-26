@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Outfit, Playfair_Display } from "next/font/google";
-import "material-symbols/outlined.css";
+import "material-symbols/rounded.css";
 import "./globals.css";
+import { THEME_COLORS } from "@/lib/design-tokens";
 import { AppProviders } from "@/components/layout/AppProviders";
 
 const geist = Geist({
@@ -25,8 +26,8 @@ const playfair = Playfair_Display({
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0A0E1B" },
-    { media: "(prefers-color-scheme: light)", color: "#F7F9FC" },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLORS.dark },
+    { media: "(prefers-color-scheme: light)", color: THEME_COLORS.light },
   ],
   width: "device-width",
   initialScale: 1,
@@ -39,7 +40,7 @@ export const metadata: Metadata = {
     template: "%s | EasyAssets",
   },
   description:
-    "EasyAssets unifies net-worth tracking, budgets, cash flow, savings goals, AI financial coaching, what-if modeling, FIRE planning, and group trip budgets in one calm, precise workspace.",
+    "EasyAssets unifies BDT and multi-currency accounts, budgets, interactive monthly ledgers, FIRE modeling, and collaborative trip splits in one private, encrypted workspace.",
   keywords: [
     "EasyAssets",
     "personal finance",
@@ -53,25 +54,27 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   icons: {
     icon: [
-      { url: "/easyassets-logo.png", sizes: "512x512", type: "image/png" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
       { url: "/easyassets-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/easyassets-icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: "/easyassets-icon-192.png",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     title: "EasyAssets — Every asset. Every decision. One intelligent platform.",
     description:
-      "Calm, precise personal wealth intelligence: net worth, budgets, AI coaching, FIRE planning, and collaborative trip ledgers.",
+      "Track BDT and multi-currency accounts, model FIRE timelines, inspect daily cash flow, and split group expenses in one encrypted workspace.",
     type: "website",
     siteName: "EasyAssets",
-    images: [{ url: "/easyassets-logo.png", width: 512, height: 512, alt: "EasyAssets Logo" }],
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "EasyAssets — Personal Wealth Platform" }],
   },
   twitter: {
-    card: "summary",
-    title: "EasyAssets — Intelligent Personal Finance",
+    card: "summary_large_image",
+    title: "EasyAssets — Every asset. Every decision. One intelligent platform.",
     description:
-      "Every asset. Every decision. One intelligent platform.",
-    images: ["/easyassets-logo.png"],
+      "BDT-first net worth tracking, My Month ledgers, FIRE modeling, and collaborative trip budgets.",
+    images: ["/og-image.png"],
   },
 };
 

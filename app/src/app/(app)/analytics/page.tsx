@@ -2,64 +2,161 @@
 
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
-import { formatCurrency } from "@/lib/currency";
+import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import type { DashboardSummary } from "@/lib/types";
-import { CashFlowBarComparison, CategoryAllocationDonut } from "@/components/charts/WealthCharts";
+import {
+  CashFlowBarComparison,
+  CategoryAllocationDonut,
+  SpendingTrendsAreaChart,
+} from "@/components/charts/WealthCharts";
+import { FinancialHealthRadarDiagram } from "@/components/charts/diagrams";
+import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { StatCard } from "@/components/ui/StatCard";
 
 export default function AnalyticsPage() {
-  const { user, currency } = useApp();
-  const { data } = useSWR<DashboardSummary>(
+  const { user, loadingUser, currency } = useApp();
+  const { data, isLoading, error, mutate } = useSWR<DashboardSummary>(
     user ? `/api/dashboard?period=quarter&currency=${currency}` : null
   );
 
-  const barData = [
-    { label: "Current", income: data?.monthlyIncome ?? 0, expense: data?.monthlyExpense ?? 0 },
-    { label: "Liquid", income: data?.liquidCash ?? 0, expense: (data?.monthlyExpense ?? 0) * 0.8 },
-  ];
+  const summary =
+    user && data ? data : !user && !loadingUser ? buildGuestPreviewSummary(currency) : null;
+
+  const isLoadingView = Boolean(loadingUser || (user && isLoading && !data));
+  const errMessage = error instanceof Error ? error.message : error ? "Failed to load analytics" : undefined;
+
+  const barData = summary
+    ? [
+        { label: "Period", income: summary.monthlyIncome, expense: summary.monthlyExpense },
+        { label: "Liquid Runway", income: summary.liquidCash, expense: Math.round(summary.monthlyExpense * 0.8) },
+      ]
+    : [];
+
+  const categories = summary?.categoryBreakdown ?? [];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-          Cash Flow Analytics
-        </h1>
-        <p className="text-sm text-[var(--ea-ink-secondary)]">
-          Compare inflows vs outflows and inspect top spending categories.
-        </p>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Intelligence"
+          title="Cash Flow Analytics"
+          subtitle="Compare inflows against outflows, inspect category concentration, and evaluate your 5-pillar financial balance."
+          actions={<Badge tone="primary">Quarter Window · {currency}</Badge>}
+        />
+      </PageSection>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Quarter Income" value={data?.monthlyIncome ?? 0} currency={currency} />
-        <StatCard label="Quarter Expenses" value={data?.monthlyExpense ?? 0} currency={currency} />
-        <StatCard label="Savings Rate" value={data?.savingsRate ?? 0} suffix="%" />
-      </div>
+      {/* Asymmetric 6 / 3 / 3 KPI Bento */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <StatCard
+          featured
+          className="lg:col-span-6"
+          label="Quarter Income"
+          value={summary?.monthlyIncome ?? 0}
+          currency={currency}
+          delta="Gross inflows"
+          deltaTone="emerald"
+          icon={<MaterialIcon name="trending_up" size={20} />}
+          sparkline={summary?.sparklines.income}
+          sparklineTone="emerald"
+        />
+        <StatCard
+          className="lg:col-span-3"
+          label="Quarter Expenses"
+          value={summary?.monthlyExpense ?? 0}
+          currency={currency}
+          delta={`${categories.length} categories`}
+          deltaTone="rose"
+          icon={<MaterialIcon name="credit_card" size={20} />}
+          sparkline={summary?.sparklines.expense}
+          sparklineTone="rose"
+        />
+        <StatCard
+          className="lg:col-span-3"
+          label="Savings Rate"
+          value={summary?.savingsRate ?? 0}
+          suffix="%"
+          delta="Net retention"
+          deltaTone={(summary?.savingsRate ?? 0) >= 20 ? "emerald" : "amber"}
+          icon={<MaterialIcon name="savings" size={20} />}
+          sparkline={summary?.sparklines.netSavings}
+          sparklineTone="primary"
+        />
+      </PageSection>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader title="Income vs Expense" />
+      {/* 7 / 5 Asymmetric Charts */}
+      <PageSection stage="chart" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
+          <CardHeader
+            title="Income vs Expense"
+            subtitle="Quarter inflows paired against liquid reserve capacity"
+          />
           <div className="mt-4">
-            <CashFlowBarComparison data={barData} currency={currency} />
+            <CashFlowBarComparison
+              data={barData}
+              currency={currency}
+              loading={isLoadingView}
+              error={errMessage}
+              onRetry={() => void mutate()}
+            />
           </div>
         </Card>
-        <Card>
-          <CardHeader title="Category Share" />
+
+        <Card className="lg:col-span-5">
+          <CardHeader
+            title="Category Share"
+            subtitle="Percentage allocation across recorded outflows"
+          />
           <div className="mt-4">
-            <CategoryAllocationDonut data={data?.categoryBreakdown ?? []} currency={currency} />
-            <div className="mt-3 space-y-1.5 text-xs">
-              {(data?.categoryBreakdown ?? []).map((c) => (
-                <div key={c.category} className="flex justify-between">
-                  <span>{c.category}</span>
-                  <span className="tabular-nums font-semibold">
-                    {formatCurrency(c.amount, currency)} ({c.share}%)
-                  </span>
-                </div>
-              ))}
-            </div>
+            <CategoryAllocationDonut
+              data={categories}
+              currency={currency}
+              loading={isLoadingView}
+              error={errMessage}
+              onRetry={() => void mutate()}
+            />
           </div>
         </Card>
-      </div>
-    </div>
+      </PageSection>
+
+      {/* 7 / 5 Rolling Trends + 5-Pillar Financial Health Radar */}
+      <PageSection stage="section" scrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
+          <CardHeader
+            title="Multi-Month Spending Trajectory"
+            subtitle="Rolling earnings & expenses with interactive brush range"
+          />
+          <div className="mt-4">
+            <SpendingTrendsAreaChart
+              data={summary?.monthlyTrends ?? []}
+              currency={currency}
+              loading={isLoadingView}
+              error={errMessage}
+              onRetry={() => void mutate()}
+            />
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-5">
+          <CardHeader
+            title="Financial Health Radar"
+            subtitle="5-pillar strength signature across savings, fit, runway & consistency"
+          />
+          <div className="mt-3">
+            {summary ? (
+              <FinancialHealthRadarDiagram
+                breakdown={summary.healthBreakdown}
+                loading={isLoadingView}
+                error={errMessage}
+                onRetry={() => void mutate()}
+              />
+            ) : null}
+          </div>
+        </Card>
+      </PageSection>
+    </PageIntro>
   );
 }

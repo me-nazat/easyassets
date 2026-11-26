@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { XMarkIcon } from "@heroicons/react/24/outline";
-import { bottomSheetVariants } from "@/lib/motion";
+import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "framer-motion";
+import { bottomSheetVariants, INSTANT_TRANSITION, MOTION, resolveMotionVariant } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { MaterialIcon } from "./Icon";
 
 export interface BottomSheetProps {
   open: boolean;
@@ -24,15 +31,19 @@ export function BottomSheet({
   className,
 }: BottomSheetProps) {
   const reduced = useReducedMotion();
+  const dragControls = useDragControls();
+  const y = useMotionValue(0);
+  const scrimOpacity = useTransform(y, [0, 260], [1, 0.25]);
 
   useEffect(() => {
     if (!open) return;
+    y.set(0);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, y]);
 
   return (
     <AnimatePresence>
@@ -47,39 +58,66 @@ export function BottomSheet({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0.01 : 0.18 }}
+            style={reduced ? undefined : { opacity: scrimOpacity }}
+            transition={
+              reduced
+                ? INSTANT_TRANSITION
+                : { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+            }
             onClick={onClose}
-            className="fixed inset-0 bg-black/55 backdrop-blur-sm"
+            className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
           />
 
           <motion.div
-            variants={reduced ? undefined : bottomSheetVariants}
-            initial={reduced ? undefined : "hidden"}
-            animate={reduced ? undefined : "visible"}
-            exit={reduced ? undefined : "exit"}
+            variants={resolveMotionVariant(bottomSheetVariants, reduced, "opacity")}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            style={reduced ? undefined : { y }}
+            drag={reduced ? false : "y"}
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={MOTION.drag.sheetConstraints}
+            dragElastic={MOTION.drag.sheetElastic}
+            onDragEnd={(_, info) => {
+              if (
+                info.offset.y > MOTION.drag.dismissOffset ||
+                info.velocity.y > MOTION.drag.dismissVelocity
+              ) {
+                onClose();
+              }
+            }}
             className={cn(
-              "relative z-10 w-full max-w-xl rounded-t-3xl sm:rounded-2xl ea-surface-elevated p-5 sm:p-6 max-h-[88dvh] flex flex-col pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+              "relative z-10 w-full max-w-xl rounded-t-[var(--ea-radius-lg)] sm:rounded-[var(--ea-radius-lg)] ea-surface-elevated p-5 sm:p-6 max-h-[88dvh] flex flex-col pb-[max(1.25rem,env(safe-area-inset-bottom))]",
               className
             )}
           >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--ea-border-strong)] sm:hidden" />
+            <div
+              onPointerDown={(e) => {
+                if (!reduced) dragControls.start(e);
+              }}
+              className="mx-auto mb-3 flex w-full cursor-grab items-center justify-center py-1 active:cursor-grabbing sm:hidden"
+            >
+              <span className="h-1 w-10 rounded-[var(--radius-pill)] bg-[var(--ea-border-strong)]" />
+            </div>
+
             {(title || subtitle) && (
-              <div className="flex items-start justify-between gap-4 pb-3 border-b border-[var(--ea-border)]">
+              <div className="flex items-start justify-between gap-4 pb-3 border-b border-[var(--ea-divider)]">
                 <div className="space-y-0.5">
                   {title ? (
-                    <h2 className="font-heading text-base font-bold text-[var(--ea-ink)]">{title}</h2>
+                    <h2 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{title}</h2>
                   ) : null}
                   {subtitle ? (
-                    <p className="text-xs text-[var(--ea-ink-secondary)]">{subtitle}</p>
+                    <p className="text-xs text-[var(--ea-ink-muted)]">{subtitle}</p>
                   ) : null}
                 </div>
                 <button
                   type="button"
                   onClick={onClose}
                   aria-label="Close panel"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
                 >
-                  <XMarkIcon className="h-5 w-5" />
+                  <MaterialIcon name="close" size={20} />
                 </button>
               </div>
             )}

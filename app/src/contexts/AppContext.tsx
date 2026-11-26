@@ -9,14 +9,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { apiFetch } from "@/lib/client-api";
 import { FALLBACK_USD_RATES } from "@/lib/currency";
+import { MOTION } from "@/lib/motion";
 import type { PublicUser } from "@/lib/types";
 import enDict from "@/locales/en.json";
 import bnDict from "@/locales/bn.json";
 
 type ThemeMode = "dark" | "light";
 type LocaleCode = "en" | "bn";
+
+export interface ThemeRevealOrigin {
+  clientX?: number;
+  clientY?: number;
+}
 
 const DICTS: Record<LocaleCode, Record<string, unknown>> = {
   en: enDict,
@@ -45,8 +52,8 @@ export interface AppContextValue {
   locale: LocaleCode;
   privacyMode: boolean;
   rates: Record<string, number>;
-  setTheme: (next: ThemeMode) => void;
-  toggleTheme: () => void;
+  setTheme: (next: ThemeMode, origin?: ThemeRevealOrigin) => void;
+  toggleTheme: (origin?: ThemeRevealOrigin) => void;
   setCurrency: (next: string) => void;
   setLocale: (next: LocaleCode) => void;
   setPrivacyMode: (next: boolean) => void;
@@ -72,10 +79,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [privacyMode, setPrivacyMode] = useState(false);
   const [rates, setRates] = useState<Record<string, number>>(FALLBACK_USD_RATES);
 
-  const applyThemeDom = useCallback((next: ThemeMode) => {
+  const writeThemeClass = useCallback((next: ThemeMode) => {
     if (typeof document === "undefined") return;
     const html = document.documentElement;
-    html.classList.add("ea-theme-fade");
     if (next === "dark") html.classList.add("dark");
     else html.classList.remove("dark");
     try {
@@ -83,20 +89,87 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage quota issues
     }
-    setTimeout(() => html.classList.remove("ea-theme-fade"), 300);
   }, []);
 
-  const setTheme = useCallback(
+  const applyThemeDom = useCallback(
     (next: ThemeMode) => {
+      if (typeof document === "undefined") return;
+      const html = document.documentElement;
+      html.classList.add("ea-theme-fade");
+      writeThemeClass(next);
+      window.setTimeout(() => html.classList.remove("ea-theme-fade"), 300);
+    },
+    [writeThemeClass]
+  );
+
+  const setTheme = useCallback(
+    (next: ThemeMode, origin?: ThemeRevealOrigin) => {
+      if (typeof document === "undefined") {
+        setThemeState(next);
+        return;
+      }
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const docWithVt = document as Document & {
+        startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+      };
+
+      if (docWithVt.startViewTransition && !reduced) {
+        const x =
+          typeof origin?.clientX === "number" && origin.clientX > 0
+            ? origin.clientX
+            : window.innerWidth - 40;
+        const y =
+          typeof origin?.clientY === "number" && origin.clientY > 0
+            ? origin.clientY
+            : 32;
+        const maxRadius = Math.hypot(
+          Math.max(x, window.innerWidth - x),
+          Math.max(y, window.innerHeight - y)
+        );
+
+        try {
+          const transition = docWithVt.startViewTransition(() => {
+            flushSync(() => {
+              setThemeState(next);
+            });
+            writeThemeClass(next);
+          });
+
+          transition.ready
+            .then(() => {
+              document.documentElement.animate(
+                {
+                  clipPath: [
+                    `circle(0px at ${x}px ${y}px)`,
+                    `circle(${maxRadius}px at ${x}px ${y}px)`,
+                  ],
+                },
+                {
+                  duration: MOTION.durationsMs.large,
+                  easing: "cubic-bezier(0.2, 0, 0, 1)",
+                  pseudoElement: "::view-transition-new(root)",
+                }
+              );
+            })
+            .catch(() => {});
+          return;
+        } catch {
+          // Fall through cleanly to class crossfade
+        }
+      }
+
       setThemeState(next);
       applyThemeDom(next);
     },
-    [applyThemeDom]
+    [applyThemeDom, writeThemeClass]
   );
 
-  const toggleTheme = useCallback(() => {
-    setTheme(theme === "dark" ? "light" : "dark");
-  }, [theme, setTheme]);
+  const toggleTheme = useCallback(
+    (origin?: ThemeRevealOrigin) => {
+      setTheme(theme === "dark" ? "light" : "dark", origin);
+    },
+    [theme, setTheme]
+  );
 
   const refreshUser = useCallback(async () => {
     try {

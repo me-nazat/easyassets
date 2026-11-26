@@ -13,6 +13,36 @@ export interface HealthScoreBreakdown {
 }
 
 /**
+ * Enforces runtime consistency between the gauge headline score and the 5 pillars.
+ * Prevents historic gauge=0 vs pillar>0 mismatches.
+ */
+export function verifyHealthScoreBreakdown(breakdown: HealthScoreBreakdown): {
+  score: number;
+  pillarSum: number;
+  isConsistent: boolean;
+} {
+  const pillarSum = Math.max(
+    0,
+    Math.min(
+      100,
+      Math.round(
+        breakdown.savingsPoints +
+          breakdown.budgetPoints +
+          breakdown.emergencyPoints +
+          breakdown.netWorthPoints +
+          breakdown.consistencyPoints
+      )
+    )
+  );
+  const score = pillarSum;
+  return {
+    score,
+    pillarSum,
+    isConsistent: breakdown.score === pillarSum,
+  };
+}
+
+/**
  * Single source of truth for the 0-100 EasyAssets Financial Health Score.
  * Guarantees that `score === savingsPoints + budgetPoints + emergencyPoints + netWorthPoints + consistencyPoints`.
  */

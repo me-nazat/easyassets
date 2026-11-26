@@ -1,12 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ArrowDownTrayIcon,
-  DocumentChartBarIcon,
-  PhotoIcon,
-  PlayIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
@@ -19,6 +13,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
+import { MaterialIcon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
@@ -173,35 +170,33 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Reports &amp; Exports Studio
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Configure Live Reports, branded PDFs, multi-sheet Excel workbooks, or 2x Snapshot cards.
-          </p>
-        </div>
-
-        <Tabs
-          layoutId="reports-studio-tab"
-          value={studioTab}
-          onChange={setStudioTab}
-          items={[
-            {
-              id: "reports",
-              label: "Statement Builder",
-              icon: <DocumentChartBarIcon className="h-4 w-4" />,
-            },
-            {
-              id: "snapshot",
-              label: "Snapshot Card",
-              icon: <PhotoIcon className="h-4 w-4" />,
-            },
-          ]}
-        />
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+        eyebrow="Intelligence"
+        title="Reports & Exports Studio"
+        subtitle="Configure Live Reports, branded PDFs, multi-sheet Excel workbooks, or 2x Snapshot cards."
+        actions={
+          <Tabs
+            layoutId="reports-studio-tab"
+            value={studioTab}
+            onChange={setStudioTab}
+            items={[
+              {
+                id: "reports",
+                label: "Statement Builder",
+                icon: <MaterialIcon name="analytics" size={20} className="!text-[16px] !w-4 !h-4" />,
+              },
+              {
+                id: "snapshot",
+                label: "Snapshot Card",
+                icon: <MaterialIcon name="photo_library" size={20} className="!text-[16px] !w-4 !h-4" />,
+              },
+            ]}
+          />
+        }
+      />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to generate live reports, PDFs, and Excel workbooks">
@@ -212,8 +207,7 @@ export default function ReportsPage() {
       {studioTab === "snapshot" ? (
         <SnapshotCardGenerator />
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left: Configure View Panel */}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <Card className="lg:col-span-4 space-y-5 h-fit">
             <CardHeader
               title="Configure View"
@@ -258,7 +252,7 @@ export default function ReportsPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedCategories([])}
-                    className="text-primary hover:underline cursor-pointer"
+                    className="text-[var(--ea-primary-text)] hover:underline cursor-pointer"
                   >
                     Clear
                   </button>
@@ -274,8 +268,8 @@ export default function ReportsPage() {
                       onClick={() => toggleCategory(cat)}
                       className={
                         active
-                          ? "rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
-                          : "rounded-full border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-2.5 py-1 text-[11px] font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
+                          ? "rounded-[var(--radius-pill)] bg-primary px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                          : "rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-2.5 py-1 text-[11px] font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
                       }
                     >
                       {cat}
@@ -304,8 +298,8 @@ export default function ReportsPage() {
                     onClick={() => setOutputFormat(fmt.id)}
                     className={
                       outputFormat === fmt.id
-                        ? "rounded-xl border border-primary bg-primary/15 px-3 py-2.5 text-xs font-bold text-primary cursor-pointer"
-                        : "rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 px-3 py-2.5 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
+                        ? "rounded-[var(--radius-control)] border border-primary bg-primary/12 px-3 py-2.5 text-xs font-semibold text-[var(--ea-primary-text)] cursor-pointer"
+                        : "rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 px-3 py-2.5 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
                     }
                   >
                     {fmt.label}
@@ -315,21 +309,18 @@ export default function ReportsPage() {
             </div>
 
             {validationError ? (
-              <p role="alert" className="rounded-xl bg-accent-rose/10 px-3 py-2 text-xs text-accent-rose">
+              <p role="alert" className="rounded-[var(--radius-control)] bg-accent-rose/10 px-3 py-2 text-xs text-[var(--ea-rose-text)]">
                 {validationError}
               </p>
             ) : null}
 
             <Button
               className="w-full"
+              sheen
               loading={loadingReport}
               onClick={() => void handleRunReport()}
               leftIcon={
-                outputFormat === "live" ? (
-                  <PlayIcon className="h-4 w-4" />
-                ) : (
-                  <ArrowDownTrayIcon className="h-4 w-4" />
-                )
+                <MaterialIcon name={outputFormat === "live" ? "play_arrow" : "download"} size={20} />
               }
             >
               {outputFormat === "live"
@@ -342,19 +333,18 @@ export default function ReportsPage() {
             </Button>
           </Card>
 
-          {/* Right: Live Preview Pane */}
           <div className="lg:col-span-8 space-y-6">
             {loadingReport ? (
               <TableSkeleton rows={6} />
             ) : !liveReport ? (
               <Card className="p-10 text-center space-y-3">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-                  <DocumentChartBarIcon className="h-6 w-6" />
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]">
+                  <MaterialIcon name="analytics" size={24} />
                 </div>
-                <h2 className="font-heading text-lg font-bold text-[var(--ea-ink)]">
+                <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
                   Ready to render your report
                 </h2>
-                <p className="text-xs text-[var(--ea-ink-secondary)] max-w-md mx-auto">
+                <p className="text-xs text-[var(--ea-ink-muted)] max-w-md mx-auto">
                   Select a topic, period, and categories on the left, then click{" "}
                   <strong>View Live Report</strong> or download PDF / Excel.
                 </p>
@@ -373,30 +363,38 @@ export default function ReportsPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {/* Asymmetric 6 / 3 / 3 Report Summary */}
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
                   <StatCard
-                    label="Income"
-                    value={liveReport.kpis.totalIncome}
-                    currency={liveReport.currency}
-                    deltaTone="emerald"
-                  />
-                  <StatCard
-                    label="Expenses"
-                    value={liveReport.kpis.totalExpense}
-                    currency={liveReport.currency}
-                    deltaTone="rose"
-                  />
-                  <StatCard
+                    featured
+                    className="lg:col-span-6"
                     label="Net Cash Flow"
                     value={liveReport.kpis.netCashFlow}
                     currency={liveReport.currency}
                     delta={`${liveReport.kpis.savingsRate}% saved`}
                     deltaTone={liveReport.kpis.netCashFlow >= 0 ? "emerald" : "rose"}
+                    icon={<MaterialIcon name="savings" size={20} />}
+                  />
+                  <StatCard
+                    className="lg:col-span-3"
+                    label="Income"
+                    value={liveReport.kpis.totalIncome}
+                    currency={liveReport.currency}
+                    deltaTone="emerald"
+                    icon={<MaterialIcon name="trending_up" size={20} />}
+                  />
+                  <StatCard
+                    className="lg:col-span-3"
+                    label="Expenses"
+                    value={liveReport.kpis.totalExpense}
+                    currency={liveReport.currency}
+                    deltaTone="rose"
+                    icon={<MaterialIcon name="credit_card" size={20} />}
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                  <Card>
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+                  <Card className="md:col-span-7">
                     <CardHeader title="Category Distribution" />
                     <div className="mt-3">
                       <CategoryAllocationDonut
@@ -410,18 +408,18 @@ export default function ReportsPage() {
                     </div>
                   </Card>
 
-                  <Card>
+                  <Card className="md:col-span-5">
                     <CardHeader title="Category Summary" />
-                    <div className="mt-3 divide-y divide-[var(--ea-border)]">
+                    <div className="mt-3 divide-y divide-[var(--ea-divider)]">
                       {liveReport.categories.length === 0 ? (
                         <p className="py-6 text-xs text-[var(--ea-ink-muted)]">
                           No category activity in selected period.
                         </p>
                       ) : (
                         liveReport.categories.map((c) => (
-                          <div key={c.category} className="flex justify-between py-2 text-xs">
+                          <div key={c.category} className="flex justify-between py-2.5 text-xs">
                             <span className="font-medium text-[var(--ea-ink)]">{c.category}</span>
-                            <span className="font-semibold tabular-nums">
+                            <span className="font-semibold tabular-nums text-[var(--ea-ink-secondary)]">
                               {formatCurrency(c.amount, liveReport.currency)} ({c.sharePct}%)
                             </span>
                           </div>
@@ -461,7 +459,7 @@ export default function ReportsPage() {
                         <span
                           className={
                             t.type === "earning"
-                              ? "font-semibold text-accent-emerald tabular-nums"
+                              ? "font-semibold text-[var(--ea-emerald-text)] tabular-nums"
                               : "font-semibold tabular-nums"
                           }
                         >
@@ -477,6 +475,6 @@ export default function ReportsPage() {
           </div>
         </div>
       )}
-    </div>
+    </PageIntro>
   );
 }

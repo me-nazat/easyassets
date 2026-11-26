@@ -2,13 +2,6 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
-import {
-  ClockIcon,
-  ExclamationCircleIcon,
-  PlusIcon,
-  SparklesIcon,
-  TrashIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
@@ -18,8 +11,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { StatCard } from "@/components/ui/StatCard";
@@ -155,20 +151,19 @@ export default function RecurringSubscriptionsPage() {
   const analysis = data?.analysis;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Subscriptions &amp; Recurring
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Track upcoming renewals, unused plans, overlapping services, and annualized burn.
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
-          Track Subscription
-        </Button>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Commitments"
+          title="Subscriptions & Recurring"
+          subtitle="Track upcoming renewals, unused plans, overlapping services, and annualized burn."
+          actions={
+            <Button size="sm" onClick={() => setOpen(true)} leftIcon={<MaterialIcon name="add" size={20} />}>
+              Track Subscription
+            </Button>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to track subscriptions and recurring bills">
@@ -176,54 +171,68 @@ export default function RecurringSubscriptionsPage() {
         </GuestGuard>
       ) : null}
 
-      {/* Summary Bar */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Total Monthly Cost"
-          value={Math.round(monthlyBurn)}
-          currency={currency}
-          hint="Active recurring expenses"
-        />
-        <StatCard
-          label="Total Yearly Cost"
-          value={Math.round(monthlyBurn * 12)}
-          currency={currency}
-          hint="Annualized commitment"
-        />
-        <Card className="p-5 flex flex-col justify-between">
-          <span className="text-xs font-semibold tracking-wide text-[var(--ea-ink-muted)]">
-            Active vs Paused
-          </span>
-          <div className="flex items-baseline gap-3 mt-1">
-            <span className="font-heading text-2xl font-bold text-accent-emerald tabular-nums">
-              {activeItems.length} Active
+      {/* Asymmetric Summary Bento */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-6">
+          <StatCard
+            featured
+            deltaTone="primary"
+            sparklineTone="primary"
+            icon={<MaterialIcon name="autorenew" size={20} />}
+            label="Total Monthly Cost"
+            value={Math.round(monthlyBurn)}
+            currency={currency}
+            hint="Active recurring expenses"
+          />
+        </div>
+        <div className="lg:col-span-3">
+          <StatCard
+            deltaTone="amber"
+            sparklineTone="amber"
+            icon={<MaterialIcon name="calendar_month" size={20} />}
+            label="Total Yearly Cost"
+            value={Math.round(monthlyBurn * 12)}
+            currency={currency}
+            hint="Annualized commitment"
+          />
+        </div>
+        <div className="lg:col-span-3">
+          <Card className="h-full flex flex-col justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+              Active vs Paused
             </span>
-            <span className="text-sm font-semibold text-[var(--ea-ink-muted)] tabular-nums">
-              / {pausedItems.length} Paused
-            </span>
-          </div>
-          <p className="text-xs text-[var(--ea-ink-secondary)] mt-1">
-            7-day renewal alerts sent automatically
-          </p>
-        </Card>
-      </div>
+            <div className="flex items-baseline gap-3 mt-2">
+              <span className="font-heading text-2xl font-bold text-[var(--ea-emerald-text)] tabular-nums">
+                {activeItems.length} Active
+              </span>
+              <span className="text-sm font-semibold text-[var(--ea-ink-muted)] tabular-nums">
+                / {pausedItems.length} Paused
+              </span>
+            </div>
+            <p className="text-xs text-[var(--ea-ink-secondary)] mt-2">
+              7-day renewal alerts sent automatically
+            </p>
+          </Card>
+        </div>
+      </PageSection>
 
-      {/* AI Subscription Efficiency Analysis */}
+      {/* Subscription Efficiency Audit */}
       {analysis && (analysis.unusedCount > 0 || analysis.overlappingClusters.length > 0) ? (
-        <Card className="border-amber-500/30 bg-accent-amber/5 space-y-3">
+        <Card variant="elevated" className="border-accent-amber/30 bg-accent-amber/5 space-y-4">
           <CardHeader
-            title="AI Subscription Optimization Audit"
+            eyebrow="Efficiency Audit"
+            title="Subscription Optimization Audit"
             subtitle="Detects unused plans (60-day scan) and overlapping service categories"
             action={
-              <Badge tone="amber">
+              <Badge dot tone="amber">
                 Est. Save {formatCurrency(analysis.estimatedMonthlySavings, currency)}/mo
               </Badge>
             }
           />
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
             {analysis.unusedCount > 0 ? (
-              <div className="rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3 flex items-start gap-2.5">
-                <ExclamationCircleIcon className="h-4 w-4 text-accent-amber shrink-0 mt-0.5" />
+              <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5 flex items-start gap-2.5">
+                <MaterialIcon name="error" size={20} className="text-[var(--ea-amber-text)] shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold text-[var(--ea-ink)]">
                     {analysis.unusedCount} potentially unused in last 60 days
@@ -239,9 +248,9 @@ export default function RecurringSubscriptionsPage() {
             {analysis.overlappingClusters.map((cluster) => (
               <div
                 key={cluster.category}
-                className="rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3 flex items-start gap-2.5"
+                className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5 flex items-start gap-2.5"
               >
-                <SparklesIcon className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                <MaterialIcon name="auto_awesome" size={20} className="text-[var(--ea-primary-text)] shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold text-[var(--ea-ink)]">
                     Overlapping {cluster.category} Plans
@@ -279,14 +288,15 @@ export default function RecurringSubscriptionsPage() {
 
       {filteredItems.length === 0 ? (
         <EmptyState
-          icon={<ClockIcon className="h-6 w-6" />}
+          illustration="calendar"
+          icon={<MaterialIcon name="autorenew" size={24} />}
           title="No matching subscriptions"
           description="Track streaming, cloud software, gym memberships, or monthly bills."
           actionLabel="Add Subscription"
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {filteredItems.map((item) => {
             const daysUntil = Math.ceil(
               // eslint-disable-next-line react-hooks/purity
@@ -299,7 +309,7 @@ export default function RecurringSubscriptionsPage() {
                     <ServiceGlyph name={item.name} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate font-heading text-base font-bold text-[var(--ea-ink)]">
+                        <h3 className="truncate font-heading text-base font-semibold text-[var(--ea-ink)]">
                           {item.name}
                         </h3>
                         <Badge tone={daysUntil <= 3 ? "rose" : "neutral"}>
@@ -318,13 +328,13 @@ export default function RecurringSubscriptionsPage() {
                     type="button"
                     onClick={() => void handleDelete(item)}
                     aria-label="Delete"
-                    className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-accent-rose cursor-pointer"
+                    className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
                   >
-                    <TrashIcon className="h-4 w-4" />
+                    <MaterialIcon name="delete" size={20} />
                   </button>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--ea-border)]">
-                  <span className="font-heading text-xl font-bold tabular-nums">
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--ea-divider)]">
+                  <span className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)]">
                     {formatCurrency(item.amount, item.currency)}
                   </span>
                   <Toggle
@@ -399,6 +409,6 @@ export default function RecurringSubscriptionsPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

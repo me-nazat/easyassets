@@ -23,10 +23,11 @@ test.describe("EasyAssets core quality gate", () => {
       document.documentElement.classList.contains("dark")
     );
     await page.getByLabel("Toggle theme").click();
-    const toggledDark = await page.evaluate(() =>
-      document.documentElement.classList.contains("dark")
-    );
-    expect(toggledDark).toBe(!initialDark);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.classList.contains("dark"))
+      )
+      .toBe(!initialDark);
   });
 
   test("full auth, transaction ledger, dashboard, reports PDF, and coach journey", async ({

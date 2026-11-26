@@ -3,25 +3,13 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
-import { motion } from "framer-motion";
-import {
-  ArrowDownTrayIcon,
-  ArrowTrendingUpIcon,
-  BanknotesIcon,
-  CameraIcon,
-  DocumentDuplicateIcon,
-  EyeIcon,
-  PaperClipIcon,
-  PencilSquareIcon,
-  PlusIcon,
-  ScaleIcon,
-  TrashIcon,
-} from "@heroicons/react/24/outline";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, formatCurrency } from "@/lib/currency";
 import { getMonthBounds, getMonthDropdownOptions, toMonthKey } from "@/lib/dateUtils";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
+import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { QuickAddModal, type QuickAddInitialValues } from "@/components/layout/QuickAddModal";
 import { Badge } from "@/components/ui/Badge";
@@ -30,8 +18,11 @@ import { Card } from "@/components/ui/Card";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { PrivacyAmount } from "@/components/ui/PrivacyAmount";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TableSkeleton } from "@/components/ui/Skeleton";
@@ -58,6 +49,7 @@ interface TxRow {
 
 export default function TransactionsPage() {
   const { user, currency, rates } = useApp();
+  const reduced = useReducedMotion();
   const currentMonth = toMonthKey();
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [scope, setScope] = useState<"full_month" | "custom">("full_month");
@@ -265,7 +257,6 @@ export default function TransactionsPage() {
       if (!res.configured) {
         setScanNotice(res.message || "AI receipt scanning is not configured.");
       } else if (res.extracted) {
-        // Pre-fill an editable form rather than writing directly to the DB
         setScanOpen(false);
         setModalInitialValues({
           type: "expense",
@@ -316,11 +307,11 @@ export default function TransactionsPage() {
     scope === "full_month"
       ? `${selectedMonth} (Full Month)`
       : range.start || range.end
-      ? `${range.start || "..."} → ${range.end || "..."}`
-      : "All Dates";
+        ? `${range.start || "..."} → ${range.end || "..."}`
+        : "All Dates";
 
   return (
-    <div className="space-y-6">
+    <PageIntro>
       <input
         ref={attachInputRef}
         type="file"
@@ -332,47 +323,47 @@ export default function TransactionsPage() {
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Transactions Ledger
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Field-encrypted inflows &amp; outflows with Smart Scan, receipt attachments, and instant undo.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setScanNotice(null);
-              setScanOpen(true);
-            }}
-            leftIcon={<CameraIcon className="h-4 w-4" />}
-          >
-            Smart Scan
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setExportOpen(true)}
-            leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
-          >
-            Export
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              setModalInitialValues(null);
-              setQuickAddOpen(true);
-            }}
-            leftIcon={<PlusIcon className="h-4 w-4" />}
-          >
-            Quick Add
-          </Button>
-        </div>
-      </div>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Ledger"
+          title="Transactions Ledger"
+          subtitle="Field-encrypted inflows and outflows with receipt attachments, Smart Scan, and instant undo."
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setScanNotice(null);
+                  setScanOpen(true);
+                }}
+                leftIcon={<MaterialIcon name="photo_camera" size={20} />}
+              >
+                Smart Scan
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setExportOpen(true)}
+                leftIcon={<MaterialIcon name="download" size={20} />}
+              >
+                Export
+              </Button>
+              <Button
+                size="sm"
+                sheen
+                onClick={() => {
+                  setModalInitialValues(null);
+                  setQuickAddOpen(true);
+                }}
+                leftIcon={<MaterialIcon name="add" size={20} />}
+              >
+                Quick Add
+              </Button>
+            </>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to create, edit, duplicate, attach receipts, and export transactions">
@@ -380,47 +371,56 @@ export default function TransactionsPage() {
         </GuestGuard>
       ) : null}
 
-      {/* 5 KPI Tiles */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Asymmetric 12-Col Ledger Summary Bento */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <StatCard
-          label="Earnings"
-          value={kpis.earnings}
-          currency={currency}
-          deltaTone="emerald"
-          icon={<ArrowTrendingUpIcon className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Expenses"
-          value={kpis.expenses}
-          currency={currency}
-          deltaTone="rose"
-          icon={<BanknotesIcon className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Net"
+          featured
+          className="lg:col-span-4"
+          label="Net Ledger Flow"
           value={kpis.net}
           currency={currency}
+          delta={`${rows.length} entries`}
           deltaTone={kpis.net >= 0 ? "emerald" : "rose"}
-          icon={<ScaleIcon className="h-4 w-4" />}
+          hint={periodStamp}
+          icon={<MaterialIcon name="balance" size={20} />}
+          sparklineTone={kpis.net >= 0 ? "emerald" : "rose"}
         />
-        <StatCard
-          label="Largest Expense"
-          value={kpis.largestExpense}
-          currency={currency}
-          deltaTone="amber"
-        />
-        <Card className="p-5 flex flex-col justify-between">
-          <span className="text-xs font-semibold tracking-wide text-[var(--ea-ink-muted)]">
-            Frequent Category
-          </span>
-          <p className="font-heading text-xl font-bold text-[var(--ea-ink)] truncate mt-1">
-            {kpis.frequentCategory}
-          </p>
-          <p className="text-xs text-[var(--ea-ink-secondary)] mt-1 tabular-nums">
-            {kpis.frequentCount} {kpis.frequentCount === 1 ? "entry" : "entries"}
-          </p>
-        </Card>
-      </div>
+        <div className="lg:col-span-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <StatCard
+            label="Earnings"
+            value={kpis.earnings}
+            currency={currency}
+            delta="Inflows"
+            deltaTone="emerald"
+            icon={<MaterialIcon name="trending_up" size={20} />}
+            sparklineTone="emerald"
+          />
+          <StatCard
+            label="Expenses"
+            value={kpis.expenses}
+            currency={currency}
+            delta="Outflows"
+            deltaTone="rose"
+            icon={<MaterialIcon name="payments" size={20} />}
+            sparklineTone="rose"
+          />
+        </div>
+        <div className="lg:col-span-3 flex flex-col justify-between gap-4 ea-surface rounded-[var(--ea-radius-lg)] p-5">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+              Largest &amp; Top Category
+            </p>
+            <p className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)] mt-2">
+              {formatCurrency(kpis.largestExpense, currency)}
+            </p>
+            <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">Single largest expense</p>
+          </div>
+          <div className="flex items-center justify-between pt-3 border-t border-[var(--ea-divider)] text-xs">
+            <span className="font-semibold text-[var(--ea-ink)]">{kpis.frequentCategory}</span>
+            <Badge tone="neutral">{kpis.frequentCount} entries</Badge>
+          </div>
+        </div>
+      </PageSection>
 
       {/* Filter Toolbar */}
       <Card className="space-y-4">
@@ -431,7 +431,7 @@ export default function TransactionsPage() {
               value={selectedMonth}
               disabled={scope === "custom"}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="h-10 rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] disabled:opacity-45"
+              className="h-10 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] disabled:opacity-45 focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)] cursor-pointer"
             >
               {monthOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -462,17 +462,18 @@ export default function TransactionsPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             <div className="w-full sm:w-64">
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                leftAdornment={<MaterialIcon name="search" size={20} />}
                 placeholder="Search description or category..."
               />
             </div>
             <Link
               href="/bank-import"
-              className="shrink-0 text-xs font-semibold text-primary hover:underline px-2"
+              className="shrink-0 text-xs font-semibold text-[var(--ea-primary-text)] hover:underline px-2"
             >
               CSV Import
             </Link>
@@ -486,7 +487,8 @@ export default function TransactionsPage() {
         <TableSkeleton rows={6} />
       ) : rows.length === 0 ? (
         <EmptyState
-          icon={<PlusIcon className="h-6 w-6" />}
+          illustration="ledger"
+          icon={<MaterialIcon name="receipt_long" size={20} />}
           title="No matching transactions"
           description="Log a new expense or earning, or clear your active filters."
           actionLabel="Quick Add"
@@ -497,7 +499,6 @@ export default function TransactionsPage() {
         />
       ) : (
         <>
-          {/* Desktop sortable ledger table */}
           <div className="hidden md:block">
             <Table
               rows={rows}
@@ -523,9 +524,9 @@ export default function TransactionsPage() {
                         {tx.attachments && tx.attachments.length > 0 ? (
                           <Link
                             href={`/transactions/tx-${tx.id}/file/${tx.attachments[0].fileToken}`}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline mt-0.5"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ea-primary-text)] hover:underline mt-0.5"
                           >
-                            <EyeIcon className="h-3 w-3" />
+                            <MaterialIcon name="visibility" size={20} className="!text-[14px] !w-3.5 !h-3.5" />
                             <span>{tx.attachments[0].fileName}</span>
                           </Link>
                         ) : null}
@@ -559,7 +560,7 @@ export default function TransactionsPage() {
                       <span
                         className={
                           tx.type === "earning"
-                            ? "font-semibold text-accent-emerald tabular-nums"
+                            ? "font-semibold text-[var(--ea-emerald-text)] tabular-nums"
                             : "font-semibold text-[var(--ea-ink)] tabular-nums"
                         }
                       >
@@ -573,6 +574,7 @@ export default function TransactionsPage() {
                   key: "actions",
                   header: "Actions",
                   align: "right",
+                  isAction: true,
                   render: (tx) => (
                     <div className="inline-flex items-center justify-end gap-1">
                       <button
@@ -580,18 +582,18 @@ export default function TransactionsPage() {
                         aria-label="Edit transaction"
                         title="Edit"
                         onClick={() => handleOpenEdit(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-primary cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                       >
-                        <PencilSquareIcon className="h-4 w-4" />
+                        <MaterialIcon name="edit" size={20} />
                       </button>
                       <button
                         type="button"
                         aria-label="Duplicate transaction"
                         title="Duplicate"
                         onClick={() => handleDuplicate(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-accent-emerald cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-emerald-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                       >
-                        <DocumentDuplicateIcon className="h-4 w-4" />
+                        <MaterialIcon name="content_copy" size={20} />
                       </button>
                       <button
                         type="button"
@@ -605,18 +607,18 @@ export default function TransactionsPage() {
                           setAttachingTxId(tx.id);
                           attachInputRef.current?.click();
                         }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-primary cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                       >
-                        <PaperClipIcon className="h-4 w-4" />
+                        <MaterialIcon name="attach_file" size={20} />
                       </button>
                       {tx.attachments && tx.attachments.length > 0 ? (
                         <Link
                           href={`/transactions/tx-${tx.id}/file/${tx.attachments[0].fileToken}`}
                           aria-label="View attachment"
                           title="View File"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-primary hover:bg-primary/10"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-primary-text)] hover:bg-primary/10 focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
                         >
-                          <EyeIcon className="h-4 w-4" />
+                          <MaterialIcon name="visibility" size={20} />
                         </Link>
                       ) : null}
                       <button
@@ -624,9 +626,9 @@ export default function TransactionsPage() {
                         aria-label="Delete transaction"
                         title="Delete"
                         onClick={() => handleDeleteWithUndo(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-accent-rose cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                       >
-                        <TrashIcon className="h-4 w-4" />
+                        <MaterialIcon name="delete" size={20} />
                       </button>
                     </div>
                   ),
@@ -637,56 +639,77 @@ export default function TransactionsPage() {
 
           {/* Mobile swipe-to-delete card stream */}
           <div className="space-y-2.5 md:hidden">
-            {rows.map((tx) => (
-              <div key={tx.id} className="relative overflow-hidden rounded-2xl bg-accent-rose/15">
-                <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-bold uppercase tracking-wider text-accent-rose">
-                  Swipe left to delete
-                </div>
+            <AnimatePresence initial={false}>
+              {rows.map((tx) => (
                 <motion.div
-                  drag="x"
-                  dragConstraints={{ left: -120, right: 0 }}
-                  dragElastic={0.1}
-                  onDragEnd={(_, info) => {
-                    if (info.offset.x < -85) {
-                      void handleDeleteWithUndo(tx);
-                    }
-                  }}
-                  className="ea-surface rounded-2xl p-4 flex items-center justify-between gap-3 relative z-10"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <CategoryIcon category={tx.category} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[var(--ea-ink)]">
-                        {tx.description || tx.category}
-                      </p>
-                      <p className="text-xs text-[var(--ea-ink-muted)]">
-                        {tx.category} · {tx.date}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span
-                      className={
-                        tx.type === "earning"
-                          ? "text-sm font-bold text-accent-emerald tabular-nums"
-                          : "text-sm font-bold text-[var(--ea-ink)] tabular-nums"
+                  key={tx.id}
+                  layout={!reduced}
+                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0, transition: MOTION.springs.gentle }}
+                  exit={
+                    reduced
+                      ? { opacity: 0, transition: INSTANT_TRANSITION }
+                      : {
+                        opacity: 0,
+                        scaleY: 0.85,
+                        transition: {
+                          duration: MOTION.durations.exitStandard,
+                          ease: MOTION.easings.standard,
+                        },
                       }
-                    >
-                      {tx.type === "earning" ? "+" : "-"}
-                      <PrivacyAmount amount={tx.amountMajor} currency={tx.currency} />
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Edit transaction"
-                      onClick={() => handleOpenEdit(tx)}
-                      className="p-1.5 text-[var(--ea-ink-muted)] hover:text-primary"
-                    >
-                      <PencilSquareIcon className="h-4 w-4" />
-                    </button>
+                  }
+                  className="relative overflow-hidden rounded-[var(--ea-radius-md)] bg-accent-rose/15 origin-top"
+                >
+                  <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-bold uppercase tracking-wider text-[var(--ea-rose-text)]">
+                    Swipe left to delete
                   </div>
+                  <motion.div
+                    drag={reduced ? false : "x"}
+                    dragConstraints={{ left: -120, right: 0 }}
+                    dragElastic={0.1}
+                    transition={MOTION.springs.snappy}
+                    onDragEnd={(_, info) => {
+                      if (info.offset.x < -85 || info.velocity.x < -500) {
+                        void handleDeleteWithUndo(tx);
+                      }
+                    }}
+                    className="ea-surface rounded-[var(--ea-radius-md)] p-4 flex items-center justify-between gap-3 relative z-10"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <CategoryIcon category={tx.category} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[var(--ea-ink)]">
+                          {tx.description || tx.category}
+                        </p>
+                        <p className="text-xs text-[var(--ea-ink-muted)]">
+                          {tx.category} · {tx.date}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={
+                          tx.type === "earning"
+                            ? "text-sm font-bold text-[var(--ea-emerald-text)] tabular-nums"
+                            : "text-sm font-bold text-[var(--ea-ink)] tabular-nums"
+                        }
+                      >
+                        {tx.type === "earning" ? "+" : "-"}
+                        <PrivacyAmount amount={tx.amountMajor} currency={tx.currency} />
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Edit transaction"
+                        onClick={() => handleOpenEdit(tx)}
+                        className="p-1.5 text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)] cursor-pointer"
+                      >
+                        <MaterialIcon name="edit" size={20} />
+                      </button>
+                    </div>
+                  </motion.div>
                 </motion.div>
-              </div>
-            ))}
+              ))}
+            </AnimatePresence>
             <p className="text-xs text-center text-[var(--ea-ink-muted)] pt-1">
               Showing {rows.length} transactions · {periodStamp}
             </p>
@@ -717,15 +740,15 @@ export default function TransactionsPage() {
             capture="environment"
             disabled={scanning}
             onChange={(e) => void handleReceiptFile(e.target.files?.[0])}
-            className="block w-full text-sm text-[var(--ea-ink-secondary)] file:mr-4 file:rounded-xl file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white cursor-pointer"
+            className="block w-full text-sm text-[var(--ea-ink-secondary)] file:mr-4 file:rounded-[var(--radius-control)] file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white cursor-pointer"
           />
           {scanning ? (
-            <p className="text-xs text-primary font-medium">
+            <p className="text-xs text-[var(--ea-primary-text)] font-medium">
               Extracting merchant, total, currency, and date with Gemini Vision...
             </p>
           ) : null}
           {scanNotice ? (
-            <p className="rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs text-[var(--ea-ink-secondary)]">
+            <p className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs text-[var(--ea-ink-secondary)]">
               {scanNotice}
             </p>
           ) : null}
@@ -738,7 +761,7 @@ export default function TransactionsPage() {
         title="Export Financial Ledger"
         description="Download audit-logged statements in CSV, Excel, or PDF."
       >
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[
             { fmt: "csv", label: "CSV Ledger", desc: "Spreadsheet & tax tools" },
             { fmt: "xlsx", label: "Excel (.xlsx)", desc: "Multi-tab workbook" },
@@ -748,14 +771,14 @@ export default function TransactionsPage() {
               key={item.fmt}
               href={`/api/export?format=${item.fmt}`}
               onClick={() => setExportOpen(false)}
-              className="rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-center hover:border-primary/50 hover:bg-[var(--ea-surface-hover)] transition-colors"
+              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 text-center hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] transition-colors"
             >
-              <p className="font-heading text-sm font-bold text-[var(--ea-ink)]">{item.label}</p>
+              <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">{item.label}</p>
               <p className="text-[11px] text-[var(--ea-ink-muted)] mt-0.5">{item.desc}</p>
             </a>
           ))}
         </div>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

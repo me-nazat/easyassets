@@ -2,9 +2,9 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { LockClosedIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { Button } from "@/components/ui/Button";
+import { MaterialIcon } from "@/components/ui/Icon";
 
 export function GuestGuard({
   children,
@@ -18,10 +18,10 @@ export function GuestGuard({
   if (user) return <>{children}</>;
 
   return (
-    <div className="ea-surface rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 border-primary/25 bg-primary/5">
+    <div className="ea-surface rounded-[var(--ea-radius-lg)] p-5 flex flex-wrap items-center justify-between gap-4 border-primary/25 bg-primary/5">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
-          <LockClosedIcon className="h-5 w-5" />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]">
+          <MaterialIcon name="lock" size={20} />
         </span>
         <div>
           <p className="text-sm font-semibold text-[var(--ea-ink)]">

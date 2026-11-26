@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { ClipboardDocumentIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
@@ -11,7 +10,10 @@ import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { toast } from "@/components/ui/Toast";
 
@@ -123,15 +125,14 @@ export default function BillSplitPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-          Quick Bill Splitter
-        </h1>
-        <p className="text-sm text-[var(--ea-ink-secondary)]">
-          Split bills equally, by percentage, or by exact amount — copy to chat or log your share in one tap.
-        </p>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Collaboration"
+          title="Quick Bill Splitter"
+          subtitle="Split bills equally, by percentage, or by exact amount — copy to chat or log your share in one tap."
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to save bill splits and log shares">
@@ -139,8 +140,8 @@ export default function BillSplitPage() {
         </GuestGuard>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
           <form onSubmit={handleSaveSplit} className="space-y-4">
             <Input
               label="Bill Description"
@@ -156,7 +157,7 @@ export default function BillSplitPage() {
               value={total}
               onChange={(e) => setTotal(e.target.value)}
             />
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <span className="block text-xs font-semibold text-[var(--ea-ink-secondary)]">
                 Split Mode
               </span>
@@ -177,7 +178,7 @@ export default function BillSplitPage() {
               onChange={(e) => setNamesRaw(e.target.value)}
             />
             {splitMode !== "equal" && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-3">
                 {names.map((name) => (
                   <Input
                     key={name}
@@ -192,14 +193,14 @@ export default function BillSplitPage() {
               </div>
             )}
             <div className="flex flex-wrap gap-2 pt-2">
-              <Button type="submit" disabled={!user} leftIcon={<PlusIcon className="h-4 w-4" />}>
+              <Button type="submit" disabled={!user} leftIcon={<MaterialIcon name="add" size={20} />}>
                 Save Split
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 onClick={handleCopySummary}
-                leftIcon={<ClipboardDocumentIcon className="h-4 w-4" />}
+                leftIcon={<MaterialIcon name="content_copy" size={20} />}
               >
                 Copy Summary
               </Button>
@@ -210,13 +211,13 @@ export default function BillSplitPage() {
           </form>
         </Card>
 
-        <Card className="lg:col-span-6 space-y-4">
+        <Card elevated className="lg:col-span-5 space-y-4">
           <CardHeader title="Live Share Breakdown" subtitle="Updates instantly as you edit" />
-          <div className="divide-y divide-[var(--ea-border)]">
+          <div className="divide-y divide-[var(--ea-divider)]">
             {computedShares.map((s) => (
               <div key={s.name} className="flex items-center justify-between py-3 text-sm">
                 <span className="font-medium text-[var(--ea-ink)]">{s.name}</span>
-                <span className="font-heading text-base font-bold tabular-nums text-primary">
+                <span className="font-heading text-base font-bold tabular-nums text-[var(--ea-primary-text)]">
                   {formatCurrency(s.shareAmount, currency)}
                 </span>
               </div>
@@ -228,7 +229,7 @@ export default function BillSplitPage() {
       {(data?.splits ?? []).length > 0 ? (
         <Card>
           <CardHeader title="Saved Splits History" />
-          <div className="mt-4 divide-y divide-[var(--ea-border)]">
+          <div className="mt-4 divide-y divide-[var(--ea-divider)]">
             {(data?.splits ?? []).map((sp) => (
               <div key={sp.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                 <div>
@@ -253,9 +254,9 @@ export default function BillSplitPage() {
                     type="button"
                     onClick={() => handleDelete(sp.id)}
                     aria-label="Delete"
-                    className="text-accent-rose cursor-pointer"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                   >
-                    <TrashIcon className="h-4 w-4" />
+                    <MaterialIcon name="delete" size={20} />
                   </button>
                 </div>
               </div>
@@ -263,6 +264,6 @@ export default function BillSplitPage() {
           </div>
         </Card>
       ) : null}
-    </div>
+    </PageIntro>
   );
 }

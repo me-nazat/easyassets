@@ -6,6 +6,8 @@ import useSWR from "swr";
 import { apiFetch } from "@/lib/client-api";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
 
@@ -32,10 +34,17 @@ export default function JoinTourPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto py-8">
+    <PageIntro className="max-w-md mx-auto py-8 space-y-6">
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Trip Invite"
+          title={data ? `Join ${data.tour.name}` : "Trip Invitation"}
+          subtitle="Confirm your participant seat to sync shared expenses and checklists."
+        />
+      </PageSection>
       <Card className="space-y-4">
         <CardHeader
-          title={data ? `Join ${data.tour.name}` : "Loading trip invite..."}
+          title={data ? data.tour.name : "Loading trip invite..."}
           subtitle={data?.tour.destination || "Link your account to sync expenses and checklists"}
         />
         {data ? (
@@ -52,6 +61,6 @@ export default function JoinTourPage() {
           </>
         ) : null}
       </Card>
-    </div>
+    </PageIntro>
   );
 }

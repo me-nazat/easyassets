@@ -1,10 +1,12 @@
 "use client";
 
 import useSWR from "swr";
-import { ClockIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Table } from "@/components/ui/Table";
 
 interface AuditRow {
@@ -25,19 +27,19 @@ export default function HistoryAuditPage() {
   const logs = data?.logs ?? [];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-          Activity &amp; Audit Ledger
-        </h1>
-        <p className="text-sm text-[var(--ea-ink-secondary)]">
-          Immutable cryptographic log of every financial mutation and security action.
-        </p>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Security & Audit"
+          title="Activity & Audit Ledger"
+          subtitle="Immutable cryptographic log of every financial mutation and security action."
+        />
+      </PageSection>
 
       {logs.length === 0 ? (
         <EmptyState
-          icon={<ClockIcon className="h-6 w-6" />}
+          illustration="vault"
+          icon={<MaterialIcon name="history" size={20} />}
           title="No audit events yet"
           description="Financial mutations and security changes are recorded automatically."
         />
@@ -87,6 +89,6 @@ export default function HistoryAuditPage() {
           ]}
         />
       )}
-    </div>
+    </PageIntro>
   );
 }

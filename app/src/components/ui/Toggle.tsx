@@ -1,6 +1,8 @@
 "use client";
 
 import { useId } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ToggleProps {
@@ -22,11 +24,18 @@ export function Toggle({
 }: ToggleProps) {
   const autoId = useId();
   const toggleId = id ?? autoId;
+  const reduced = useReducedMotion();
 
   return (
     <div className="flex items-center justify-between gap-4">
       {(label || description) && (
-        <label htmlFor={toggleId} className="cursor-pointer space-y-0.5">
+        <label
+          htmlFor={toggleId}
+          className={cn(
+            "space-y-0.5",
+            disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+          )}
+        >
           {label ? (
             <span className="block text-sm font-medium text-[var(--ea-ink)]">{label}</span>
           ) : null}
@@ -35,29 +44,30 @@ export function Toggle({
           ) : null}
         </label>
       )}
-      <button
+      <motion.button
         id={toggleId}
         type="button"
         role="switch"
         aria-checked={checked}
         disabled={disabled}
+        whileTap={reduced || disabled ? undefined : { scale: 0.94 }}
+        transition={MOTION.springs.snappy}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-          "disabled:opacity-45 disabled:cursor-not-allowed",
+          "group relative inline-flex h-7 w-12 shrink-0 items-center rounded-[var(--radius-pill)] border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer px-1",
+          "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+          "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
           checked
-            ? "bg-primary border-primary"
-            : "bg-[var(--ea-surface-2)] border-[var(--ea-border-strong)]"
+            ? "bg-primary border-primary hover:brightness-110"
+            : "bg-[var(--ea-surface-2)] border-[var(--ea-border-strong)] hover:border-[var(--ea-border-interactive)]"
         )}
       >
-        <span
-          className={cn(
-            "inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200",
-            checked ? "translate-x-6" : "translate-x-1"
-          )}
+        <motion.span
+          animate={{ x: checked ? 20 : 0 }}
+          transition={reduced ? { duration: 0 } : MOTION.springs.snappy}
+          className="inline-block h-5 w-5 rounded-full bg-white shadow-sm"
         />
-      </button>
+      </motion.button>
     </div>
   );
 }

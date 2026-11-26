@@ -3,21 +3,18 @@
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { pageTransitionVariants } from "@/lib/motion";
+import { pageTransitionVariants, resolveMotionVariant } from "@/lib/motion";
 
 export default function AppTemplate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduced = useReducedMotion();
-
-  if (reduced) {
-    return <div>{children}</div>;
-  }
+  const variants = resolveMotionVariant(pageTransitionVariants, reduced, "opacity");
 
   return (
     <AnimatePresence mode="wait">
       <motion.div
         key={pathname}
-        variants={pageTransitionVariants}
+        variants={variants}
         initial="initial"
         animate="animate"
         exit="exit"

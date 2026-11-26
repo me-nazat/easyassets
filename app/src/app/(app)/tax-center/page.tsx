@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { ArrowDownTrayIcon, PlusIcon, ReceiptPercentIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
@@ -11,8 +10,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { StatCard } from "@/components/ui/StatCard";
 import { toast } from "@/components/ui/Toast";
 
@@ -57,27 +59,26 @@ export default function TaxCenterPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Tax Center &amp; Rebate Queue
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Track deductible investments, charitable rebates, and export tax-ready schedules.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <a href="/api/export?format=pdf">
-            <Button size="sm" variant="secondary" leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}>
-              Export Schedule
-            </Button>
-          </a>
-          <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
-            Log Deduction
-          </Button>
-        </div>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Compliance"
+          title="Tax Center & Rebate Queue"
+          subtitle="Track deductible investments, charitable rebates, and export tax-ready schedules."
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <a href="/api/export?format=pdf">
+                <Button size="sm" variant="secondary" leftIcon={<MaterialIcon name="download" size={20} />}>
+                  Export Schedule
+                </Button>
+              </a>
+              <Button size="sm" onClick={() => setOpen(true)} leftIcon={<MaterialIcon name="add" size={20} />}>
+                Log Deduction
+              </Button>
+            </div>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to track tax deductions and rebates">
@@ -85,33 +86,58 @@ export default function TaxCenterPage() {
         </GuestGuard>
       ) : null}
 
-      <StatCard label="Verified Deductible Total" value={totalVerified} currency={currency} />
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <StatCard
+            featured
+            deltaTone="emerald"
+            sparklineTone="emerald"
+            icon={<MaterialIcon name="verified" size={20} />}
+            label="Verified Deductible Total"
+            value={totalVerified}
+            currency={currency}
+            hint={`${deductions.length} logged item${deductions.length === 1 ? "" : "s"}`}
+          />
+        </div>
 
-      {deductions.length === 0 ? (
-        <EmptyState
-          icon={<ReceiptPercentIcon className="h-6 w-6" />}
-          title="No tax deductions logged"
-          description="Record eligible rebates, DPS contributions, or business expenses."
-          actionLabel="Add Deduction"
-          onAction={() => setOpen(true)}
-        />
-      ) : (
-        <Card className="divide-y divide-[var(--ea-border)]">
-          <CardHeader title="Deductions Ledger" className="pb-3" />
-          {deductions.map((d) => (
-            <div key={d.id} className="flex items-center justify-between py-3 text-sm">
-              <div>
-                <p className="font-semibold text-[var(--ea-ink)]">{d.deductionCategory}</p>
-                <p className="text-xs text-[var(--ea-ink-muted)]">Tax Year {d.taxYear}</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <Badge tone={d.status === "verified" ? "emerald" : "amber"}>{d.status}</Badge>
-                <span className="font-bold tabular-nums">{formatCurrency(d.amount, d.currency)}</span>
-              </div>
-            </div>
-          ))}
-        </Card>
-      )}
+        <div className="lg:col-span-7">
+          {deductions.length === 0 ? (
+            <EmptyState
+              illustration="ledger"
+              icon={<MaterialIcon name="percent" size={24} />}
+              title="No tax deductions logged"
+              description="Record eligible rebates, DPS contributions, or business expenses."
+              actionLabel="Add Deduction"
+              onAction={() => setOpen(true)}
+            />
+          ) : (
+            <Card className="divide-y divide-[var(--ea-border)]">
+              <CardHeader
+                eyebrow="Rebates"
+                title="Deductions Ledger"
+                subtitle={`${deductions.length} recorded entries`}
+                className="pb-3"
+              />
+              {deductions.map((d) => (
+                <div key={d.id} className="flex items-center justify-between py-3 text-sm">
+                  <div>
+                    <p className="font-semibold text-[var(--ea-ink)]">{d.deductionCategory}</p>
+                    <p className="text-xs text-[var(--ea-ink-muted)]">Tax Year {d.taxYear}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Badge dot tone={d.status === "verified" ? "emerald" : "amber"}>
+                      {d.status}
+                    </Badge>
+                    <span className="font-bold tabular-nums text-[var(--ea-ink)]">
+                      {formatCurrency(d.amount, d.currency)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
+        </div>
+      </PageSection>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Log Tax Deduction">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -123,6 +149,6 @@ export default function TaxCenterPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

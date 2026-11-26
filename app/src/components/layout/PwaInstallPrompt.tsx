@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownTrayIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { Button } from "@/components/ui/Button";
+import { MaterialIcon } from "@/components/ui/Icon";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -31,28 +32,24 @@ export function PwaInstallPrompt() {
   }
 
   return (
-    <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs">
+    <div className="mb-6 flex items-center justify-between gap-3 rounded-[var(--ea-radius-md)] border border-primary/25 bg-primary/10 px-4 py-2.5 text-xs">
       <div className="flex items-center gap-2.5">
-        <ArrowDownTrayIcon className="h-4 w-4 text-primary shrink-0" />
-        <span>
+        <MaterialIcon name="download" size={20} className="text-[var(--ea-primary-text)]" />
+        <span className="text-[var(--ea-ink)]">
           Install <strong>EasyAssets</strong> on this device for faster launch &amp; offline access.
         </span>
       </div>
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => void handleInstall()}
-          className="rounded-lg bg-primary px-3 py-1 font-semibold text-white hover:bg-primary-hover cursor-pointer"
-        >
+        <Button size="sm" onClick={() => void handleInstall()}>
           Install
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setDismissed(true)}
           aria-label="Dismiss install prompt"
-          className="p-1 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
         >
-          <XMarkIcon className="h-4 w-4" />
+          <MaterialIcon name="close" size={20} />
         </button>
       </div>
     </div>

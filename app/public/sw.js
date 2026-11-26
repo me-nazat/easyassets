@@ -1,11 +1,15 @@
-/* EasyAssets Self-Healing Service Worker — v1.0.0 */
-const SW_VERSION = "easyassets-sw-v1.0.0";
+/* EasyAssets Self-Healing Service Worker — v1.1.0 */
+const SW_VERSION = "easyassets-sw-v1.1.0";
 const CACHE_NAME = SW_VERSION;
 const SHELL_PRECACHE = [
   "/manifest.json",
+  "/favicon-16x16.png",
+  "/favicon-32x32.png",
+  "/apple-touch-icon.png",
   "/easyassets-logo.png",
   "/easyassets-icon-192.png",
   "/easyassets-icon-512.png",
+  "/og-image.png",
 ];
 
 const OFFLINE_RECOVERY_HTML = `<!DOCTYPE html>

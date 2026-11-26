@@ -2,11 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import {
-  DocumentTextIcon,
-  PlusIcon,
-  SparklesIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { GuestGuard } from "@/components/layout/GuestGuard";
@@ -14,8 +9,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
 
@@ -90,20 +88,24 @@ export default function DocumentsVaultPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            AI Document Vault
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Store receipts, tax certificates, and warranties with natural-language AI search and Drive sync.
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
-          Add Document
-        </Button>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Automation & Vault"
+          title="AI Document Vault"
+          subtitle="Store receipts, tax certificates, and warranties with natural-language AI search and Drive sync."
+          actions={
+            <Button
+              size="sm"
+              sheen
+              onClick={() => setOpen(true)}
+              leftIcon={<MaterialIcon name="add" size={20} />}
+            >
+              Add Document
+            </Button>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to access your encrypted document vault">
@@ -111,10 +113,11 @@ export default function DocumentsVaultPage() {
         </GuestGuard>
       ) : null}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <div className="flex-1">
           <Input
             value={search}
+            leftAdornment={<MaterialIcon name="search" size={20} />}
             onChange={(e) => {
               setSearch(e.target.value);
               if (!e.target.value.trim()) setAiSearchMode(false);
@@ -126,35 +129,37 @@ export default function DocumentsVaultPage() {
           type="button"
           variant={aiSearchMode ? "primary" : "secondary"}
           size="md"
+          className="h-12"
           onClick={() => {
             setAiSearchMode((prev) => !prev);
             mutate();
           }}
-          leftIcon={<SparklesIcon className="h-4 w-4" />}
+          leftIcon={<MaterialIcon name="auto_awesome" size={20} />}
         >
           AI Search
         </Button>
       </div>
 
       {isLoading && docs.length === 0 ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Skeleton className="h-32 w-full rounded-2xl" />
-          <Skeleton className="h-32 w-full rounded-2xl" />
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
         </div>
       ) : docs.length === 0 ? (
         <EmptyState
-          icon={<DocumentTextIcon className="h-6 w-6" />}
+          illustration="vault"
+          icon={<MaterialIcon name="folder" size={20} />}
           title={search ? "No matching vault documents" : "Document vault is empty"}
           description="Scanned transaction receipts auto-collect here, or upload statements to query with AI Search."
           actionLabel="Index First Document"
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           {docs.map((doc) => (
-            <Card key={doc.id} className="space-y-2">
+            <Card key={doc.id} className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-heading text-base font-bold text-[var(--ea-ink)] truncate">
+                <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)] truncate">
                   {doc.fileName}
                 </h3>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -167,7 +172,7 @@ export default function DocumentsVaultPage() {
               <p className="text-xs text-[var(--ea-ink-secondary)] line-clamp-3">
                 {doc.ocrText || "No extracted text preview."}
               </p>
-              <p className="text-[11px] text-[var(--ea-ink-muted)]">{doc.createdAt.slice(0, 10)}</p>
+              <p className="text-[11px] text-[var(--ea-ink-muted)] tabular-nums">{doc.createdAt.slice(0, 10)}</p>
             </Card>
           ))}
         </div>
@@ -181,7 +186,7 @@ export default function DocumentsVaultPage() {
               type="file"
               accept="image/*,application/pdf,.txt,.csv"
               onChange={handlePickFile}
-              className="mt-1.5 block w-full text-xs text-[var(--ea-ink-muted)] file:mr-3 file:rounded-lg file:border-0 file:bg-primary/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary"
+              className="mt-1.5 block w-full text-xs text-[var(--ea-ink-muted)] file:mr-3 file:rounded-[var(--radius-control)] file:border-0 file:bg-primary/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[var(--ea-primary-text)] cursor-pointer"
             />
           </label>
           <Input label="Document Name" required value={fileName} onChange={(e) => setFileName(e.target.value)} placeholder="Tax-Certificate-2026.pdf" />
@@ -193,6 +198,6 @@ export default function DocumentsVaultPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

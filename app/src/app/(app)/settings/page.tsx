@@ -3,16 +3,6 @@
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { startRegistration } from "@simplewebauthn/browser";
-import {
-  ArrowDownTrayIcon,
-  ComputerDesktopIcon,
-  FingerPrintIcon,
-  KeyIcon,
-  QrCodeIcon,
-  ShieldCheckIcon,
-  TrashIcon,
-  UserCircleIcon,
-} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { CURRENCY_CATALOG, SUPPORTED_CURRENCIES } from "@/lib/currency";
@@ -20,7 +10,10 @@ import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
 import { Toggle } from "@/components/ui/Toggle";
@@ -72,7 +65,6 @@ export default function SettingsPage() {
   const [displayName, setDisplayName] = useState(user?.name ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // 2FA state
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [totpSecret, setTotpSecret] = useState<string | null>(null);
   const [totpVerifyCode, setTotpVerifyCode] = useState("");
@@ -80,16 +72,13 @@ export default function SettingsPage() {
   const [disableCode, setDisableCode] = useState("");
   const [twoFaBusy, setTwoFaBusy] = useState(false);
 
-  // Password change state
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [pwBusy, setPwBusy] = useState(false);
 
-  // Passkey state
   const [passkeyName, setPasskeyName] = useState("MacBook / Primary Device");
   const [pkBusy, setPkBusy] = useState(false);
 
-  // Snapshot share
   const [snapshotLink, setSnapshotLink] = useState<string | null>(null);
 
   const { data: sessionData, mutate: mutateSessions } = useSWR<{
@@ -270,30 +259,44 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-          {t("settings.title")}
-        </h1>
-        <p className="text-sm text-[var(--ea-ink-secondary)] mt-1">{t("settings.subtitle")}</p>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+        eyebrow="System"
+        title={t("settings.title")}
+        subtitle={t("settings.subtitle")}
+        actions={
+          <Tabs
+            layoutId="settings-tabs"
+            value={activeTab}
+            onChange={setActiveTab}
+            items={[
+              {
+                id: "profile",
+                label: t("settings.profileTab"),
+                icon: <MaterialIcon name="account_circle" size={20} className="!text-[16px] !w-4 !h-4" />,
+              },
+              {
+                id: "security",
+                label: t("settings.securityTab"),
+                icon: <MaterialIcon name="verified_user" size={20} className="!text-[16px] !w-4 !h-4" />,
+              },
+              {
+                id: "data",
+                label: t("settings.dataTab"),
+                icon: <MaterialIcon name="download" size={20} className="!text-[16px] !w-4 !h-4" />,
+              },
+            ]}
+          />
+        }
+      />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to configure 2FA, passkeys, active sessions, and exports">
           <></>
         </GuestGuard>
       ) : null}
-
-      <Tabs
-        layoutId="settings-tabs"
-        value={activeTab}
-        onChange={setActiveTab}
-        items={[
-          { id: "profile", label: t("settings.profileTab"), icon: <UserCircleIcon className="h-4 w-4" /> },
-          { id: "security", label: t("settings.securityTab"), icon: <ShieldCheckIcon className="h-4 w-4" /> },
-          { id: "data", label: t("settings.dataTab"), icon: <ArrowDownTrayIcon className="h-4 w-4" /> },
-        ]}
-      />
 
       {activeTab === "profile" && (
         <Card>
@@ -330,7 +333,7 @@ export default function SettingsPage() {
               />
             </div>
 
-            <div className="space-y-3 pt-2 border-t border-[var(--ea-border)]">
+            <div className="space-y-3 pt-3 border-t border-[var(--ea-divider)]">
               <Toggle
                 checked={theme === "dark"}
                 onChange={(isDark) => setTheme(isDark ? "dark" : "light")}
@@ -355,9 +358,8 @@ export default function SettingsPage() {
       )}
 
       {activeTab === "security" && (
-        <div className="space-y-6">
-          {/* TOTP 2FA */}
-          <Card>
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
             <CardHeader
               title="Two-Factor Authentication (TOTP)"
               subtitle="Protect sign-in with an authenticator app and one-time recovery codes."
@@ -376,24 +378,24 @@ export default function SettingsPage() {
                         variant="secondary"
                         loading={twoFaBusy}
                         onClick={handleSetup2fa}
-                        leftIcon={<QrCodeIcon className="h-4 w-4" />}
+                        leftIcon={<MaterialIcon name="qr_code_2" size={20} />}
                       >
                         Set up Authenticator App
                       </Button>
                     ) : (
                       <form onSubmit={handleEnable2fa} className="space-y-4 max-w-md">
-                        <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl border border-[var(--ea-border)] p-4 bg-[var(--ea-surface-2)]/40">
+                        <div className="flex flex-col sm:flex-row items-center gap-4 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-4 bg-[var(--ea-surface-2)]/40">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={qrUrl}
                             alt="EasyAssets 2FA QR Code"
                             width={160}
                             height={160}
-                            className="rounded-xl bg-white p-2"
+                            className="rounded-[var(--radius-control)] bg-white p-2"
                           />
                           <div className="space-y-1 text-xs">
                             <p className="font-semibold text-[var(--ea-ink)]">Scan QR or enter secret</p>
-                            <code className="block break-all rounded-lg bg-[var(--ea-surface)] px-2.5 py-1.5 font-mono text-[11px]">
+                            <code className="block break-all rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2.5 py-1.5 font-mono text-[11px]">
                               {totpSecret}
                             </code>
                           </div>
@@ -412,13 +414,13 @@ export default function SettingsPage() {
                     )}
 
                     {recoveryCodes ? (
-                      <div className="rounded-2xl border border-accent-emerald/30 bg-accent-emerald/10 p-4 space-y-2">
-                        <p className="text-xs font-semibold text-accent-emerald">
+                      <div className="rounded-[var(--ea-radius-md)] border border-accent-emerald/30 bg-accent-emerald/10 p-4 space-y-2">
+                        <p className="text-xs font-semibold text-[var(--ea-emerald-text)]">
                           Save these one-time recovery codes securely:
                         </p>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
                           {recoveryCodes.map((c) => (
-                            <span key={c} className="rounded bg-[var(--ea-surface)] px-2 py-1 text-center">
+                            <span key={c} className="rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2 py-1 text-center">
                               {c}
                             </span>
                           ))}
@@ -443,62 +445,13 @@ export default function SettingsPage() {
             ) : null}
           </Card>
 
-          {/* Passkeys */}
-          <Card>
-            <CardHeader
-              title="Biometric Passkeys (WebAuthn)"
-              subtitle="Sign in with Touch ID, Face ID, or hardware security keys."
-            />
-            {user ? (
-              <div className="mt-4 space-y-4">
-                <div className="flex flex-wrap items-end gap-3 max-w-lg">
-                  <Input
-                    label="Passkey label"
-                    value={passkeyName}
-                    onChange={(e) => setPasskeyName(e.target.value)}
-                    placeholder="e.g. MacBook Touch ID"
-                  />
-                  <Button
-                    loading={pkBusy}
-                    onClick={handleRegisterPasskey}
-                    leftIcon={<FingerPrintIcon className="h-4 w-4" />}
-                  >
-                    Register Passkey
-                  </Button>
-                </div>
-
-                <div className="divide-y divide-[var(--ea-border)]">
-                  {(passkeyData?.passkeys ?? []).map((pk) => (
-                    <div key={pk.id} className="flex items-center justify-between py-3 text-sm">
-                      <div>
-                        <p className="font-semibold text-[var(--ea-ink)]">{pk.name}</p>
-                        <p className="text-xs text-[var(--ea-ink-muted)]">
-                          Added {pk.createdAt.slice(0, 10)}
-                        </p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleDeletePasskey(pk.id)}
-                        leftIcon={<TrashIcon className="h-4 w-4 text-accent-rose" />}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </Card>
-
-          {/* Change Password */}
-          <Card>
+          <Card className="lg:col-span-5">
             <CardHeader
               title="Change Password"
               subtitle="Updating your password invalidates all active sessions."
             />
             {user ? (
-              <form onSubmit={handleChangePassword} className="mt-4 space-y-3 max-w-md">
+              <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
                 <Input
                   label="Current password"
                   type="password"
@@ -518,7 +471,7 @@ export default function SettingsPage() {
                   type="submit"
                   variant="secondary"
                   loading={pwBusy}
-                  leftIcon={<KeyIcon className="h-4 w-4" />}
+                  leftIcon={<MaterialIcon name="key" size={20} />}
                 >
                   Update Password
                 </Button>
@@ -526,8 +479,56 @@ export default function SettingsPage() {
             ) : null}
           </Card>
 
-          {/* Active Sessions */}
-          <Card>
+          <Card className="lg:col-span-6">
+            <CardHeader
+              title="Biometric Passkeys (WebAuthn)"
+              subtitle="Sign in with Touch ID, Face ID, or hardware security keys."
+            />
+            {user ? (
+              <div className="mt-4 space-y-4">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex-1 min-w-[200px]">
+                    <Input
+                      label="Passkey label"
+                      value={passkeyName}
+                      onChange={(e) => setPasskeyName(e.target.value)}
+                      placeholder="e.g. MacBook Touch ID"
+                    />
+                  </div>
+                  <Button
+                    loading={pkBusy}
+                    onClick={handleRegisterPasskey}
+                    leftIcon={<MaterialIcon name="fingerprint" size={20} />}
+                  >
+                    Register Passkey
+                  </Button>
+                </div>
+
+                <div className="divide-y divide-[var(--ea-divider)]">
+                  {(passkeyData?.passkeys ?? []).map((pk) => (
+                    <div key={pk.id} className="flex items-center justify-between py-3 text-sm">
+                      <div>
+                        <p className="font-semibold text-[var(--ea-ink)]">{pk.name}</p>
+                        <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                          Added {pk.createdAt.slice(0, 10)}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleDeletePasskey(pk.id)}
+                        leftIcon={<MaterialIcon name="delete" size={20} className="text-[var(--ea-rose-text)]" />}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </Card>
+
+          <Card className="lg:col-span-6">
             <CardHeader
               title="Active Sessions"
               subtitle="Monitor and revoke signed-in devices."
@@ -539,17 +540,17 @@ export default function SettingsPage() {
                 ) : null
               }
             />
-            <div className="mt-4 divide-y divide-[var(--ea-border)]">
+            <div className="mt-4 divide-y divide-[var(--ea-divider)]">
               {(sessionData?.sessions ?? []).map((s) => (
                 <div key={s.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                   <div className="flex items-center gap-3">
-                    <ComputerDesktopIcon className="h-5 w-5 text-primary" />
+                    <MaterialIcon name="computer" size={20} className="text-[var(--ea-primary-text)]" />
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-[var(--ea-ink)]">{s.deviceName}</span>
                         {s.current ? <Badge tone="emerald">Current</Badge> : null}
                       </div>
-                      <p className="text-xs text-[var(--ea-ink-muted)]">
+                      <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
                         IP {s.ipAddress} · Last active {s.lastUsedAt.slice(0, 16).replace("T", " ")}
                       </p>
                     </div>
@@ -564,17 +565,16 @@ export default function SettingsPage() {
             </div>
           </Card>
 
-          {/* Login Activity */}
-          <Card>
+          <Card className="lg:col-span-12">
             <CardHeader title="Recent Login Activity" subtitle="Latest authentication events." />
-            <div className="mt-4 divide-y divide-[var(--ea-border)]">
+            <div className="mt-4 divide-y divide-[var(--ea-divider)]">
               {(sessionData?.activity ?? []).map((ev) => (
                 <div key={ev.id} className="flex items-center justify-between py-2.5 text-xs">
                   <div>
                     <span className="font-semibold text-[var(--ea-ink)]">
                       {ev.reason || (ev.success ? "Sign in" : "Failed attempt")}
                     </span>
-                    <span className="ml-2 text-[var(--ea-ink-muted)]">IP {ev.ipAddress}</span>
+                    <span className="ml-2 text-[var(--ea-ink-muted)] tabular-nums">IP {ev.ipAddress}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge tone={ev.success ? "emerald" : "rose"}>
@@ -592,32 +592,32 @@ export default function SettingsPage() {
       )}
 
       {activeTab === "data" && (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <Card>
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
             <CardHeader
               title="Portable Ledger Exports"
               subtitle="Download your encrypted ledger in CSV, Excel (.xlsx), or PDF."
             />
             <div className="mt-5 flex flex-wrap gap-3">
               <a href="/api/export?format=csv">
-                <Button variant="secondary" leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}>
+                <Button variant="secondary" leftIcon={<MaterialIcon name="download" size={20} />}>
                   Export CSV
                 </Button>
               </a>
               <a href="/api/export?format=xlsx">
-                <Button variant="secondary" leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}>
+                <Button variant="secondary" leftIcon={<MaterialIcon name="download" size={20} />}>
                   Export Excel
                 </Button>
               </a>
               <a href="/api/export?format=pdf">
-                <Button leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}>
+                <Button leftIcon={<MaterialIcon name="download" size={20} />}>
                   Export PDF Statement
                 </Button>
               </a>
             </div>
           </Card>
 
-          <Card>
+          <Card className="lg:col-span-5">
             <CardHeader
               title="Shareable 30-Day Snapshot"
               subtitle="Generate a read-only progress link without exposing account numbers."
@@ -627,7 +627,7 @@ export default function SettingsPage() {
                 Generate Snapshot Link
               </Button>
               {snapshotLink ? (
-                <p className="break-all rounded-xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs font-mono">
+                <p className="break-all rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs font-mono">
                   {snapshotLink}
                 </p>
               ) : null}
@@ -635,6 +635,6 @@ export default function SettingsPage() {
           </Card>
         </div>
       )}
-    </div>
+    </PageIntro>
   );
 }

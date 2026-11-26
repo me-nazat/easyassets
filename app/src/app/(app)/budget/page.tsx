@@ -3,21 +3,28 @@
 import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { motion, useReducedMotion } from "framer-motion";
-import { ChartPieIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { getMonthBounds, toIsoDate, toMonthKey } from "@/lib/dateUtils";
+import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import type { DashboardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { BudgetBulletBar, BudgetWaterfallDiagram } from "@/components/charts/diagrams";
 import { GuestGuard } from "@/components/layout/GuestGuard";
+import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Card, CardHeader } from "@/components/ui/Card";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
+import { StatCard } from "@/components/ui/StatCard";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 
@@ -49,8 +56,11 @@ export default function BudgetPage() {
   const [rollover, setRollover] = useState(false);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
 
-  const { data, mutate } = useSWR<{ budgets: BudgetItem[] }>(
+  const { data, isLoading, error, mutate } = useSWR<{ budgets: BudgetItem[] }>(
     user ? `/api/budgets?month=${monthKey}` : null
+  );
+  const { data: dashData } = useSWR<DashboardSummary>(
+    user ? `/api/dashboard?month=${monthKey}&currency=${currency}` : null
   );
 
   const budgets = useMemo(() => {
@@ -67,7 +77,6 @@ export default function BudgetPage() {
       ? Math.max(0, Math.min(100, Math.round((1.15 - totalSpent / totalLimit) * 100)))
       : 100;
 
-  // Days elapsed / remaining in current month for end-of-month burn projection
   const bounds = getMonthBounds(monthKey);
   const todayDay = Math.max(1, Math.min(bounds.daysInMonth, new Date().getUTCDate()));
   const daysRemaining = Math.max(0, bounds.daysInMonth - todayDay);
@@ -129,29 +138,34 @@ export default function BudgetPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
-            Budgets &amp; Guardrails
-          </h1>
-          <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Hover any bar for projected month-end burn, days left, and rollover status.
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <div className="w-48">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter category..."
-            />
-          </div>
-          <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
-            Set Budget
-          </Button>
-        </div>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Spending Controls"
+          title="Budgets & Guardrails"
+          subtitle="Hover or focus any category meter for projected month-end burn, days remaining, and rollover."
+          actions={
+            <>
+              <div className="w-48">
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  leftAdornment={<MaterialIcon name="search" size={20} />}
+                  placeholder="Filter category..."
+                />
+              </div>
+              <Button
+                size="sm"
+                sheen
+                onClick={() => setOpen(true)}
+                leftIcon={<MaterialIcon name="add" size={20} />}
+              >
+                Set Budget
+              </Button>
+            </>
+          }
+        />
+      </PageSection>
 
       {!user ? (
         <GuestGuard actionLabel="Sign in to create and track monthly category budgets">
@@ -159,96 +173,136 @@ export default function BudgetPage() {
         </GuestGuard>
       ) : null}
 
-      {/* Budget Health Circular Arc Gauge */}
-      <Card className="flex flex-wrap items-center justify-between gap-6">
-        <div className="flex items-center gap-5">
-          <div className="relative h-24 w-24 shrink-0 flex items-center justify-center">
-            <svg className="h-24 w-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
-              <circle
-                cx="50"
-                cy="50"
-                r={gaugeRadius}
-                fill="none"
-                stroke="var(--ea-surface-2)"
-                strokeWidth="9"
-              />
-              <motion.circle
-                cx="50"
-                cy="50"
-                r={gaugeRadius}
-                fill="none"
-                stroke={
-                  health >= 75
-                    ? "var(--color-accent-emerald)"
-                    : health >= 50
-                      ? "var(--color-accent-amber)"
-                      : "var(--color-accent-rose)"
-                }
-                strokeWidth="9"
-                strokeLinecap="round"
-                strokeDasharray={gaugeCirc}
-                initial={reduced ? false : { strokeDashoffset: gaugeCirc }}
-                animate={{ strokeDashoffset: gaugeOffset }}
-                transition={reduced ? { duration: 0 } : { duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </svg>
-            <div className="absolute text-center">
-              <span className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)]">
-                {health}
-              </span>
-              <span className="block text-[9px] font-bold uppercase text-[var(--ea-ink-muted)]">
-                Health
-              </span>
+      {/* Asymmetric 7 / 5 Budget Health Hero + Allocation Summary */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Card elevated className="lg:col-span-7 flex flex-wrap items-center justify-between gap-6">
+          <div className="flex items-center gap-5">
+            <div className="relative h-24 w-24 shrink-0 flex items-center justify-center">
+              <svg className="h-24 w-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r={gaugeRadius}
+                  fill="none"
+                  stroke="var(--ea-surface)"
+                  strokeWidth="9"
+                />
+                <motion.circle
+                  cx="50"
+                  cy="50"
+                  r={gaugeRadius}
+                  fill="none"
+                  stroke={
+                    health >= 75
+                      ? "var(--color-accent-emerald)"
+                      : health >= 50
+                        ? "var(--color-accent-amber)"
+                        : "var(--color-accent-rose)"
+                  }
+                  strokeWidth="9"
+                  strokeLinecap="round"
+                  strokeDasharray={gaugeCirc}
+                  initial={reduced ? false : { strokeDashoffset: gaugeCirc }}
+                  animate={{ strokeDashoffset: gaugeOffset }}
+                  transition={
+                    reduced
+                      ? INSTANT_TRANSITION
+                      : { duration: MOTION.durations.draw, ease: MOTION.easings.emphasized }
+                  }
+                />
+              </svg>
+              <div className="absolute text-center">
+                <AnimatedCounter
+                  value={health}
+                  className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)]"
+                />
+                <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+                  Health
+                </span>
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <h2 className="font-heading text-lg font-bold text-[var(--ea-ink)]">
-                Budget Health Score
-              </h2>
-              <Badge tone={health >= 75 ? "emerald" : health >= 50 ? "amber" : "rose"}>
-                {monthKey}
-              </Badge>
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
+                  Budget Health Score
+                </h2>
+                <Badge tone={health >= 75 ? "emerald" : health >= 50 ? "amber" : "rose"}>
+                  {monthKey}
+                </Badge>
+              </div>
+              <p className="text-xs text-[var(--ea-ink-secondary)] tabular-nums">
+                Spent {formatCurrency(totalSpent, currency)} of {formatCurrency(totalLimit, currency)} total cap ·{" "}
+                {daysRemaining} days remaining
+              </p>
             </div>
-            <p className="text-xs text-[var(--ea-ink-secondary)] tabular-nums">
-              Spent {formatCurrency(totalSpent, currency)} of {formatCurrency(totalLimit, currency)} total cap ·{" "}
-              {daysRemaining} days remaining
-            </p>
           </div>
-        </div>
-      </Card>
+        </Card>
+
+        <StatCard
+          className="lg:col-span-5"
+          label="Remaining Budget Room"
+          value={Math.max(0, totalLimit - totalSpent)}
+          currency={currency}
+          delta={`${allBudgets.length} active caps`}
+          deltaTone={totalSpent > totalLimit ? "rose" : "emerald"}
+          hint={`${daysRemaining} days left in cycle`}
+          icon={<MaterialIcon name="pie_chart" size={20} />}
+          sparklineTone={totalSpent > totalLimit ? "rose" : "emerald"}
+        />
+      </PageSection>
+
+      {/* Budget Waterfall Diagram: Income/Pool -> Category Deductions -> Remaining Net */}
+      <PageSection stage="chart">
+        <Card>
+          <CardHeader
+            title="Cash-Flow Budget Waterfall"
+            subtitle="Period inflows stepping down across category spend guardrails into remaining savings"
+            action={<Badge tone={totalSpent > totalLimit ? "rose" : "emerald"}>{monthKey}</Badge>}
+          />
+          <div className="mt-4">
+            <BudgetWaterfallDiagram
+              monthlyIncome={dashData?.monthlyIncome ?? 0}
+              budgets={allBudgets}
+              currency={currency}
+              loading={Boolean(user && isLoading && !data)}
+              error={error instanceof Error ? error.message : undefined}
+              onRetry={() => void mutate()}
+            />
+          </div>
+        </Card>
+      </PageSection>
 
       {budgets.length === 0 ? (
         <EmptyState
-          icon={<ChartPieIcon className="h-6 w-6" />}
+          illustration="chart"
+          icon={<MaterialIcon name="pie_chart" size={20} />}
           title="No category budgets configured"
           description="Set spending limits per category with optional unused-balance rollover."
           actionLabel="Create First Budget"
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {budgets.map((b) => {
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+          {budgets.map((b, idx) => {
             const pct = b.limit > 0 ? Math.round((b.spent / b.limit) * 100) : 0;
-            const barWidth = Math.min(100, Math.max(0, pct));
             const isOver = pct >= 100;
             const isPulsingRose = pct >= 90 && pct < 100;
             const isAmber = pct >= 75 && pct < 90;
-            const barColor =
-              isOver || isPulsingRose
-                ? "bg-accent-rose"
-                : isAmber
-                  ? "bg-accent-amber"
-                  : "bg-accent-emerald";
             const projectedBurn = Math.round((b.spent / todayDay) * bounds.daysInMonth);
 
             return (
-              <Card key={b.id} className="space-y-3 relative">
+              <Card
+                key={b.id}
+                className={cn(
+                  "space-y-3 relative",
+                  idx === 0 && budgets.length % 2 === 1 ? "md:col-span-12" : "md:col-span-6"
+                )}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-heading text-base font-bold text-[var(--ea-ink)]">
+                      <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">
                         {b.category}
                       </h3>
                       <Badge
@@ -265,7 +319,7 @@ export default function BudgetPage() {
                     <button
                       type="button"
                       onClick={() => void handleToggleRollover(b)}
-                      className="rounded-lg border border-[var(--ea-border)] px-2 py-1 text-[10px] font-semibold text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                      className="rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                     >
                       {b.rolloverEnabled ? "Rollover ON" : "Enable Rollover"}
                     </button>
@@ -273,14 +327,13 @@ export default function BudgetPage() {
                       type="button"
                       onClick={() => void handleDelete(b.id)}
                       aria-label="Delete budget"
-                      className="text-[var(--ea-ink-muted)] hover:text-accent-rose cursor-pointer"
+                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
                     >
-                      <TrashIcon className="h-4 w-4" />
+                      <MaterialIcon name="delete" size={20} />
                     </button>
                   </div>
                 </div>
 
-                {/* Animated threshold progress bar + interactive hover tooltip */}
                 <div
                   tabIndex={0}
                   onMouseEnter={() => setHoveredId(b.id)}
@@ -289,32 +342,25 @@ export default function BudgetPage() {
                   onBlur={() => setHoveredId(null)}
                   className="relative py-1 cursor-help focus-visible:outline-none"
                 >
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-[var(--ea-surface-2)]">
-                    <motion.div
-                      initial={reduced ? false : { width: 0 }}
-                      animate={{ width: `${barWidth}%` }}
-                      transition={
-                        reduced ? { duration: 0 } : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }
-                      }
-                      className={cn(
-                        "h-full rounded-full",
-                        barColor,
-                        isPulsingRose ? "animate-pulse" : ""
-                      )}
-                    />
-                  </div>
+                  <BudgetBulletBar
+                    category={b.category}
+                    spent={b.spent}
+                    limit={b.limit}
+                    projected={projectedBurn}
+                    currency={b.currency}
+                  />
 
                   {hoveredId === b.id ? (
                     <div
                       role="tooltip"
-                      className="mt-2 rounded-xl border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] px-3 py-2 text-[11px] text-[var(--ea-ink)] flex flex-wrap items-center justify-between gap-2 shadow-lg"
+                      className="mt-2 rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] px-3 py-2 text-[11px] text-[var(--ea-ink)] flex flex-wrap items-center justify-between gap-2 shadow-[var(--ea-elev-3)]"
                     >
                       <span className="tabular-nums">
                         {formatCurrency(b.spent, b.currency)} / {formatCurrency(b.limit, b.currency)}
                       </span>
                       <span className="tabular-nums text-[var(--ea-ink-secondary)]">
                         {daysRemaining}d left · Proj. burn:{" "}
-                        <strong className={projectedBurn > b.limit ? "text-accent-rose" : "text-accent-emerald"}>
+                        <strong className={projectedBurn > b.limit ? "text-[var(--ea-rose-text)]" : "text-[var(--ea-emerald-text)]"}>
                           {formatCurrency(projectedBurn, b.currency)}
                         </strong>
                       </span>
@@ -389,6 +435,6 @@ export default function BudgetPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageIntro>
   );
 }

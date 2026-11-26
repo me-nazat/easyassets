@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface TooltipProps {
@@ -12,6 +14,7 @@ export interface TooltipProps {
 
 export function Tooltip({ content, children, side = "top", className }: TooltipProps) {
   const [open, setOpen] = useState(false);
+  const reduced = useReducedMotion();
 
   return (
     <span
@@ -22,18 +25,29 @@ export function Tooltip({ content, children, side = "top", className }: TooltipP
       onBlur={() => setOpen(false)}
     >
       {children}
-      {open ? (
-        <span
-          role="tooltip"
-          className={cn(
-            "pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-medium",
-            "ea-surface-elevated text-[var(--ea-ink)]",
-            side === "top" ? "bottom-full mb-2" : "top-full mt-2"
-          )}
-        >
-          {content}
-        </span>
-      ) : null}
+      <AnimatePresence>
+        {open ? (
+          <motion.span
+            role="tooltip"
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: side === "top" ? 4 : -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: side === "top" ? 3 : -3 }}
+            transition={
+              reduced
+                ? INSTANT_TRANSITION
+                : { duration: MOTION.durations.feedback, ease: MOTION.easings.emphasized }
+            }
+            style={{ transformOrigin: side === "top" ? "bottom center" : "top center" }}
+            className={cn(
+              "pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-[var(--ea-radius-sm)] px-2.5 py-1.5 text-[11px] font-medium",
+              "ea-surface-elevated text-[var(--ea-ink)]",
+              side === "top" ? "bottom-full mb-2" : "top-full mt-2"
+            )}
+          >
+            {content}
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
     </span>
   );
 }

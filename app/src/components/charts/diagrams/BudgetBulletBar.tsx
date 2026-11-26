@@ -1,0 +1,113 @@
+"use client";
+
+import { motion, useReducedMotion } from "framer-motion";
+import { formatCurrency } from "@/lib/currency";
+import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+
+export interface BudgetBulletBarProps {
+  category: string;
+  spent: number;
+  limit: number;
+  projected?: number;
+  currency: string;
+  compact?: boolean;
+  className?: string;
+}
+
+/**
+ * Budget vs Actual horizontal bullet diagram:
+ * - Qualitative range bands (calm 0..75%, watch 75..100%, overrun rose zone >100%)
+ * - Crisp vertical Limit Target Tick + optional Projected Pace Diamond
+ */
+export function BudgetBulletBar({
+  category,
+  spent,
+  limit,
+  projected,
+  currency,
+  compact = false,
+  className,
+}: BudgetBulletBarProps) {
+  const reduced = useReducedMotion();
+  const safeLimit = Math.max(1, limit);
+  const ratio = spent / safeLimit;
+  const maxAxis = Math.max(safeLimit * 1.15, spent * 1.08, projected ?? 0);
+
+  const limitPosPct = Math.min(96, Math.max(12, (safeLimit / maxAxis) * 100));
+  const spentWidthPct = Math.min(100, Math.max(0, (spent / maxAxis) * 100));
+  const projPosPct =
+    typeof projected === "number" && projected > 0
+      ? Math.min(98, Math.max(2, (projected / maxAxis) * 100))
+      : null;
+
+  const isOver = spent > limit;
+  const isWarn = !isOver && ratio >= 0.85;
+  const barToneClass = isOver
+    ? "bg-accent-rose"
+    : isWarn
+      ? "bg-accent-amber"
+      : "bg-accent-emerald";
+
+  return (
+    <div
+      className={cn("space-y-1", className)}
+      role="meter"
+      aria-label={`${category} budget bullet: ${formatCurrency(spent, currency)} spent of ${formatCurrency(limit, currency)} limit`}
+      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuemin={0}
+      aria-valuemax={150}
+    >
+      <div
+        className={cn(
+          "relative w-full overflow-hidden rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]",
+          compact ? "h-2.5" : "h-3.5"
+        )}
+      >
+        {/* Qualitative background zones: target limit band vs over-limit rose zone */}
+        <div
+          style={{ width: `${limitPosPct}%` }}
+          className="absolute inset-y-0 left-0 bg-[var(--ea-surface)]/45"
+          aria-hidden="true"
+        />
+        <div
+          style={{ left: `${limitPosPct}%`, right: 0 }}
+          className="absolute inset-y-0 bg-accent-rose/12"
+          aria-hidden="true"
+        />
+
+        {/* Animated actual spent fill */}
+        <motion.div
+          initial={reduced ? false : { scaleX: 0 }}
+          whileInView={{ scaleX: spentWidthPct / 100 }}
+          viewport={{ once: true }}
+          transition={
+            reduced
+              ? INSTANT_TRANSITION
+              : { duration: MOTION.durations.large, ease: MOTION.easings.emphasized }
+          }
+          style={{ transformOrigin: "left center" }}
+          className={cn("absolute inset-y-0.5 left-0 w-full rounded-r-[3px]", barToneClass)}
+        />
+
+        {/* Crisp Target Limit Tick */}
+        <div
+          style={{ left: `${limitPosPct}%` }}
+          title={`Limit: ${formatCurrency(limit, currency)}`}
+          className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-[var(--ea-ink)] opacity-75"
+          aria-hidden="true"
+        />
+
+        {/* Projected End-of-Month Marker */}
+        {projPosPct !== null ? (
+          <div
+            style={{ left: `${projPosPct}%` }}
+            title={`Projected burn: ${formatCurrency(projected ?? 0, currency)}`}
+            className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-[var(--ea-surface)] bg-primary"
+            aria-hidden="true"
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -3,22 +3,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
-import {
-  BuildingOfficeIcon,
-  CalendarIcon,
-  PaperAirplaneIcon,
-  PencilSquareIcon,
-  ShoppingBagIcon,
-  TruckIcon,
-} from "@heroicons/react/24/outline";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
-import { TourExpenseDoughnutChartJs } from "@/components/charts/WealthCharts";
+import { CategoryAllocationDonut } from "@/components/charts/WealthCharts";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
@@ -47,11 +42,11 @@ interface TourDetailPayload {
 }
 
 function ActivityTypeIcon({ type }: { type: string }) {
-  if (type === "flight") return <PaperAirplaneIcon className="h-4 w-4 text-primary" />;
-  if (type === "hotel") return <BuildingOfficeIcon className="h-4 w-4 text-accent-emerald" />;
-  if (type === "transport") return <TruckIcon className="h-4 w-4 text-accent-amber" />;
-  if (type === "food") return <ShoppingBagIcon className="h-4 w-4 text-accent-rose" />;
-  return <CalendarIcon className="h-4 w-4 text-primary" />;
+  if (type === "flight") return <MaterialIcon name="flight" size={20} className="text-[var(--ea-primary-text)]" />;
+  if (type === "hotel") return <MaterialIcon name="hotel" size={20} className="text-[var(--ea-emerald-text)]" />;
+  if (type === "transport") return <MaterialIcon name="directions_car" size={20} className="text-[var(--ea-amber-text)]" />;
+  if (type === "food") return <MaterialIcon name="restaurant" size={20} className="text-[var(--ea-rose-text)]" />;
+  return <MaterialIcon name="event" size={20} className="text-[var(--ea-primary-text)]" />;
 }
 
 export default function TourDetailPage() {
@@ -116,7 +111,11 @@ export default function TourDetailPage() {
       acc[s.category] = (acc[s.category] ?? 0) + s.amount;
       return acc;
     }, {})
-  ).map(([label, value]) => ({ label, value }));
+  ).map(([category, amount]) => ({
+    category,
+    amount,
+    share: totalSpent > 0 ? Math.round((amount / totalSpent) * 1000) / 10 : 0,
+  }));
 
   async function addSpending(e: FormEvent) {
     e.preventDefault();
@@ -221,32 +220,34 @@ export default function TourDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--ea-ink)]">
-              {tour.name}
-            </h1>
-            <Badge tone="emerald">Live SSE Sync</Badge>
-          </div>
-          <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
-            {tour.destination} · Spent {formatCurrency(totalSpent, tour.currency)} /{" "}
-            {formatCurrency(tour.budget, tour.currency)} · Invite:{" "}
-            <span className="font-mono font-semibold">{tour.inviteCode}</span>
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            navigator.clipboard.writeText(`${window.location.origin}/tours/join/${tour.inviteCode}`);
-            toast.success("Invite link copied");
-          }}
-        >
-          Copy Invite Link
-        </Button>
-      </div>
+    <PageIntro>
+      <PageSection stage="header">
+        <PageHeader
+          eyebrow="Group Trip"
+          title={tour.name}
+          badge={<Badge dot tone="emerald">Live SSE Sync</Badge>}
+          subtitle={
+            <span>
+              {tour.destination} · Spent {formatCurrency(totalSpent, tour.currency)} /{" "}
+              {formatCurrency(tour.budget, tour.currency)} · Invite:{" "}
+              <span className="font-mono font-semibold text-[var(--ea-ink)]">{tour.inviteCode}</span>
+            </span>
+          }
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<MaterialIcon name="content_copy" size={20} />}
+              onClick={() => {
+                navigator.clipboard.writeText(`${window.location.origin}/tours/join/${tour.inviteCode}`);
+                toast.success("Invite link copied");
+              }}
+            >
+              Copy Invite Link
+            </Button>
+          }
+        />
+      </PageSection>
 
       <Tabs
         layoutId="tour-tabs"
@@ -279,11 +280,7 @@ export default function TourDetailPage() {
           </Card>
           <Card className="lg:col-span-7 space-y-4">
             <CardHeader title="Category Distribution" />
-            {byCategory.length > 0 ? (
-              <TourExpenseDoughnutChartJs items={byCategory} currency={tour.currency} />
-            ) : (
-              <p className="text-xs text-[var(--ea-ink-muted)]">No trip expenses yet.</p>
-            )}
+            <CategoryAllocationDonut data={byCategory} currency={tour.currency} />
             <div className="divide-y divide-[var(--ea-border)]">
               {spendings.map((s) => (
                 <div key={s.id} className="flex justify-between py-2.5 text-sm">
@@ -353,7 +350,7 @@ export default function TourDetailPage() {
                     <div className="space-y-2.5">
                       {visible.map((item) =>
                         editItem?.id === item.id ? (
-                          <form key={item.id} onSubmit={saveEditedItinerary} className="rounded-xl border border-primary/40 bg-[var(--ea-surface-2)]/60 p-3 space-y-2">
+                            <form key={item.id} onSubmit={saveEditedItinerary} className="rounded-[var(--ea-radius-md)] border border-primary/40 bg-[var(--ea-surface-2)]/60 p-3 space-y-2">
                             <div className="grid grid-cols-2 gap-2">
                               <Input value={editItem.title} onChange={(e) => setEditItem({ ...editItem, title: e.target.value })} required />
                               <Input value={editItem.groupTitle} onChange={(e) => setEditItem({ ...editItem, groupTitle: e.target.value })} required />
@@ -369,9 +366,9 @@ export default function TourDetailPage() {
                             </div>
                           </form>
                         ) : (
-                          <div key={item.id} className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] p-3 text-sm">
+                          <div key={item.id} className="flex items-center justify-between rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-3 text-sm">
                             <div className="flex items-center gap-3">
-                              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--ea-surface-2)]">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)]">
                                 <ActivityTypeIcon type={item.type} />
                               </span>
                               <div>
@@ -389,9 +386,9 @@ export default function TourDetailPage() {
                                 type="button"
                                 aria-label={`Edit ${item.title}`}
                                 onClick={() => setEditItem(item)}
-                                className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                                className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
                               >
-                                <PencilSquareIcon className="h-4 w-4" />
+                                <MaterialIcon name="edit" size={20} />
                               </button>
                             </div>
                           </div>
@@ -486,6 +483,6 @@ export default function TourDetailPage() {
           </Card>
         </div>
       )}
-    </div>
+    </PageIntro>
   );
 }
