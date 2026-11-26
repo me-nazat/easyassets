@@ -126,8 +126,8 @@ export default function ChatCoachPage() {
         proposal.action === "log_transaction"
           ? "Confirmed & logged transaction"
           : proposal.action === "set_budget"
-          ? "Confirmed & saved budget guardrail"
-          : "Confirmed goal contribution"
+            ? "Confirmed & saved budget guardrail"
+            : "Confirmed goal contribution"
       );
       if (msgId !== undefined) {
         setHandledMessageIds((prev) => new Set(prev).add(msgId));
@@ -538,8 +538,8 @@ export default function ChatCoachPage() {
                 !user
                   ? "Sign in to chat with Coach"
                   : mode === "silent"
-                  ? 'Silent mode: e.g. "Spent 650 on lunch today"'
-                  : "Ask about budgets, FIRE timelines, or cash flow..."
+                    ? 'Silent mode: e.g. "Spent 650 on lunch today"'
+                    : "Ask about budgets, FIRE timelines, or cash flow..."
               }
             />
 
