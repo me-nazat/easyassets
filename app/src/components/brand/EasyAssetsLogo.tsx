@@ -34,9 +34,9 @@ export function EasyAssetsLogo({
       >
         <defs>
           <linearGradient id={gradId} x1="6" y1="58" x2="58" y2="6" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#136dec" />
-            <stop offset="55%" stopColor="#1e3a8a" />
-            <stop offset="100%" stopColor="#10b981" />
+            <stop offset="0%" stopColor="var(--color-gradient-start)" />
+            <stop offset="55%" stopColor="var(--color-gradient-mid)" />
+            <stop offset="100%" stopColor="var(--color-gradient-end)" />
           </linearGradient>
         </defs>
         <rect x="4" y="4" width="56" height="56" rx="16" fill={`url(#${gradId})`} />
@@ -52,21 +52,21 @@ export function EasyAssetsLogo({
         {/* Stylised ascending asset strata + diamond anchor */}
         <path
           d="M17 41.5L27.5 31L35.5 37L47 21.5"
-          stroke="#FAFAFA"
+          stroke="var(--color-text-main)"
           strokeWidth="3.6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
           d="M39.5 21.5H47V29"
-          stroke="#FAFAFA"
+          stroke="var(--color-text-main)"
           strokeWidth="3.6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <rect x="16" y="45.5" width="9" height="4.5" rx="2.25" fill="rgba(250,250,250,0.68)" />
         <rect x="27.5" y="42.5" width="9" height="7.5" rx="2.25" fill="rgba(250,250,250,0.84)" />
-        <rect x="39" y="38.5" width="9" height="11.5" rx="2.25" fill="#FAFAFA" />
+        <rect x="39" y="38.5" width="9" height="11.5" rx="2.25" fill="var(--color-text-main)" />
       </svg>
       {showWordmark && (
         <span

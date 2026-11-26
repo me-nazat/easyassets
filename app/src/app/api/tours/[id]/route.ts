@@ -16,6 +16,7 @@ import {
   listTourParticipants,
   listTourSpendings,
   toggleTourChecklistItem,
+  updateTourItineraryItem,
 } from "@/repositories/collaboration.repo";
 
 const tourActionSchema = z.discriminatedUnion("action", [
@@ -49,6 +50,16 @@ const tourActionSchema = z.discriminatedUnion("action", [
     action: z.literal("toggle_checklist"),
     itemId: z.number().int().positive(),
     completed: z.boolean(),
+  }),
+  z.object({
+    action: z.literal("update_itinerary"),
+    itemId: z.number().int().positive(),
+    groupTitle: z.string().trim().min(1).max(80).optional(),
+    time: z.string().trim().min(1).max(20).optional(),
+    timeEnd: z.string().trim().max(20).nullable().optional(),
+    title: z.string().trim().min(1).max(120).optional(),
+    type: z.string().trim().max(30).optional(),
+    costDisplay: z.string().trim().max(40).optional(),
   }),
 ]);
 
@@ -162,6 +173,19 @@ export async function POST(
       });
       broadcastTourEvent(tourId, "checklist_added");
       return apiSuccess({ item: created }, 201);
+    }
+
+    if (body.action === "update_itinerary") {
+      const updated = await updateTourItineraryItem(body.itemId, tourId, ctx.user.id, {
+        ...(body.groupTitle !== undefined ? { groupTitle: body.groupTitle } : {}),
+        ...(body.time !== undefined ? { time: body.time } : {}),
+        ...(body.timeEnd !== undefined ? { timeEnd: body.timeEnd } : {}),
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        ...(body.type !== undefined ? { type: body.type } : {}),
+        ...(body.costDisplay !== undefined ? { costDisplay: body.costDisplay } : {}),
+      });
+      broadcastTourEvent(tourId, "itinerary_updated");
+      return apiSuccess({ item: updated });
     }
 
     const updated = await toggleTourChecklistItem(

@@ -2,7 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { DocumentTextIcon, PlusIcon } from "@heroicons/react/24/outline";
+import {
+  DocumentTextIcon,
+  PlusIcon,
+  SparklesIcon,
+} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { GuestGuard } from "@/components/layout/GuestGuard";
@@ -12,6 +16,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
 
 interface VaultDoc {
@@ -22,32 +27,66 @@ interface VaultDoc {
   ocrText: string;
   driveFileId: string | null;
   createdAt: string;
+  matchReason?: string;
 }
 
 export default function DocumentsVaultPage() {
   const { user } = useApp();
   const [search, setSearch] = useState("");
+  const [aiSearchMode, setAiSearchMode] = useState(false);
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
   const [documentType, setDocumentType] = useState("receipt");
   const [ocrText, setOcrText] = useState("");
+  const [mimeType, setMimeType] = useState("application/pdf");
+  const [base64Content, setBase64Content] = useState<string | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
 
-  const { data, mutate } = useSWR<{ documents: VaultDoc[] }>(
-    user ? `/api/documents?q=${encodeURIComponent(search)}` : null
+  const queryUrl = user
+    ? `/api/documents?q=${encodeURIComponent(search)}${aiSearchMode ? "&mode=ai" : ""}`
+    : null;
+  const { data, isLoading, mutate } = useSWR<{ documents: VaultDoc[]; aiSearchUsed?: boolean }>(
+    queryUrl
   );
   const docs = data?.documents ?? [];
 
+  function handlePickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4_000_000) {
+      toast.error("File size exceeds 4 MB limit.");
+      return;
+    }
+    setFileName(file.name);
+    setMimeType(file.type || "application/octet-stream");
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setBase64Content(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/documents", {
-      method: "POST",
-      body: JSON.stringify({ fileName, documentType, ocrText }),
-    });
-    toast.success("Document indexed in vault");
-    setFileName("");
-    setOcrText("");
-    setOpen(false);
-    mutate();
+    setSaving(true);
+    try {
+      await apiFetch("/api/documents", {
+        method: "POST",
+        body: JSON.stringify({ fileName, mimeType, documentType, ocrText, base64Content }),
+      });
+      toast.success("Document indexed in vault");
+      setFileName("");
+      setOcrText("");
+      setBase64Content(undefined);
+      setOpen(false);
+      mutate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not index document");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -58,7 +97,7 @@ export default function DocumentsVaultPage() {
             AI Document Vault
           </h1>
           <p className="text-sm text-[var(--ea-ink-secondary)]">
-            Store receipts, tax certificates, and warranties with instant full-text search.
+            Store receipts, tax certificates, and warranties with natural-language AI search and Drive sync.
           </p>
         </div>
         <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
@@ -72,17 +111,41 @@ export default function DocumentsVaultPage() {
         </GuestGuard>
       ) : null}
 
-      <Input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search document filenames, OCR notes, or type..."
-      />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex-1">
+          <Input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              if (!e.target.value.trim()) setAiSearchMode(false);
+            }}
+            placeholder='Try natural language: "Laptop receipt from last month" or invoice keywords...'
+          />
+        </div>
+        <Button
+          type="button"
+          variant={aiSearchMode ? "primary" : "secondary"}
+          size="md"
+          onClick={() => {
+            setAiSearchMode((prev) => !prev);
+            mutate();
+          }}
+          leftIcon={<SparklesIcon className="h-4 w-4" />}
+        >
+          AI Search
+        </Button>
+      </div>
 
-      {docs.length === 0 ? (
+      {isLoading && docs.length === 0 ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <Skeleton className="h-32 w-full rounded-2xl" />
+        </div>
+      ) : docs.length === 0 ? (
         <EmptyState
           icon={<DocumentTextIcon className="h-6 w-6" />}
-          title="Document vault is empty"
-          description="Index receipts and statements to query them from EasyAssets Coach."
+          title={search ? "No matching vault documents" : "Document vault is empty"}
+          description="Scanned transaction receipts auto-collect here, or upload statements to query with AI Search."
           actionLabel="Index First Document"
           onAction={() => setOpen(true)}
         />
@@ -90,13 +153,16 @@ export default function DocumentsVaultPage() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {docs.map((doc) => (
             <Card key={doc.id} className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="font-heading text-base font-bold text-[var(--ea-ink)]">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-heading text-base font-bold text-[var(--ea-ink)] truncate">
                   {doc.fileName}
                 </h3>
-                <Badge tone={doc.driveFileId ? "emerald" : "neutral"}>
-                  {doc.driveFileId ? "Drive Synced" : doc.documentType}
-                </Badge>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {doc.matchReason ? <Badge tone="primary">{doc.matchReason}</Badge> : null}
+                  <Badge tone={doc.driveFileId ? "emerald" : "neutral"}>
+                    {doc.driveFileId ? "Drive Synced" : doc.documentType}
+                  </Badge>
+                </div>
               </div>
               <p className="text-xs text-[var(--ea-ink-secondary)] line-clamp-3">
                 {doc.ocrText || "No extracted text preview."}
@@ -109,12 +175,21 @@ export default function DocumentsVaultPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Index Vault Document">
         <form onSubmit={handleCreate} className="space-y-4">
+          <label className="block text-xs font-semibold text-[var(--ea-ink-secondary)]">
+            Attach File (Optional, syncs to Drive if configured)
+            <input
+              type="file"
+              accept="image/*,application/pdf,.txt,.csv"
+              onChange={handlePickFile}
+              className="mt-1.5 block w-full text-xs text-[var(--ea-ink-muted)] file:mr-3 file:rounded-lg file:border-0 file:bg-primary/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-primary"
+            />
+          </label>
           <Input label="Document Name" required value={fileName} onChange={(e) => setFileName(e.target.value)} placeholder="Tax-Certificate-2026.pdf" />
           <Input label="Type" value={documentType} onChange={(e) => setDocumentType(e.target.value)} />
           <Input label="Extracted Text / Notes" value={ocrText} onChange={(e) => setOcrText(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit">Save Document</Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={saving}>Save Document</Button>
           </div>
         </form>
       </Modal>

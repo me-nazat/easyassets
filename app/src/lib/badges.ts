@@ -18,11 +18,16 @@ export const BADGE_CATALOG: BadgeDefinition[] = [
   { key: "security_2fa", title: "Vault Hardened", description: "Enabled two-factor authentication.", tier: "Silver" },
   { key: "passkey_ready", title: "Biometric Ready", description: "Registered a WebAuthn passkey.", tier: "Gold" },
   { key: "ai_coach", title: "Guided Strategist", description: "Consulted the EasyAssets AI Coach.", tier: "Bronze" },
+  { key: "recurring_guard", title: "Subscription Auditor", description: "Tracked recurring commitments and subscriptions.", tier: "Silver" },
+  { key: "tour_planner", title: "Trip Architect", description: "Planned a collaborative group trip ledger.", tier: "Silver" },
+  { key: "savings_streak_7", title: "7-Day Momentum", description: "Sustained a 7-day active wealth tracking streak.", tier: "Platinum" },
 ];
 
-export function computeUserTier(unlockedCount: number): "Bronze" | "Silver" | "Gold" | "Platinum" {
-  if (unlockedCount >= 9) return "Platinum";
-  if (unlockedCount >= 6) return "Gold";
+export type UserLevelTier = "Bronze" | "Silver" | "Gold" | "Platinum";
+
+export function computeUserTier(unlockedCount: number): UserLevelTier {
+  if (unlockedCount >= 11) return "Platinum";
+  if (unlockedCount >= 7) return "Gold";
   if (unlockedCount >= 3) return "Silver";
   return "Bronze";
 }

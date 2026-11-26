@@ -61,8 +61,11 @@
   --ea-card-shadow: var(--shadow-soft);
   --ea-elevated-shadow: var(--shadow-elevated);
   --ea-grid-line: rgba(10, 14, 27, 0.08);
-  --ea-graph-start: #136dec;
-  --ea-graph-end: #10b981;
+  --ea-graph-start: var(--color-primary);
+  --ea-graph-end: var(--color-accent-emerald);
+  --ea-chart-sky: oklch(0.75 0.14 220);
+  --ea-chart-violet: oklch(0.62 0.21 290);
+  --ea-snapshot-edge: oklch(0.24 0.05 245);
   color-scheme: light;
 }
 
@@ -80,8 +83,8 @@ html.dark {
   --ea-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 36px -14px rgba(0, 0, 0, 0.65);
   --ea-elevated-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08);
   --ea-grid-line: rgba(255, 255, 255, 0.08);
-  --ea-graph-start: #38bdf8;
-  --ea-graph-end: #10b981;
+  --ea-graph-start: var(--ea-chart-sky);
+  --ea-graph-end: var(--color-accent-emerald);
   color-scheme: dark;
 }
 

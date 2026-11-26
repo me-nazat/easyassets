@@ -1,7 +1,12 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { auditLogs, type AuditAction } from "@/db/schema";
 import { hashSnapshot } from "@/lib/crypto";
+
+export async function pingDb(): Promise<void> {
+  const db = getDb();
+  await db.run(sql`SELECT 1`);
+}
 
 export async function insertAuditLog(input: {
   userId: number;

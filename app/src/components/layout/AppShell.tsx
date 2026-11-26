@@ -151,7 +151,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: notifData } = useSWR<{ unreadCount: number }>(
     user ? "/api/notifications" : null
   );
+  const { data: achData } = useSWR<{ tier: "Bronze" | "Silver" | "Gold" | "Platinum" }>(
+    user ? "/api/achievements" : null
+  );
   const unreadCount = notifData?.unreadCount ?? 0;
+  const userTier = achData?.tier ?? "Bronze";
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -243,7 +247,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="border-t border-[var(--ea-border)] p-3 space-y-2">
           {!collapsed && user ? (
             <div className="px-2 py-1">
-              <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">{user.name}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">{user.name}</p>
+                <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                  {userTier}
+                </span>
+              </div>
               <p className="truncate text-[11px] text-[var(--ea-ink-muted)]">{user.email}</p>
             </div>
           ) : null}

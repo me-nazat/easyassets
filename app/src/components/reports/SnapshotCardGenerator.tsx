@@ -7,6 +7,7 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { toIsoDate, toMonthKey } from "@/lib/dateUtils";
+import { readCssToken } from "@/lib/design-tokens";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import type { DashboardSummary } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
@@ -53,11 +54,24 @@ export function SnapshotCardGenerator() {
     const H = 900;
     ctx.clearRect(0, 0, W, H);
 
+    const tkBgDark = readCssToken("--color-bg-dark");
+    const tkSurfaceDark = readCssToken("--color-surface-dark");
+    const tkEdge = readCssToken("--ea-snapshot-edge");
+    const tkPrimary = readCssToken("--color-primary");
+    const tkEmerald = readCssToken("--color-accent-emerald");
+    const tkAmber = readCssToken("--color-accent-amber");
+    const tkRose = readCssToken("--color-accent-rose");
+    const tkSky = readCssToken("--ea-chart-sky");
+    const tkTextMain = readCssToken("--color-text-main");
+    const tkTextSec = readCssToken("--color-text-secondary");
+    const tkTextMuted = readCssToken("--color-text-muted");
+    const tkSurfaceWhite = readCssToken("--color-surface-light");
+
     // Background gradient
     const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, "#0A0E1B");
-    bg.addColorStop(0.55, "#12182B");
-    bg.addColorStop(1, "#0E1E32");
+    bg.addColorStop(0, tkBgDark);
+    bg.addColorStop(0.55, tkSurfaceDark);
+    bg.addColorStop(1, tkEdge);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
@@ -69,18 +83,18 @@ export function SnapshotCardGenerator() {
     ctx.fillRect(0, 0, W, H);
 
     // Brand monogram & title
-    ctx.fillStyle = "#136dec";
+    ctx.fillStyle = tkPrimary;
     ctx.beginPath();
     ctx.roundRect(72, 68, 64, 64, 16);
     ctx.fill();
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = tkSurfaceWhite;
     ctx.font = "bold 28px sans-serif";
     ctx.fillText("EA", 85, 110);
 
-    ctx.fillStyle = "#FAFAFA";
+    ctx.fillStyle = tkTextMain;
     ctx.font = "bold 38px sans-serif";
     ctx.fillText("EasyAssets Snapshot", 156, 104);
-    ctx.fillStyle = "#A1A1A6";
+    ctx.fillStyle = tkTextSec;
     ctx.font = "22px sans-serif";
     ctx.fillText(
       `Period: ${monthKey}  ·  ${maskNumbers ? "Privacy Mode (Relative Metrics)" : `Base Currency: ${summary.currency}`}`,
@@ -96,7 +110,7 @@ export function SnapshotCardGenerator() {
           value: maskNumbers
             ? `${summary.deltas.netWorthPct >= 0 ? "↑" : "↓"} ${Math.abs(summary.deltas.netWorthPct)}% MoM`
             : formatCurrency(summary.netWorth, summary.currency, { compact: true }),
-          accent: "#136dec",
+          accent: tkPrimary,
         };
       }
       if (key === "income") {
@@ -105,7 +119,7 @@ export function SnapshotCardGenerator() {
           value: maskNumbers
             ? `${summary.deltas.incomePct >= 0 ? "+" : ""}${summary.deltas.incomePct}% vs prev`
             : formatCurrency(summary.monthlyIncome, summary.currency, { compact: true }),
-          accent: "#10b981",
+          accent: tkEmerald,
         };
       }
       if (key === "expense") {
@@ -114,20 +128,20 @@ export function SnapshotCardGenerator() {
           value: maskNumbers
             ? `${summary.deltas.expensePct >= 0 ? "+" : ""}${summary.deltas.expensePct}% vs prev`
             : formatCurrency(summary.monthlyExpense, summary.currency, { compact: true }),
-          accent: "#FF2A5F",
+          accent: tkRose,
         };
       }
       if (key === "savingsRate") {
         return {
           title: "SAVINGS RATE",
           value: `${summary.savingsRate}%`,
-          accent: "#10b981",
+          accent: tkEmerald,
         };
       }
       return {
         title: "HEALTH SCORE",
         value: `${summary.healthScore} / 100`,
-        accent: "#FFB800",
+        accent: tkAmber,
       };
     };
 
@@ -146,11 +160,11 @@ export function SnapshotCardGenerator() {
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#8E8E93";
+      ctx.fillStyle = tkTextMuted;
       ctx.font = "bold 18px sans-serif";
       ctx.fillText(st.title, x + 26, y + 48);
 
-      ctx.fillStyle = "#FAFAFA";
+      ctx.fillStyle = tkTextMain;
       ctx.font = "bold 40px sans-serif";
       ctx.fillText(st.value, x + 26, y + 108);
 
@@ -164,7 +178,7 @@ export function SnapshotCardGenerator() {
     ctx.roundRect(72, 396, 860, 390, 24);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#FAFAFA";
+    ctx.fillStyle = tkTextMain;
     ctx.font = "bold 24px sans-serif";
     ctx.fillText("Net Worth Trajectory", 104, 444);
 
@@ -173,7 +187,7 @@ export function SnapshotCardGenerator() {
       const minV = Math.min(...spark);
       const maxV = Math.max(...spark);
       const span = maxV - minV || 1;
-      ctx.strokeStyle = "#10b981";
+      ctx.strokeStyle = tkEmerald;
       ctx.lineWidth = 6;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
@@ -193,11 +207,11 @@ export function SnapshotCardGenerator() {
     ctx.roundRect(964, 396, 564, 390, 24);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#FAFAFA";
+    ctx.fillStyle = tkTextMain;
     ctx.font = "bold 24px sans-serif";
     ctx.fillText("Category Mix", 996, 444);
 
-    const palette = ["#136dec", "#10b981", "#FFB800", "#38bdf8", "#FF2A5F"];
+    const palette = [tkPrimary, tkEmerald, tkAmber, tkSky, tkRose];
     const cats = summary.categoryBreakdown.slice(0, 5);
     const totalCat = cats.reduce((s, c) => s + c.amount, 0) || 1;
     let angle = -Math.PI / 2;
@@ -214,13 +228,13 @@ export function SnapshotCardGenerator() {
 
       ctx.fillStyle = palette[idx % palette.length];
       ctx.fillRect(1285, 515 + idx * 46, 16, 16);
-      ctx.fillStyle = "#FAFAFA";
+      ctx.fillStyle = tkTextMain;
       ctx.font = "20px sans-serif";
       ctx.fillText(`${c.category} (${c.share}%)`, 1312, 530 + idx * 46);
     });
 
     // Footer tagline
-    ctx.fillStyle = "#8E8E93";
+    ctx.fillStyle = tkTextMuted;
     ctx.font = "20px sans-serif";
     ctx.fillText("EasyAssets · Every asset. Every decision. One intelligent platform.", 72, 845);
   }, [summary, monthKey, maskNumbers, selectedStats]);

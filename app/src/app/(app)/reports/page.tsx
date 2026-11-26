@@ -44,13 +44,22 @@ const REPORT_CATEGORIES = [
   "Dividends",
 ];
 
-function downloadBlobUrl(url: string) {
+async function fetchAndDownloadReport(url: string, fallbackName: string) {
+  const resp = await fetch(url, { credentials: "include" });
+  if (!resp.ok) {
+    throw new Error(`Export failed (${resp.status})`);
+  }
+  const blob = await resp.blob();
+  const objUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url;
-  link.download = "";
+  link.href = objUrl;
+  const cd = resp.headers.get("content-disposition") || "";
+  const match = cd.match(/filename="([^"]+)"/);
+  link.download = match?.[1] ?? fallbackName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(objUrl);
 }
 
 export default function ReportsPage() {
@@ -112,19 +121,40 @@ export default function ReportsPage() {
     }
 
     if (outputFormat === "pdf") {
-      downloadBlobUrl(buildExportQuery("pdf"));
-      toast.success("Downloading branded PDF report...");
+      setLoadingReport(true);
+      try {
+        await fetchAndDownloadReport(buildExportQuery("pdf"), `easyassets-${topic}-report.pdf`);
+        toast.success("Downloaded branded PDF report");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "PDF export failed");
+      } finally {
+        setLoadingReport(false);
+      }
       return;
     }
     if (outputFormat === "xlsx") {
-      downloadBlobUrl(buildExportQuery("xlsx"));
-      toast.success("Downloading styled 3-sheet Excel workbook...");
+      setLoadingReport(true);
+      try {
+        await fetchAndDownloadReport(buildExportQuery("xlsx"), `easyassets-${topic}-report.xlsx`);
+        toast.success("Downloaded styled 3-sheet Excel workbook");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Excel export failed");
+      } finally {
+        setLoadingReport(false);
+      }
       return;
     }
     if (outputFormat === "both") {
-      downloadBlobUrl(buildExportQuery("pdf"));
-      setTimeout(() => downloadBlobUrl(buildExportQuery("xlsx")), 350);
-      toast.success("Generated both PDF and Excel exports");
+      setLoadingReport(true);
+      try {
+        await fetchAndDownloadReport(buildExportQuery("pdf"), `easyassets-${topic}-report.pdf`);
+        await fetchAndDownloadReport(buildExportQuery("xlsx"), `easyassets-${topic}-report.xlsx`);
+        toast.success("Generated & downloaded both PDF and Excel exports");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Export failed");
+      } finally {
+        setLoadingReport(false);
+      }
       return;
     }
 

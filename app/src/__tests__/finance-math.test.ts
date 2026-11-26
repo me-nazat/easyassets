@@ -16,6 +16,9 @@ import { convertCurrencyAmount, formatCurrency, fromMinorUnits, toMinorUnits } f
 import { getMondayWeekdayIndex, resolvePeriodRanges, toMonthKey } from "@/lib/dateUtils";
 import { buildHeatmapGrid, normalizeHeatmapIntensity } from "@/lib/heatmap";
 import { synthesizeFinancialInsights } from "@/lib/insights-engine";
+import { ApiError } from "@/lib/api-errors";
+import { BADGE_CATALOG, computeUserTier } from "@/lib/badges";
+import { recordTelemetry } from "@/lib/telemetry";
 
 describe("EasyAssets financial, chart, heatmap & insights engines", () => {
   it("converts minor units deterministically without float drift", () => {
@@ -215,5 +218,16 @@ describe("EasyAssets financial, chart, heatmap & insights engines", () => {
     const snowball = simulateDebtPayoff(debts, 5000, "snowball");
     expect(avalanche.months).toBeGreaterThan(0);
     expect(avalanche.totalInterest).toBeLessThanOrEqual(snowball.totalInterest);
+
+    // Telemetry logger, error types, and 15-badge tier progression
+    expect(() => recordTelemetry("unit_test_event", { ok: true })).not.toThrow();
+    const err = new ApiError(422, "VALIDATION_ERROR", "Invalid payload");
+    expect(err.status).toBe(422);
+    expect(err.code).toBe("VALIDATION_ERROR");
+    expect(BADGE_CATALOG).toHaveLength(15);
+    expect(computeUserTier(0)).toBe("Bronze");
+    expect(computeUserTier(3)).toBe("Silver");
+    expect(computeUserTier(7)).toBe("Gold");
+    expect(computeUserTier(11)).toBe("Platinum");
   });
 });

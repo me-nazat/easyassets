@@ -1,12 +1,10 @@
-import { sql } from "drizzle-orm";
-import { getDb } from "@/db";
 import { getPublicServiceStatus } from "@/lib/env";
 import { apiError, apiSuccess } from "@/lib/api-errors";
+import { pingDb } from "@/repositories/audit.repo";
 
 export async function GET() {
   try {
-    const db = getDb();
-    await db.run(sql`SELECT 1`);
+    await pingDb();
     return apiSuccess({
       status: "healthy",
       service: "easyassets",

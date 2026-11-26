@@ -262,6 +262,35 @@ export async function createTourItineraryItem(input: {
   return rows[0];
 }
 
+export async function updateTourItineraryItem(
+  itemId: number,
+  tourId: number,
+  userId: number,
+  patch: Partial<{
+    groupTitle: string;
+    time: string;
+    timeEnd: string | null;
+    title: string;
+    location: string;
+    type: string;
+    costDisplay: string;
+  }>
+) {
+  const db = getDb();
+  const rows = await db
+    .update(tourItineraryItems)
+    .set(patch)
+    .where(
+      and(
+        eq(tourItineraryItems.id, itemId),
+        eq(tourItineraryItems.tourId, tourId),
+        eq(tourItineraryItems.userId, userId)
+      )
+    )
+    .returning();
+  return rows[0] ?? null;
+}
+
 export async function listTourChecklist(tourId: number, userId: number) {
   const db = getDb();
   return db

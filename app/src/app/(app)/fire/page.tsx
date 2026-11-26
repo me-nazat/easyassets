@@ -151,17 +151,17 @@ export default function FirePlannerPage() {
                   <Tooltip formatter={(v) => formatCurrency(Number(v ?? 0), currency)} />
                   <ReferenceLine
                     y={fire.fireNumber}
-                    stroke="#FFB800"
+                    stroke="var(--color-accent-amber)"
                     strokeDasharray="6 4"
-                    label={{ value: "FIRE Target", fill: "#FFB800", fontSize: 11 }}
+                    label={{ value: "FIRE Target", fill: "var(--color-accent-amber)", fontSize: 11 }}
                   />
                   <Area
                     type="monotone"
                     dataKey="projected"
                     name="Portfolio"
-                    stroke="#136dec"
+                    stroke="var(--color-primary)"
                     strokeWidth={2.5}
-                    fill="#136dec"
+                    fill="var(--color-primary)"
                     fillOpacity={0.2}
                   />
                 </AreaChart>

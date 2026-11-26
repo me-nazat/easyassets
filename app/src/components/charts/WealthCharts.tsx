@@ -33,20 +33,14 @@ import {
   formatChartCurrencyTick,
 } from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
+import { CHART_SERIES_VARS, readCssToken } from "@/lib/design-tokens";
 import type { HealthScoreBreakdown } from "@/lib/finance-math";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, ChartJsTooltip, Legend);
 
-const CHART_PALETTE = [
-  "#136dec",
-  "#10b981",
-  "#FFB800",
-  "#38bdf8",
-  "#8b5cf6",
-  "#FF2A5F",
-];
+const CHART_PALETTE = CHART_SERIES_VARS;
 
 function ChartEmptyState({
   title,
@@ -136,12 +130,12 @@ export function NetWorthForecastChart({
         <AreaChart data={data} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
           <defs>
             <linearGradient id="eaActualFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#136dec" stopOpacity={0.32} />
-              <stop offset="95%" stopColor="#136dec" stopOpacity={0} />
+              <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.32} />
+              <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0} />
             </linearGradient>
             <linearGradient id="eaProjFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#10b981" stopOpacity={0.22} />
-              <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+              <stop offset="5%" stopColor="var(--color-accent-emerald)" stopOpacity={0.22} />
+              <stop offset="95%" stopColor="var(--color-accent-emerald)" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--ea-grid-line)" vertical={false} />
@@ -170,7 +164,7 @@ export function NetWorthForecastChart({
             type="monotone"
             dataKey="actual"
             name="Actual Net Worth"
-            stroke="#136dec"
+            stroke="var(--color-primary)"
             strokeWidth={2.5}
             fill="url(#eaActualFill)"
             connectNulls={false}
@@ -180,7 +174,7 @@ export function NetWorthForecastChart({
             type="monotone"
             dataKey="projected"
             name="6M Projection"
-            stroke="#10b981"
+            stroke="var(--color-accent-emerald)"
             strokeWidth={2.5}
             strokeDasharray="6 4"
             fill="url(#eaProjFill)"
@@ -264,12 +258,12 @@ export function SpendingTrendsAreaChart({
           <AreaChart data={data} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
             <defs>
               <linearGradient id="eaTrendIncome" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#10b981" stopOpacity={0.28} />
-                <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                <stop offset="5%" stopColor="var(--color-accent-emerald)" stopOpacity={0.28} />
+                <stop offset="95%" stopColor="var(--color-accent-emerald)" stopOpacity={0} />
               </linearGradient>
               <linearGradient id="eaTrendExpense" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#FF2A5F" stopOpacity={0.25} />
-                <stop offset="95%" stopColor="#FF2A5F" stopOpacity={0} />
+                <stop offset="5%" stopColor="var(--color-accent-rose)" stopOpacity={0.25} />
+                <stop offset="95%" stopColor="var(--color-accent-rose)" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--ea-grid-line)" vertical={false} />
@@ -299,7 +293,7 @@ export function SpendingTrendsAreaChart({
                 type="monotone"
                 dataKey="income"
                 name="Earnings"
-                stroke="#10b981"
+                stroke="var(--color-accent-emerald)"
                 strokeWidth={2.2}
                 fill="url(#eaTrendIncome)"
                 animationDuration={500}
@@ -310,7 +304,7 @@ export function SpendingTrendsAreaChart({
                 type="monotone"
                 dataKey="expense"
                 name="Expenses"
-                stroke="#FF2A5F"
+                stroke="var(--color-accent-rose)"
                 strokeWidth={2.2}
                 fill="url(#eaTrendExpense)"
                 animationDuration={550}
@@ -319,7 +313,7 @@ export function SpendingTrendsAreaChart({
             <Brush
               dataKey="month"
               height={22}
-              stroke="#136dec"
+              stroke="var(--color-primary)"
               fill="var(--ea-surface-2)"
               travellerWidth={8}
             />
@@ -460,14 +454,14 @@ export function CashFlowBarComparison({
           <Bar
             dataKey="income"
             name="Income"
-            fill="#10b981"
+            fill="var(--color-accent-emerald)"
             radius={[6, 6, 0, 0]}
             animationDuration={480}
           />
           <Bar
             dataKey="expense"
             name="Expense"
-            fill="#136dec"
+            fill="var(--color-primary)"
             radius={[6, 6, 0, 0]}
             animationDuration={520}
           />
@@ -580,6 +574,16 @@ export function TourExpenseDoughnutChartJs({
     );
   }
 
+  const resolvedPalette = [
+    readCssToken("--color-primary"),
+    readCssToken("--color-accent-emerald"),
+    readCssToken("--color-accent-amber"),
+    readCssToken("--ea-chart-sky"),
+    readCssToken("--ea-chart-violet"),
+    readCssToken("--color-accent-rose"),
+  ];
+  const labelMuted = readCssToken("--color-text-muted");
+
   return (
     <div className="h-[220px] w-full flex items-center justify-center">
       <Doughnut
@@ -588,7 +592,7 @@ export function TourExpenseDoughnutChartJs({
           datasets: [
             {
               data: items.map((i) => i.value),
-              backgroundColor: CHART_PALETTE,
+              backgroundColor: resolvedPalette,
               borderWidth: 0,
             },
           ],
@@ -606,7 +610,7 @@ export function TourExpenseDoughnutChartJs({
             },
             legend: {
               position: "bottom",
-              labels: { color: "#8E8E93", boxWidth: 10, font: { size: 11 } },
+              labels: { color: labelMuted, boxWidth: 10, font: { size: 11 } },
             },
           },
         }}

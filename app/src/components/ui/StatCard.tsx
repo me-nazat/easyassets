@@ -23,10 +23,10 @@ export interface StatCardProps {
 }
 
 const SPARKLINE_COLORS: Record<NonNullable<StatCardProps["sparklineTone"]>, string> = {
-  primary: "#136dec",
-  emerald: "#10b981",
-  rose: "#FF2A5F",
-  amber: "#FFB800",
+  primary: "var(--color-primary)",
+  emerald: "var(--color-accent-emerald)",
+  rose: "var(--color-accent-rose)",
+  amber: "var(--color-accent-amber)",
 };
 
 function MiniSparkline({

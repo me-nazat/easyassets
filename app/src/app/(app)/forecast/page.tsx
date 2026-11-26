@@ -154,17 +154,17 @@ export default function ForecastPage() {
                   type="monotone"
                   dataKey="baseline"
                   name="Current Trajectory"
-                  stroke="#8E8E93"
-                  fill="#8E8E93"
+                  stroke="var(--color-text-muted)"
+                  fill="var(--color-text-muted)"
                   fillOpacity={0.12}
                 />
                 <Area
                   type="monotone"
                   dataKey="simulated"
                   name="Simulated Path"
-                  stroke="#10b981"
+                  stroke="var(--color-accent-emerald)"
                   strokeWidth={2.5}
-                  fill="#10b981"
+                  fill="var(--color-accent-emerald)"
                   fillOpacity={0.22}
                 />
               </AreaChart>

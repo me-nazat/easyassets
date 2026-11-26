@@ -3,6 +3,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
+import {
+  BuildingOfficeIcon,
+  CalendarIcon,
+  PaperAirplaneIcon,
+  PencilSquareIcon,
+  ShoppingBagIcon,
+  TruckIcon,
+} from "@heroicons/react/24/outline";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
@@ -16,14 +24,34 @@ import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
 import { toast } from "@/components/ui/Toast";
 
+interface ItineraryItem {
+  id: number;
+  day: number;
+  groupTitle: string;
+  time: string;
+  timeEnd: string | null;
+  title: string;
+  location: string;
+  type: string;
+  costDisplay: string;
+}
+
 interface TourDetailPayload {
   tour: { id: number; name: string; destination: string; currency: string; inviteCode: string; budget: number };
   participants: Array<{ id: number; name: string }>;
   spendings: Array<{ id: number; amount: number; category: string; description: string; date: string; paidByParticipantId: number }>;
-  itinerary: Array<{ id: number; day: number; groupTitle: string; time: string; timeEnd: string | null; title: string; location: string; costDisplay: string }>;
+  itinerary: ItineraryItem[];
   checklist: Array<{ id: number; name: string; category: string; assignedTo: string; completed: boolean }>;
   balances: Array<{ participantId: number; name: string; paid: number; netPaid: number }>;
   settlements: Array<{ from: string; to: string; amount: number }>;
+}
+
+function ActivityTypeIcon({ type }: { type: string }) {
+  if (type === "flight") return <PaperAirplaneIcon className="h-4 w-4 text-primary" />;
+  if (type === "hotel") return <BuildingOfficeIcon className="h-4 w-4 text-accent-emerald" />;
+  if (type === "transport") return <TruckIcon className="h-4 w-4 text-accent-amber" />;
+  if (type === "food") return <ShoppingBagIcon className="h-4 w-4 text-accent-rose" />;
+  return <CalendarIcon className="h-4 w-4 text-primary" />;
 }
 
 export default function TourDetailPage() {
@@ -57,8 +85,14 @@ export default function TourDetailPage() {
 
   const [itTitle, setItTitle] = useState("");
   const [itGroup, setItGroup] = useState("Day 1");
+  const [itType, setItType] = useState("activity");
   const [itTime, setItTime] = useState("09:00");
-  const [itCostRange, setItCostRange] = useState("250-300");
+  const [itTimeEnd, setItTimeEnd] = useState("");
+  const [itCostRange, setItCostRange] = useState("250 – 300");
+
+  // Itinerary inline editing & 5-per-group expand state
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [editItem, setEditItem] = useState<ItineraryItem | null>(null);
 
   const [chkName, setChkName] = useState("");
   const [chkCat, setChkCat] = useState("Documents");
@@ -70,6 +104,12 @@ export default function TourDetailPage() {
   const { tour, participants, spendings, itinerary, checklist, balances, settlements } = data;
   const totalSpent = spendings.reduce((s, sp) => s + sp.amount, 0);
   const packedCount = checklist.filter((c) => c.completed).length;
+
+  const existingGroups = Array.from(new Set(itinerary.map((i) => i.groupTitle)));
+  const groupedItinerary = existingGroups.map((g) => ({
+    groupTitle: g,
+    items: itinerary.filter((i) => i.groupTitle === g),
+  }));
 
   const byCategory = Object.entries(
     spendings.reduce<Record<string, number>>((acc, s) => {
@@ -107,13 +147,36 @@ export default function TourDetailPage() {
         action: "add_itinerary",
         day: 1,
         groupTitle: itGroup,
+        type: itType,
         time: itTime,
+        timeEnd: itTimeEnd.trim() || null,
         title: itTitle,
         costDisplay: itCostRange,
       }),
     });
     setItTitle("");
     toast.success("Itinerary step added");
+    mutate();
+  }
+
+  async function saveEditedItinerary(e: FormEvent) {
+    e.preventDefault();
+    if (!editItem) return;
+    await apiFetch(`/api/tours/${tourId}`, {
+      method: "POST",
+      body: JSON.stringify({
+        action: "update_itinerary",
+        itemId: editItem.id,
+        groupTitle: editItem.groupTitle,
+        type: editItem.type,
+        time: editItem.time,
+        timeEnd: editItem.timeEnd || null,
+        title: editItem.title,
+        costDisplay: editItem.costDisplay,
+      }),
+    });
+    setEditItem(null);
+    toast.success("Itinerary step updated");
     mutate();
   }
 
@@ -217,7 +280,7 @@ export default function TourDetailPage() {
           <Card className="lg:col-span-7 space-y-4">
             <CardHeader title="Category Distribution" />
             {byCategory.length > 0 ? (
-              <TourExpenseDoughnutChartJs items={byCategory} />
+              <TourExpenseDoughnutChartJs items={byCategory} currency={tour.currency} />
             ) : (
               <p className="text-xs text-[var(--ea-ink-muted)]">No trip expenses yet.</p>
             )}
@@ -235,31 +298,122 @@ export default function TourDetailPage() {
 
       {tab === "itinerary" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-4">
+          <Card className="lg:col-span-4 h-fit">
             <CardHeader title="Add Activity" />
             <form onSubmit={addItinerary} className="mt-4 space-y-3">
-              <Input label="Group / Segment" value={itGroup} onChange={(e) => setItGroup(e.target.value)} />
-              <Input label="Time" value={itTime} onChange={(e) => setItTime(e.target.value)} />
+              <div>
+                <Input
+                  label="Group / Segment"
+                  list="ea-tour-groups"
+                  value={itGroup}
+                  onChange={(e) => setItGroup(e.target.value)}
+                />
+                <datalist id="ea-tour-groups">
+                  {existingGroups.map((g) => (
+                    <option key={g} value={g} />
+                  ))}
+                </datalist>
+              </div>
+              <Select
+                label="Activity Type"
+                value={itType}
+                onChange={(e) => setItType(e.target.value)}
+                options={[
+                  { value: "flight", label: "Flight" },
+                  { value: "hotel", label: "Hotel / Stay" },
+                  { value: "food", label: "Food & Dining" },
+                  { value: "transport", label: "Transport" },
+                  { value: "activity", label: "Activity" },
+                ]}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <Input label="Start Time" value={itTime} onChange={(e) => setItTime(e.target.value)} />
+                <Input label="End Time (Opt)" placeholder="12:00" value={itTimeEnd} onChange={(e) => setItTimeEnd(e.target.value)} />
+              </div>
               <Input label="Activity Title" required value={itTitle} onChange={(e) => setItTitle(e.target.value)} />
               <Input label="Est. Cost Range" value={itCostRange} onChange={(e) => setItCostRange(e.target.value)} />
               <Button type="submit" className="w-full">Add to Itinerary</Button>
             </form>
           </Card>
-          <Card className="lg:col-span-8 space-y-3">
-            <CardHeader title="Trip Timeline" />
-            {itinerary.map((item) => (
-              <div key={item.id} className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] p-3 text-sm">
-                <div>
-                  <Badge tone="primary">{item.groupTitle}</Badge>
-                  <p className="font-semibold text-[var(--ea-ink)] mt-1">{item.title}</p>
-                  <p className="text-xs text-[var(--ea-ink-muted)]">{item.time}</p>
-                </div>
-                {item.costDisplay ? (
-                  <Badge tone="emerald">Est. {item.costDisplay}</Badge>
-                ) : null}
-              </div>
-            ))}
-          </Card>
+
+          <div className="lg:col-span-8 space-y-4">
+            {groupedItinerary.length === 0 ? (
+              <Card className="p-6 text-xs text-[var(--ea-ink-muted)]">No itinerary segments added yet.</Card>
+            ) : (
+              groupedItinerary.map((grp) => {
+                const expanded = expandedGroups[grp.groupTitle] ?? false;
+                const visible = expanded ? grp.items : grp.items.slice(0, 5);
+                return (
+                  <Card key={grp.groupTitle} className="space-y-3">
+                    <CardHeader
+                      title={grp.groupTitle}
+                      subtitle={`${grp.items.length} scheduled stop(s)`}
+                      action={<Badge tone="primary">{grp.groupTitle}</Badge>}
+                    />
+                    <div className="space-y-2.5">
+                      {visible.map((item) =>
+                        editItem?.id === item.id ? (
+                          <form key={item.id} onSubmit={saveEditedItinerary} className="rounded-xl border border-primary/40 bg-[var(--ea-surface-2)]/60 p-3 space-y-2">
+                            <div className="grid grid-cols-2 gap-2">
+                              <Input value={editItem.title} onChange={(e) => setEditItem({ ...editItem, title: e.target.value })} required />
+                              <Input value={editItem.groupTitle} onChange={(e) => setEditItem({ ...editItem, groupTitle: e.target.value })} required />
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              <Input value={editItem.time} onChange={(e) => setEditItem({ ...editItem, time: e.target.value })} />
+                              <Input placeholder="End time" value={editItem.timeEnd ?? ""} onChange={(e) => setEditItem({ ...editItem, timeEnd: e.target.value || null })} />
+                              <Input value={editItem.costDisplay} onChange={(e) => setEditItem({ ...editItem, costDisplay: e.target.value })} />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <Button type="button" size="sm" variant="ghost" onClick={() => setEditItem(null)}>Cancel</Button>
+                              <Button type="submit" size="sm">Save</Button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div key={item.id} className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] p-3 text-sm">
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--ea-surface-2)]">
+                                <ActivityTypeIcon type={item.type} />
+                              </span>
+                              <div>
+                                <p className="font-semibold text-[var(--ea-ink)]">{item.title}</p>
+                                <p className="text-xs text-[var(--ea-ink-muted)]">
+                                  {item.timeEnd ? `${item.time} – ${item.timeEnd}` : item.time}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {item.costDisplay ? (
+                                <Badge tone="emerald">Est. {item.costDisplay}</Badge>
+                              ) : null}
+                              <button
+                                type="button"
+                                aria-label={`Edit ${item.title}`}
+                                onClick={() => setEditItem(item)}
+                                className="rounded-lg p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                              >
+                                <PencilSquareIcon className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      )}
+                    </div>
+                    {grp.items.length > 5 ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setExpandedGroups((prev) => ({ ...prev, [grp.groupTitle]: !expanded }))
+                        }
+                      >
+                        {expanded ? "Show Less" : `Expand More (${grp.items.length - 5} more)`}
+                      </Button>
+                    ) : null}
+                  </Card>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 

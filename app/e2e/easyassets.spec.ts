@@ -105,9 +105,29 @@ test.describe("EasyAssets core quality gate", () => {
     }
     expect(consoleErrors).toEqual([]);
 
-    // Navigate to Coach chat page
+    // Navigate to Coach chat page & verify /api/chat/confirm
     await page.goto("/chat", { waitUntil: "networkidle" });
     await expect(page.getByText(/EasyAssets AI Coach/i)).toBeVisible();
+    const confirmRes = await page.evaluate(async () => {
+      const r = await fetch("/api/chat/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "log_transaction",
+          payload: { type: "expense", amount: 250, currency: "BDT", category: "Transport", description: "Coach Confirmed Ride" },
+        }),
+      });
+      return r.json();
+    });
+    expect(confirmRes.ok).toBe(true);
+
+    // Check Achievements (15 badges & 5 tracked habits) and AI Document Vault
+    await page.goto("/achievements", { waitUntil: "networkidle" });
+    await expect(page.getByText(/Tracked Wealth Habits/i)).toBeVisible();
+    await expect(page.getByText(/\/ 15/i).first()).toBeVisible();
+
+    await page.goto("/documents", { waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: /AI Search/i })).toBeVisible();
 
     // Navigate to settings & run full security verification
     await page.goto("/settings", { waitUntil: "networkidle" });

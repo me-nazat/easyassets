@@ -110,31 +110,25 @@ export default function ChatCoachPage() {
 
   async function handleConfirmProposal(proposal: ProposedAction, msgId?: number) {
     try {
-      if (proposal.action === "log_transaction") {
-        await apiFetch("/api/transactions", {
-          method: "POST",
-          body: JSON.stringify(proposal.payload),
-        });
-        toast.success("Confirmed & logged transaction");
-      } else if (proposal.action === "set_budget") {
-        const [y, m] = toMonthKey().split("-").map(Number);
-        await apiFetch("/api/budgets", {
-          method: "POST",
-          body: JSON.stringify({
-            month: m,
-            year: y,
-            currency,
-            ...proposal.payload,
-          }),
-        });
-        toast.success("Confirmed & saved budget guardrail");
-      } else if (proposal.action === "contribute_goal") {
-        await apiFetch("/api/goals", {
-          method: "PATCH",
-          body: JSON.stringify(proposal.payload),
-        });
-        toast.success("Confirmed goal contribution");
-      }
+      const payload =
+        proposal.action === "set_budget"
+          ? { month: Number(toMonthKey().split("-")[1]), year: Number(toMonthKey().split("-")[0]), currency, ...proposal.payload }
+          : proposal.payload;
+
+      await apiFetch("/api/chat/confirm", {
+        method: "POST",
+        body: JSON.stringify({
+          action: proposal.action,
+          payload,
+        }),
+      });
+      toast.success(
+        proposal.action === "log_transaction"
+          ? "Confirmed & logged transaction"
+          : proposal.action === "set_budget"
+          ? "Confirmed & saved budget guardrail"
+          : "Confirmed goal contribution"
+      );
       if (msgId !== undefined) {
         setHandledMessageIds((prev) => new Set(prev).add(msgId));
       } else {
