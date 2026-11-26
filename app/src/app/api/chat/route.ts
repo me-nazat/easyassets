@@ -1,0 +1,78 @@
+import { type NextRequest } from "next/server";
+import { z } from "zod";
+import { requireAuth } from "@/lib/auth";
+import { createCoachStream, isAiAvailable } from "@/lib/ai";
+import { handleRouteError } from "@/lib/api-errors";
+import { buildFinancialContextSummary } from "@/lib/financialContext";
+import { parseJsonBody } from "@/lib/validation";
+import {
+  insertChatMessageForUser,
+  listChatMessagesForUser,
+  unlockAchievementForUser,
+} from "@/repositories/planning.repo";
+
+const chatPostSchema = z.object({
+  sessionId: z.string().trim().min(1).max(80).default("default"),
+  message: z.string().trim().min(1).max(2000),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const ctx = await requireAuth(req);
+    const body = await parseJsonBody(req, chatPostSchema);
+
+    await insertChatMessageForUser({
+      userId: ctx.user.id,
+      sessionId: body.sessionId,
+      role: "user",
+      content: body.message,
+    });
+    await unlockAchievementForUser(ctx.user.id, "ai_coach");
+
+    const [history, contextSummary] = await Promise.all([
+      listChatMessagesForUser(ctx.user.id, body.sessionId, 20),
+      buildFinancialContextSummary(ctx.user.id, ctx.user.currency),
+    ]);
+
+    const promptHistory = history
+      .filter((m): m is typeof m & { role: "user" | "assistant" } => m.role !== "system")
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    const upstream = await createCoachStream(promptHistory, contextSummary);
+    const [clientBranch, dbBranch] = upstream.tee();
+
+    void (async () => {
+      try {
+        const reader = dbBranch.getReader();
+        const decoder = new TextDecoder();
+        let full = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          full += decoder.decode(value, { stream: true });
+        }
+        if (full.trim()) {
+          await insertChatMessageForUser({
+            userId: ctx.user.id,
+            sessionId: body.sessionId,
+            role: "assistant",
+            content: full.trim(),
+          });
+        }
+      } catch {
+        // Ignore background stream persistence failures
+      }
+    })();
+
+    return new Response(clientBranch, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-EasyAssets-AI-Configured": isAiAvailable() ? "1" : "0",
+      },
+    });
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}

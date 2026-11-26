@@ -1,0 +1,32 @@
+{
+  "name": "EasyAssets",
+  "short_name": "EasyAssets",
+  "description": "Every asset. Every decision. One intelligent platform.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0A0E1B",
+  "theme_color": "#136dec",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/easyassets-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/easyassets-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/easyassets-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

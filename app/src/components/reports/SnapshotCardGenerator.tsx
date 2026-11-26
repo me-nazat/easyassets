@@ -1,0 +1,352 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import useSWR from "swr";
+import { ArrowDownTrayIcon, LinkIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
+import { useApp } from "@/contexts/AppContext";
+import { apiFetch } from "@/lib/client-api";
+import { formatCurrency } from "@/lib/currency";
+import { toIsoDate, toMonthKey } from "@/lib/dateUtils";
+import { buildGuestPreviewSummary } from "@/lib/guest-preview";
+import type { DashboardSummary } from "@/lib/types";
+import { Button } from "@/components/ui/Button";
+import { Card, CardHeader } from "@/components/ui/Card";
+import { Toggle } from "@/components/ui/Toggle";
+import { toast } from "@/components/ui/Toast";
+
+type StatOption = "netWorth" | "income" | "expense" | "savingsRate" | "healthScore";
+
+const STAT_CHOICES: Array<{ key: StatOption; label: string }> = [
+  { key: "netWorth", label: "Net Worth" },
+  { key: "income", label: "Monthly Earnings" },
+  { key: "expense", label: "Monthly Expenses" },
+  { key: "savingsRate", label: "Savings Rate" },
+  { key: "healthScore", label: "Health Score" },
+];
+
+export function SnapshotCardGenerator() {
+  const { user, currency } = useApp();
+  const monthKey = toMonthKey();
+  const [maskNumbers, setMaskNumbers] = useState(false);
+  const [selectedStats, setSelectedStats] = useState<StatOption[]>([
+    "netWorth",
+    "savingsRate",
+    "healthScore",
+    "income",
+  ]);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const { data } = useSWR<DashboardSummary>(
+    user ? `/api/dashboard?currency=${currency}&month=${monthKey}` : null
+  );
+  const summary = data ?? buildGuestPreviewSummary(currency, monthKey);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const W = 1600;
+    const H = 900;
+    ctx.clearRect(0, 0, W, H);
+
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#0A0E1B");
+    bg.addColorStop(0.55, "#12182B");
+    bg.addColorStop(1, "#0E1E32");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle glowing orb accents
+    const glow = ctx.createRadialGradient(1320, 180, 40, 1320, 180, 420);
+    glow.addColorStop(0, "rgba(19, 109, 236, 0.28)");
+    glow.addColorStop(1, "rgba(19, 109, 236, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Brand monogram & title
+    ctx.fillStyle = "#136dec";
+    ctx.beginPath();
+    ctx.roundRect(72, 68, 64, 64, 16);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillText("EA", 85, 110);
+
+    ctx.fillStyle = "#FAFAFA";
+    ctx.font = "bold 38px sans-serif";
+    ctx.fillText("EasyAssets Snapshot", 156, 104);
+    ctx.fillStyle = "#A1A1A6";
+    ctx.font = "22px sans-serif";
+    ctx.fillText(
+      `Period: ${monthKey}  ·  ${maskNumbers ? "Privacy Mode (Relative Metrics)" : `Base Currency: ${summary.currency}`}`,
+      156,
+      138
+    );
+
+    // Stat pills (up to 4)
+    const resolveStat = (key: StatOption): { title: string; value: string; accent: string } => {
+      if (key === "netWorth") {
+        return {
+          title: "NET WORTH",
+          value: maskNumbers
+            ? `${summary.deltas.netWorthPct >= 0 ? "↑" : "↓"} ${Math.abs(summary.deltas.netWorthPct)}% MoM`
+            : formatCurrency(summary.netWorth, summary.currency, { compact: true }),
+          accent: "#136dec",
+        };
+      }
+      if (key === "income") {
+        return {
+          title: "EARNINGS",
+          value: maskNumbers
+            ? `${summary.deltas.incomePct >= 0 ? "+" : ""}${summary.deltas.incomePct}% vs prev`
+            : formatCurrency(summary.monthlyIncome, summary.currency, { compact: true }),
+          accent: "#10b981",
+        };
+      }
+      if (key === "expense") {
+        return {
+          title: "EXPENSES",
+          value: maskNumbers
+            ? `${summary.deltas.expensePct >= 0 ? "+" : ""}${summary.deltas.expensePct}% vs prev`
+            : formatCurrency(summary.monthlyExpense, summary.currency, { compact: true }),
+          accent: "#FF2A5F",
+        };
+      }
+      if (key === "savingsRate") {
+        return {
+          title: "SAVINGS RATE",
+          value: `${summary.savingsRate}%`,
+          accent: "#10b981",
+        };
+      }
+      return {
+        title: "HEALTH SCORE",
+        value: `${summary.healthScore} / 100`,
+        accent: "#FFB800",
+      };
+    };
+
+    const cards = selectedStats.slice(0, 4);
+    const cardW = 336;
+    const gap = 24;
+    cards.forEach((key, idx) => {
+      const x = 72 + idx * (cardW + gap);
+      const y = 200;
+      const st = resolveStat(key);
+      ctx.fillStyle = "rgba(26, 34, 56, 0.9)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, cardW, 152, 22);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#8E8E93";
+      ctx.font = "bold 18px sans-serif";
+      ctx.fillText(st.title, x + 26, y + 48);
+
+      ctx.fillStyle = "#FAFAFA";
+      ctx.font = "bold 40px sans-serif";
+      ctx.fillText(st.value, x + 26, y + 108);
+
+      ctx.fillStyle = st.accent;
+      ctx.fillRect(x + 26, y + 128, 60, 5);
+    });
+
+    // Net Worth Sparkline panel (bottom left)
+    ctx.fillStyle = "rgba(26, 34, 56, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(72, 396, 860, 390, 24);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#FAFAFA";
+    ctx.font = "bold 24px sans-serif";
+    ctx.fillText("Net Worth Trajectory", 104, 444);
+
+    const spark = summary.sparklines.netWorth;
+    if (spark.length >= 2) {
+      const minV = Math.min(...spark);
+      const maxV = Math.max(...spark);
+      const span = maxV - minV || 1;
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 6;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      spark.forEach((v, idx) => {
+        const px = 112 + (idx / (spark.length - 1)) * 780;
+        const py = 720 - ((v - minV) / span) * 210;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+
+    // Category Donut panel (bottom right)
+    ctx.fillStyle = "rgba(26, 34, 56, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(964, 396, 564, 390, 24);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#FAFAFA";
+    ctx.font = "bold 24px sans-serif";
+    ctx.fillText("Category Mix", 996, 444);
+
+    const palette = ["#136dec", "#10b981", "#FFB800", "#38bdf8", "#FF2A5F"];
+    const cats = summary.categoryBreakdown.slice(0, 5);
+    const totalCat = cats.reduce((s, c) => s + c.amount, 0) || 1;
+    let angle = -Math.PI / 2;
+    const cx = 1130;
+    const cy = 620;
+    cats.forEach((c, idx) => {
+      const sweep = (c.amount / totalCat) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.strokeStyle = palette[idx % palette.length];
+      ctx.lineWidth = 36;
+      ctx.arc(cx, cy, 100, angle, angle + sweep);
+      ctx.stroke();
+      angle += sweep;
+
+      ctx.fillStyle = palette[idx % palette.length];
+      ctx.fillRect(1285, 515 + idx * 46, 16, 16);
+      ctx.fillStyle = "#FAFAFA";
+      ctx.font = "20px sans-serif";
+      ctx.fillText(`${c.category} (${c.share}%)`, 1312, 530 + idx * 46);
+    });
+
+    // Footer tagline
+    ctx.fillStyle = "#8E8E93";
+    ctx.font = "20px sans-serif";
+    ctx.fillText("EasyAssets · Every asset. Every decision. One intelligent platform.", 72, 845);
+  }, [summary, monthKey, maskNumbers, selectedStats]);
+
+  function toggleStat(key: StatOption) {
+    setSelectedStats((prev) => {
+      if (prev.includes(key)) {
+        return prev.length > 1 ? prev.filter((k) => k !== key) : prev;
+      }
+      return prev.length >= 4 ? [...prev.slice(1), key] : [...prev, key];
+    });
+  }
+
+  function handleDownloadPng() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const link = document.createElement("a");
+    link.download = `easyassets-snapshot-${toIsoDate()}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+    toast.success("Downloaded 2x PNG Snapshot Card");
+  }
+
+  async function handleCreateShareLink() {
+    if (!user) {
+      toast.error("Sign in to generate a 30-day read-only link");
+      return;
+    }
+    setSharing(true);
+    try {
+      const res = await apiFetch<{ shareToken: string }>("/api/snapshot", {
+        method: "POST",
+        body: JSON.stringify({
+          monthKey,
+          maskNumbers,
+          includeStats: selectedStats,
+        }),
+      });
+      const url = `${window.location.origin}/snapshot/${res.shareToken}`;
+      setShareUrl(url);
+      await navigator.clipboard.writeText(url);
+      toast.success("30-day read-only share link copied");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create link");
+    } finally {
+      setSharing(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-5">
+      <CardHeader
+        title="Shareable Snapshot Studio"
+        subtitle="Export a 2x (1600×900) branded PNG card or generate an expiring 30-day link"
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={sharing}
+              onClick={() => void handleCreateShareLink()}
+              leftIcon={<LinkIcon className="h-4 w-4" />}
+            >
+              Copy 30-Day Link
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleDownloadPng}
+              leftIcon={<ArrowDownTrayIcon className="h-4 w-4" />}
+            >
+              Download PNG
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-[var(--ea-ink-muted)] mr-1">
+            Stat pills (up to 4):
+          </span>
+          {STAT_CHOICES.map((st) => {
+            const active = selectedStats.includes(st.key);
+            return (
+              <button
+                key={st.key}
+                type="button"
+                onClick={() => toggleStat(st.key)}
+                className={
+                  active
+                    ? "rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white cursor-pointer"
+                    : "rounded-full border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 py-1 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer"
+                }
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+        <Toggle
+          checked={maskNumbers}
+          onChange={setMaskNumbers}
+          label="Mask absolute numbers (% relative only)"
+        />
+      </div>
+
+      {shareUrl ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-accent-emerald/35 bg-accent-emerald/10 px-4 py-2.5 text-xs">
+          <span className="inline-flex items-center gap-2 text-[var(--ea-ink)] truncate">
+            <ShieldCheckIcon className="h-4 w-4 text-accent-emerald shrink-0" />
+            <a href={shareUrl} target="_blank" rel="noreferrer" className="underline truncate">
+              {shareUrl}
+            </a>
+          </span>
+          <span className="text-[var(--ea-ink-muted)] shrink-0">Read-only · Expires 30d</span>
+        </div>
+      ) : null}
+
+      <div className="overflow-hidden rounded-2xl border border-[var(--ea-border-strong)]">
+        <canvas
+          ref={canvasRef}
+          width={1600}
+          height={900}
+          className="w-full h-auto block max-w-[800px] mx-auto"
+        />
+      </div>
+    </Card>
+  );
+}

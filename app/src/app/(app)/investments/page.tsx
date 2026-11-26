@@ -1,0 +1,195 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import useSWR from "swr";
+import { BriefcaseIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { useApp } from "@/contexts/AppContext";
+import { apiFetch } from "@/lib/client-api";
+import { formatCurrency } from "@/lib/currency";
+import { GuestGuard } from "@/components/layout/GuestGuard";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
+import { Select } from "@/components/ui/Select";
+import { StatCard } from "@/components/ui/StatCard";
+import { toast } from "@/components/ui/Toast";
+
+interface HoldingItem {
+  id: number;
+  assetType: string;
+  ticker: string;
+  name: string;
+  quantity: number;
+  avgCost: number;
+  currentPrice: number;
+  currency: string;
+}
+
+export default function InvestmentsPage() {
+  const { user, currency } = useApp();
+  const [open, setOpen] = useState(false);
+  const [assetType, setAssetType] = useState<"stock" | "etf" | "crypto" | "bond" | "mutual_fund" | "other">("etf");
+  const [ticker, setTicker] = useState("");
+  const [name, setName] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [avgCost, setAvgCost] = useState("");
+  const [currentPrice, setCurrentPrice] = useState("");
+
+  const { data, mutate } = useSWR<{ holdings: HoldingItem[] }>(
+    user ? "/api/investments" : null
+  );
+
+  const holdings = data?.holdings ?? [];
+  const totalValue = holdings.reduce((s, h) => s + h.quantity * h.currentPrice, 0);
+  const totalCost = holdings.reduce((s, h) => s + h.quantity * h.avgCost, 0);
+  const gain = totalValue - totalCost;
+
+  async function handleCreate(e: FormEvent) {
+    e.preventDefault();
+    await apiFetch("/api/investments", {
+      method: "POST",
+      body: JSON.stringify({
+        assetType,
+        ticker,
+        name,
+        quantity: Number(quantity),
+        avgCost: Number(avgCost),
+        currentPrice: Number(currentPrice || avgCost),
+        currency,
+      }),
+    });
+    toast.success("Holding added");
+    setTicker("");
+    setName("");
+    setQuantity("");
+    setAvgCost("");
+    setCurrentPrice("");
+    setOpen(false);
+    mutate();
+  }
+
+  async function handleDelete(id: number) {
+    await apiFetch(`/api/investments?id=${id}`, { method: "DELETE" });
+    mutate();
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ea-ink)]">
+            Investment Portfolio
+          </h1>
+          <p className="text-sm text-[var(--ea-ink-secondary)]">
+            Track equities, ETFs, Sukuk/bonds, mutual funds, and digital assets.
+          </p>
+        </div>
+        <Button size="sm" onClick={() => setOpen(true)} leftIcon={<PlusIcon className="h-4 w-4" />}>
+          Add Holding
+        </Button>
+      </div>
+
+      {!user ? (
+        <GuestGuard actionLabel="Sign in to track investment holdings and cost basis">
+          <></>
+        </GuestGuard>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard label="Portfolio Value" value={totalValue} currency={currency} />
+        <StatCard label="Cost Basis" value={totalCost} currency={currency} />
+        <StatCard
+          label="Unrealized Gain/Loss"
+          value={gain}
+          currency={currency}
+          deltaTone={gain >= 0 ? "emerald" : "rose"}
+        />
+      </div>
+
+      {holdings.length === 0 ? (
+        <EmptyState
+          icon={<BriefcaseIcon className="h-6 w-6" />}
+          title="No holdings added"
+          description="Record stock, ETF, bond, or crypto positions to monitor returns."
+          actionLabel="Add First Holding"
+          onAction={() => setOpen(true)}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {holdings.map((h) => {
+            const val = h.quantity * h.currentPrice;
+            const pnl = val - h.quantity * h.avgCost;
+            return (
+              <Card key={h.id} className="space-y-2">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-heading text-base font-bold text-[var(--ea-ink)]">
+                        {h.ticker}
+                      </span>
+                      <Badge tone="primary">{h.assetType}</Badge>
+                    </div>
+                    <p className="text-xs text-[var(--ea-ink-secondary)]">{h.name}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(h.id)}
+                    aria-label="Delete holding"
+                    className="text-accent-rose cursor-pointer"
+                  >
+                    <TrashIcon className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="flex items-baseline justify-between pt-2">
+                  <span className="font-heading text-xl font-bold tabular-nums">
+                    {formatCurrency(val, h.currency)}
+                  </span>
+                  <Badge tone={pnl >= 0 ? "emerald" : "rose"}>
+                    {formatCurrency(pnl, h.currency, { showSign: true })}
+                  </Badge>
+                </div>
+                <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                  {h.quantity} units @ avg {formatCurrency(h.avgCost, h.currency)}
+                </p>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal open={open} onClose={() => setOpen(false)} title="Add Investment Position">
+        <form onSubmit={handleCreate} className="space-y-4">
+          <Select
+            label="Asset Type"
+            value={assetType}
+            onChange={(e) => setAssetType(e.target.value as typeof assetType)}
+            options={[
+              { value: "stock", label: "Stock" },
+              { value: "etf", label: "ETF" },
+              { value: "mutual_fund", label: "Mutual Fund" },
+              { value: "bond", label: "Bond / Treasury" },
+              { value: "crypto", label: "Crypto" },
+              { value: "other", label: "Other" },
+            ]}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Ticker" required value={ticker} onChange={(e) => setTicker(e.target.value)} placeholder="VOO" />
+            <Input label="Name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Vanguard S&P 500" />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <Input label="Qty" type="number" step="0.001" required value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+            <Input label="Avg Cost" type="number" step="0.01" required value={avgCost} onChange={(e) => setAvgCost(e.target.value)} />
+            <Input label="Current" type="number" step="0.01" value={currentPrice} onChange={(e) => setCurrentPrice(e.target.value)} />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="submit">Add Holding</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

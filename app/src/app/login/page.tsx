@@ -1,0 +1,238 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { startAuthentication } from "@simplewebauthn/browser";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  FingerPrintIcon,
+  KeyIcon,
+  ShieldCheckIcon,
+} from "@heroicons/react/24/outline";
+import { useApp } from "@/contexts/AppContext";
+import { apiFetch, ClientApiError } from "@/lib/client-api";
+import { fadeUpVariants } from "@/lib/motion";
+import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
+import { Toggle } from "@/components/ui/Toggle";
+import { toast } from "@/components/ui/Toast";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const reduced = useReducedMotion();
+  const { refreshUser, enterGuestMode, t } = useApp();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [needsTotp, setNeedsTotp] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      await apiFetch(
+        "/api/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            password,
+            totpCode: needsTotp ? totpCode : undefined,
+            rememberMe,
+          }),
+        },
+        false
+      );
+      await refreshUser();
+      toast.success("Signed in to EasyAssets");
+      router.push("/dashboard");
+    } catch (err) {
+      if (err instanceof ClientApiError && err.code === "TOTP_REQUIRED") {
+        setNeedsTotp(true);
+        setErrorMsg("Enter your 6-digit authenticator code or recovery code.");
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : "Could not sign in.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handlePasskeySignIn() {
+    setErrorMsg(null);
+    setPasskeyBusy(true);
+    try {
+      const options = await apiFetch<
+        Parameters<typeof startAuthentication>[0]["optionsJSON"]
+      >(
+        "/api/auth/passkeys/login/options",
+        {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim() || undefined }),
+        },
+        false
+      );
+      const assertion = await startAuthentication({ optionsJSON: options });
+      await apiFetch(
+        "/api/auth/passkeys/login/verify",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            challenge: options.challenge,
+            response: assertion,
+          }),
+        },
+        false
+      );
+      await refreshUser();
+      toast.success("Verified with passkey");
+      router.push("/dashboard");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Passkey sign-in failed.");
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
+
+  return (
+    <main className="relative min-h-dvh flex items-center justify-center px-4 py-12 bg-[var(--ea-bg)] overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-tr from-primary/20 via-gradient-mid/15 to-accent-emerald/20 blur-3xl ea-aurora"
+      />
+
+      <motion.div
+        variants={reduced ? undefined : fadeUpVariants}
+        initial={reduced ? undefined : "hidden"}
+        animate={reduced ? undefined : "visible"}
+        className="relative z-10 w-full max-w-md space-y-6"
+      >
+        <div className="flex flex-col items-center text-center space-y-2">
+          <Link href="/" aria-label="EasyAssets Home">
+            <EasyAssetsLogo size={40} />
+          </Link>
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--ea-ink)] pt-2">
+            {t("auth.signInTitle")}
+          </h1>
+          <p className="text-sm text-[var(--ea-ink-secondary)]">{t("auth.signInSubtitle")}</p>
+        </div>
+
+        <Card elevated className="space-y-5">
+          {errorMsg ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-accent-rose/30 bg-accent-rose/10 px-3.5 py-2.5 text-xs font-medium text-accent-rose"
+            >
+              {errorMsg}
+            </div>
+          ) : null}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Input
+              label="Email address"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@domain.com"
+            />
+            <Input
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+            />
+
+            {needsTotp ? (
+              <Input
+                label="2FA / Recovery Code"
+                type="text"
+                autoComplete="one-time-code"
+                required
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                placeholder="123456 or XXXX-XXXX"
+                leftAdornment={<KeyIcon className="h-4 w-4" />}
+              />
+            ) : null}
+
+            <Toggle
+              checked={rememberMe}
+              onChange={setRememberMe}
+              label="Keep session active for 30 days"
+            />
+
+            <Button type="submit" className="w-full" loading={submitting}>
+              {needsTotp ? "Verify & Sign in" : "Sign in"}
+            </Button>
+          </form>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-[var(--ea-border)]" />
+            <span className="px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--ea-ink-muted)]">
+              or
+            </span>
+            <div className="flex-grow border-t border-[var(--ea-border)]" />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5">
+            <Button
+              variant="secondary"
+              className="w-full"
+              loading={passkeyBusy}
+              onClick={handlePasskeySignIn}
+              leftIcon={<FingerPrintIcon className="h-4 w-4 text-primary" />}
+            >
+              Sign in with Passkey
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full"
+              onClick={() => {
+                setEmail("testuser123@gmail.com");
+                setPassword("testuser");
+                toast.info("Demo credentials filled — click Sign in to explore.");
+              }}
+            >
+              Fill Seeded Demo Account
+            </Button>
+            <Button
+              variant="ghost"
+              className="w-full"
+              onClick={() => {
+                enterGuestMode();
+                router.push("/dashboard");
+              }}
+            >
+              {t("auth.continueGuest")}
+            </Button>
+          </div>
+        </Card>
+
+        <div className="flex items-center justify-between text-xs text-[var(--ea-ink-secondary)] px-1">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheckIcon className="h-4 w-4 text-accent-emerald" />
+            AES-256-GCM &amp; bcrypt hardened
+          </span>
+          <Link href="/register" className="font-semibold text-primary hover:underline">
+            Create an account
+          </Link>
+        </div>
+      </motion.div>
+    </main>
+  );
+}

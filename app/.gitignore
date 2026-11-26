@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+.next/
+.env
+.env.local
+.env*.local
+*.log
+*.db
+*.db-shm
+*.db-wal
+coverage/
+playwright-report/
+test-results/

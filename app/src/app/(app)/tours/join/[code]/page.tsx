@@ -1,0 +1,57 @@
+"use client";
+
+import { useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import useSWR from "swr";
+import { apiFetch } from "@/lib/client-api";
+import { Button } from "@/components/ui/Button";
+import { Card, CardHeader } from "@/components/ui/Card";
+import { Select } from "@/components/ui/Select";
+import { toast } from "@/components/ui/Toast";
+
+export default function JoinTourPage() {
+  const { code } = useParams<{ code: string }>();
+  const router = useRouter();
+  const [participantId, setParticipantId] = useState("");
+  const { data } = useSWR<{
+    tour: { id: number; name: string; destination: string };
+    participants: Array<{ id: number; name: string }>;
+  }>(`/api/tours/join?code=${encodeURIComponent(code)}`);
+
+  async function handleJoin() {
+    if (!data) return;
+    await apiFetch("/api/tours/join", {
+      method: "POST",
+      body: JSON.stringify({
+        code,
+        participantId: Number(participantId || data.participants[0]?.id),
+      }),
+    });
+    toast.success(`Joined ${data.tour.name}`);
+    router.push(`/tours/${data.tour.id}`);
+  }
+
+  return (
+    <div className="max-w-md mx-auto py-8">
+      <Card className="space-y-4">
+        <CardHeader
+          title={data ? `Join ${data.tour.name}` : "Loading trip invite..."}
+          subtitle={data?.tour.destination || "Link your account to sync expenses and checklists"}
+        />
+        {data ? (
+          <>
+            <Select
+              label="Select your name"
+              value={participantId || String(data.participants[0]?.id ?? "")}
+              onChange={(e) => setParticipantId(e.target.value)}
+              options={data.participants.map((p) => ({ value: String(p.id), label: p.name }))}
+            />
+            <Button className="w-full" onClick={handleJoin}>
+              Link Account &amp; Open Trip
+            </Button>
+          </>
+        ) : null}
+      </Card>
+    </div>
+  );
+}
