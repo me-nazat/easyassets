@@ -12,10 +12,9 @@ import {
 import { flushSync } from "react-dom";
 import { apiFetch } from "@/lib/client-api";
 import { FALLBACK_USD_RATES } from "@/lib/currency";
-import { MOTION } from "@/lib/motion";
+import { MOTION, type MotionPreference } from "@/lib/motion";
 import type { PublicUser } from "@/lib/types";
 import enDict from "@/locales/en.json";
-import bnDict from "@/locales/bn.json";
 
 type ThemeMode = "dark" | "light";
 type LocaleCode = "en" | "bn";
@@ -24,11 +23,6 @@ export interface ThemeRevealOrigin {
   clientX?: number;
   clientY?: number;
 }
-
-const DICTS: Record<LocaleCode, Record<string, unknown>> = {
-  en: enDict,
-  bn: bnDict,
-};
 
 function resolveDictKey(dict: Record<string, unknown>, path: string): string {
   const parts = path.split(".");
@@ -51,12 +45,17 @@ export interface AppContextValue {
   currency: string;
   locale: LocaleCode;
   privacyMode: boolean;
+  motionPreference: MotionPreference;
+  motionHasOverride: boolean;
+  motionConfigMode: "user" | "always" | "never";
   rates: Record<string, number>;
   setTheme: (next: ThemeMode, origin?: ThemeRevealOrigin) => void;
   toggleTheme: (origin?: ThemeRevealOrigin) => void;
   setCurrency: (next: string) => void;
   setLocale: (next: LocaleCode) => void;
   setPrivacyMode: (next: boolean) => void;
+  setMotionPreference: (next: MotionPreference) => void;
+  resetMotionPreference: () => void;
   enterGuestMode: () => void;
   exitGuestMode: () => void;
   refreshUser: () => Promise<void>;
@@ -67,7 +66,41 @@ export interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 const THEME_STORAGE_KEY = "easyassets-theme";
+const LOCALE_STORAGE_KEY = "easyassets-locale";
 const GUEST_STORAGE_KEY = "easyassets-guest";
+const MOTION_STORAGE_KEY = "easyassets-motion";
+
+function isMotionPreference(val: string | null | undefined): val is MotionPreference {
+  return val === "full" || val === "reduced" || val === "off";
+}
+
+function getMotionUserStorageKey(userId: string | number): string {
+  return `${MOTION_STORAGE_KEY}:user:${userId}`;
+}
+
+function getOsDefaultMotion(): MotionPreference {
+  if (typeof window === "undefined") return "full";
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "reduced" : "full";
+}
+
+function writeMotionDom(
+  mode: MotionPreference,
+  options?: { persistGlobal?: boolean; userId?: string | number | null }
+) {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.motion = mode;
+  try {
+    if (options?.persistGlobal) {
+      localStorage.setItem(MOTION_STORAGE_KEY, mode);
+      document.cookie = `ea-motion=${mode}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+    if (options?.userId !== undefined && options?.userId !== null) {
+      localStorage.setItem(getMotionUserStorageKey(options.userId), mode);
+    }
+  } catch {
+    // Ignore storage quota issues
+  }
+}
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -77,7 +110,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [currency, setCurrencyState] = useState("BDT");
   const [locale, setLocaleState] = useState<LocaleCode>("en");
   const [privacyMode, setPrivacyMode] = useState(false);
+  const [motionPreference, setMotionPreferenceState] = useState<MotionPreference>("full");
+  const [motionHasOverride, setMotionHasOverride] = useState(false);
   const [rates, setRates] = useState<Record<string, number>>(FALLBACK_USD_RATES);
+  const [bnDictState, setBnDictState] = useState<Record<string, unknown> | null>(null);
 
   const writeThemeClass = useCallback((next: ThemeMode) => {
     if (typeof document === "undefined") return;
@@ -95,11 +131,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (next: ThemeMode) => {
       if (typeof document === "undefined") return;
       const html = document.documentElement;
-      html.classList.add("ea-theme-fade");
+      if (motionPreference !== "off") {
+        html.classList.add("ea-theme-fade");
+        window.setTimeout(() => html.classList.remove("ea-theme-fade"), 300);
+      }
       writeThemeClass(next);
-      window.setTimeout(() => html.classList.remove("ea-theme-fade"), 300);
     },
-    [writeThemeClass]
+    [motionPreference, writeThemeClass]
   );
 
   const setTheme = useCallback(
@@ -108,12 +146,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setThemeState(next);
         return;
       }
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const motionAllowed = motionPreference === "full";
       const docWithVt = document as Document & {
         startViewTransition?: (cb: () => void) => { ready: Promise<void> };
       };
 
-      if (docWithVt.startViewTransition && !reduced) {
+      if (docWithVt.startViewTransition && motionAllowed) {
         const x =
           typeof origin?.clientX === "number" && origin.clientX > 0
             ? origin.clientX
@@ -151,7 +189,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 }
               );
             })
-            .catch(() => {});
+            .catch(() => { });
           return;
         } catch {
           // Fall through cleanly to class crossfade
@@ -161,7 +199,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setThemeState(next);
       applyThemeDom(next);
     },
-    [applyThemeDom, writeThemeClass]
+    [applyThemeDom, motionPreference, writeThemeClass]
   );
 
   const toggleTheme = useCallback(
@@ -182,6 +220,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setPrivacyMode(Boolean(data.user.privacyMode));
         try {
           localStorage.removeItem(GUEST_STORAGE_KEY);
+          const userSaved = localStorage.getItem(getMotionUserStorageKey(data.user.id));
+          if (isMotionPreference(userSaved)) {
+            setMotionPreferenceState(userSaved);
+            setMotionHasOverride(true);
+            writeMotionDom(userSaved, { persistGlobal: true });
+          }
+        } catch {
+          // Ignore
+        }
+      } else {
+        try {
+          const savedGlobal = localStorage.getItem(MOTION_STORAGE_KEY);
+          if (isMotionPreference(savedGlobal)) {
+            setMotionPreferenceState(savedGlobal);
+            setMotionHasOverride(true);
+            writeMotionDom(savedGlobal);
+          } else {
+            const osDefault = getOsDefaultMotion();
+            setMotionPreferenceState(osDefault);
+            setMotionHasOverride(false);
+            writeMotionDom(osDefault);
+          }
         } catch {
           // Ignore
         }
@@ -202,6 +262,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (localStorage.getItem(GUEST_STORAGE_KEY) === "1") {
           setGuestMode(true);
         }
+        const savedLocale = localStorage.getItem(LOCALE_STORAGE_KEY);
+        if (savedLocale === "en" || savedLocale === "bn") {
+          setLocaleState(savedLocale);
+          document.documentElement.lang = savedLocale;
+        }
+        const savedMotion = localStorage.getItem(MOTION_STORAGE_KEY);
+        if (isMotionPreference(savedMotion)) {
+          setMotionPreferenceState(savedMotion);
+          setMotionHasOverride(true);
+          writeMotionDom(savedMotion);
+        } else {
+          const osDefault = getOsDefaultMotion();
+          setMotionPreferenceState(osDefault);
+          setMotionHasOverride(false);
+          writeMotionDom(osDefault);
+        }
       } catch {
         // Ignore
       }
@@ -212,8 +288,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then((d: { ok?: boolean; data?: { rates?: Record<string, number> } }) => {
         if (d.ok && d.data?.rates) setRates(d.data.rates);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [refreshUser]);
+
+  useEffect(() => {
+    if (locale !== "bn") return;
+    let active = true;
+    void import("@/locales/bn.json").then((mod) => {
+      if (active) setBnDictState(mod.default);
+    });
+    return () => {
+      active = false;
+    };
+  }, [locale]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => {
+      if (motionHasOverride) return;
+      const next: MotionPreference = mq.matches ? "reduced" : "full";
+      setMotionPreferenceState(next);
+      writeMotionDom(next);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [motionHasOverride]);
 
   const setCurrency = useCallback(
     (next: string) => {
@@ -221,25 +321,77 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (user) {
         apiFetch("/api/settings", {
           method: "PATCH",
+          keepalive: true,
           body: JSON.stringify({ currency: next }),
-        }).catch(() => {});
+        }).catch(() => { });
       }
     },
     [user]
   );
 
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
+
   const setLocale = useCallback(
     (next: LocaleCode) => {
       setLocaleState(next);
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = next;
+      }
+      try {
+        localStorage.setItem(LOCALE_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage quota issues
+      }
       if (user) {
         apiFetch("/api/settings", {
           method: "PATCH",
+          keepalive: true,
           body: JSON.stringify({ locale: next }),
-        }).catch(() => {});
+        }).catch(() => { });
       }
     },
     [user]
   );
+
+  const setMotionPreference = useCallback(
+    (next: MotionPreference) => {
+      setMotionPreferenceState(next);
+      setMotionHasOverride(true);
+      writeMotionDom(next, { persistGlobal: true, userId: user?.id });
+      if (user) {
+        apiFetch("/api/settings", {
+          method: "PATCH",
+          body: JSON.stringify({ motionPreference: next }),
+        }).catch(() => { });
+      }
+    },
+    [user]
+  );
+
+  const resetMotionPreference = useCallback(() => {
+    setMotionHasOverride(false);
+    const osDefault = getOsDefaultMotion();
+    setMotionPreferenceState(osDefault);
+    writeMotionDom(osDefault);
+    try {
+      localStorage.removeItem(MOTION_STORAGE_KEY);
+      if (user) {
+        localStorage.removeItem(getMotionUserStorageKey(user.id));
+      }
+      document.cookie = "ea-motion=; path=/; max-age=0; SameSite=Lax";
+    } catch {
+      // Ignore storage errors
+    }
+  }, [user]);
+
+  const motionConfigMode: "user" | "always" | "never" = useMemo(() => {
+    if (!motionHasOverride) return "user";
+    return motionPreference === "full" ? "never" : "always";
+  }, [motionHasOverride, motionPreference]);
 
   const enterGuestMode = useCallback(() => {
     setGuestMode(true);
@@ -260,14 +412,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await apiFetch("/api/auth/logout", { method: "POST" }, false).catch(() => {});
+    await apiFetch("/api/auth/logout", { method: "POST" }, false).catch(() => { });
     setUser(null);
     exitGuestMode();
   }, [exitGuestMode]);
 
   const t = useCallback(
-    (key: string) => resolveDictKey(DICTS[locale], key),
-    [locale]
+    (key: string) => resolveDictKey(locale === "bn" && bnDictState ? bnDictState : enDict, key),
+    [locale, bnDictState]
   );
 
   const value = useMemo<AppContextValue>(
@@ -279,12 +431,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       currency,
       locale,
       privacyMode,
+      motionPreference,
+      motionHasOverride,
+      motionConfigMode,
       rates,
       setTheme,
       toggleTheme,
       setCurrency,
       setLocale,
       setPrivacyMode,
+      setMotionPreference,
+      resetMotionPreference,
       enterGuestMode,
       exitGuestMode,
       refreshUser,
@@ -299,11 +456,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       currency,
       locale,
       privacyMode,
+      motionPreference,
+      motionHasOverride,
+      motionConfigMode,
       rates,
       setTheme,
       toggleTheme,
       setCurrency,
       setLocale,
+      setMotionPreference,
+      resetMotionPreference,
       enterGuestMode,
       exitGuestMode,
       refreshUser,
@@ -321,4 +483,8 @@ export function useApp(): AppContextValue {
     throw new Error("useApp must be used inside AppProvider");
   }
   return ctx;
+}
+
+export function useOptionalApp(): AppContextValue | null {
+  return useContext(AppContext);
 }

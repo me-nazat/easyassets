@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { ApiError } from "@/lib/api-errors";
 import { sha256Hex } from "@/lib/crypto";
 import { getRedisClient } from "@/lib/redis";
+import { enforceRateLimit } from "@/lib/security/rate-limit";
 import { findUserById } from "@/repositories/users.repo";
 import { findActiveSessionByIdForUser } from "@/repositories/sessions.repo";
 import type { User } from "@/db/schema";
@@ -131,11 +132,34 @@ export async function authenticateRequest(req?: NextRequest): Promise<AuthContex
   return { user, sessionId: session.id };
 }
 
+const AI_COST_PATHS = new Set([
+  "/api/chat",
+  "/api/chat/confirm",
+  "/api/transactions/nlp",
+  "/api/transactions/scan",
+  "/api/coach/insights",
+  "/api/documents",
+]);
+
+const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
+
 export async function requireAuth(req?: NextRequest): Promise<AuthContext> {
   const ctx = await authenticateRequest(req);
   if (!ctx) {
     throw new ApiError(401, "UNAUTHORIZED", "Authentication required.");
   }
+
+  if (req) {
+    const pathname = req.nextUrl?.pathname ?? new URL(req.url).pathname;
+    if (AI_COST_PATHS.has(pathname)) {
+      await enforceRateLimit(`ai:${pathname}:${ctx.user.id}`, 30, 60 * 1000);
+    } else if (pathname === "/api/export") {
+      await enforceRateLimit(`export:${ctx.user.id}`, 30, 60 * 1000);
+    } else if (MUTATING_METHODS.has(req.method.toUpperCase())) {
+      await enforceRateLimit(`mut:${ctx.user.id}`, 120, 60 * 1000);
+    }
+  }
+
   return ctx;
 }
 

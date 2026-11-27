@@ -111,13 +111,27 @@ export async function buildDashboardSummary(
     categoryTotals.set(tx.category, (categoryTotals.get(tx.category) ?? 0) + amt);
   }
 
-  const categoryBreakdown = [...categoryTotals.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([category, amount]) => ({
-      category,
-      amount: Math.round(amount * 100) / 100,
-      share: monthlyExpense > 0 ? Math.round((amount / monthlyExpense) * 1000) / 10 : 0,
-    }));
+  const prevCategoryTotals = new Map<string, number>();
+  for (const tx of prevFilterTx) {
+    if (tx.type !== "expense") continue;
+    const amt = toBase(tx.amountMinor, tx.currency);
+    prevCategoryTotals.set(tx.category, (prevCategoryTotals.get(tx.category) ?? 0) + amt);
+  }
+
+  const allExpenseCats = new Set([...categoryTotals.keys(), ...prevCategoryTotals.keys()]);
+  const categoryBreakdown = [...allExpenseCats]
+    .map((category) => {
+      const amount = categoryTotals.get(category) ?? 0;
+      const prevAmount = prevCategoryTotals.get(category) ?? 0;
+      return {
+        category,
+        amount: Math.round(amount * 100) / 100,
+        prevAmount: Math.round(prevAmount * 100) / 100,
+        share: monthlyExpense > 0 ? Math.round((amount / monthlyExpense) * 1000) / 10 : 0,
+      };
+    })
+    .filter((item) => item.amount > 0 || item.prevAmount > 0)
+    .sort((a, b) => b.amount - a.amount);
 
   const budgetSummaries = budgets.map((b) => {
     const spent = categoryTotals.get(b.category) ?? 0;

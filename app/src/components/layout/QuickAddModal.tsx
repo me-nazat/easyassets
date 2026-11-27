@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
-import { errorShakeVariants, MOTION } from "@/lib/motion";
+import { errorShakeVariants, MOTION, useMotionSafe } from "@/lib/motion";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
@@ -54,7 +54,7 @@ export function QuickAddModal({
   onCreated?: () => void;
   initialValues?: QuickAddInitialValues | null;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const { user, currency } = useApp();
   const [nlText, setNlText] = useState("");
   const [parsing, setParsing] = useState(false);
@@ -174,7 +174,7 @@ export function QuickAddModal({
       window.setTimeout(() => {
         setSavedSuccess(false);
         onClose();
-      }, reduced ? 20 : MOTION.durationsMs.submitMorph);
+      }, enabled ? MOTION.durationsMs.submitMorph : 20);
     } catch (err) {
       setShakeCount((c) => c + 1);
       toast.error(err instanceof Error ? err.message : "Failed to save transaction");
@@ -218,8 +218,8 @@ export function QuickAddModal({
           key={`qa-form-${shakeCount}`}
           id="quick-add-form"
           onSubmit={handleSubmit}
-          variants={reduced ? undefined : errorShakeVariants}
-          initial={shakeCount > 0 && !reduced ? "shake" : "idle"}
+          variants={enabled ? errorShakeVariants : undefined}
+          initial={shakeCount > 0 && enabled ? "shake" : "idle"}
           animate="idle"
           className="space-y-4"
         >

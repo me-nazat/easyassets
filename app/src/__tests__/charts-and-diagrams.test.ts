@@ -1,6 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import enDict from "@/locales/en.json";
+import bnDict from "@/locales/bn.json";
+import { SIDEBAR_GROUPS } from "@/components/layout/AppShell";
+import { Money } from "@/components/ui/Money";
+import { formatCurrencyParts } from "@/lib/currency";
 import {
   computeForecastConfidenceBands,
   computeNiceAxisDomain,
@@ -25,6 +30,12 @@ import {
 import { computeHealthScore, verifyHealthScoreBreakdown } from "@/lib/finance-math";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import { ActivityHeatmap } from "@/components/charts/ActivityHeatmap";
+import { Sparkline } from "@/components/charts/Sparkline";
+import {
+  CategoryPolarAreaChart,
+  MonthlySmallMultiplesGrid,
+  PeriodDivergingComparison,
+} from "@/components/charts/AdvancedCharts";
 import {
   CashFlowBarComparison,
   CategoryAllocationDonut,
@@ -38,7 +49,15 @@ import {
   CashFlowSankeyDiagram,
   DebtPayoffTimelineDiagram,
   FinancialHealthRadarDiagram,
+  GoalBulletBar,
 } from "@/components/charts/diagrams";
+import {
+  EMPTY_ILLUSTRATION_KEYS,
+  EmptyIllustration,
+  FeatureDiagram,
+  FlowDiagram,
+  ProcessDiagram,
+} from "@/components/illustrations";
 
 describe("Unified Chart Language, Palette & Diagrams Regression Suite", () => {
   it("formats compact currency ticks cleanly without version-like or stacked decimal strings", () => {
@@ -267,5 +286,159 @@ describe("Unified Chart Language, Palette & Diagrams Regression Suite", () => {
     );
     expect(fullBulletHtml).toContain('role="meter"');
     expect(fullBulletHtml).toContain("Food");
+
+    // 1. Verify Sparkline returns null (empty markup) for empty, single-point, and flat series,
+    //    and renders SVG cleanly for 2+ non-flat points
+    expect(renderToStaticMarkup(createElement(Sparkline, { values: [] }))).toBe("");
+    expect(renderToStaticMarkup(createElement(Sparkline, { values: [500] }))).toBe("");
+    expect(renderToStaticMarkup(createElement(Sparkline, { values: [1200, 1200, 1200] }))).toBe("");
+    const validSparkHtml = renderToStaticMarkup(
+      createElement(Sparkline, { values: [100, 240], currency: "BDT", deltaTint: true })
+    );
+    expect(validSparkHtml).toContain("<svg");
+    expect(validSparkHtml).toContain("<path");
+
+    // 2. Verify >= 18 distinct EmptyIllustration keys render token-based SVG without hardcoded hex
+    expect(EMPTY_ILLUSTRATION_KEYS.length).toBeGreaterThanOrEqual(18);
+    for (const kind of EMPTY_ILLUSTRATION_KEYS) {
+      const svgHtml = renderToStaticMarkup(createElement(EmptyIllustration, { kind }));
+      expect(svgHtml).toContain("<svg");
+      expect(svgHtml).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+    }
+
+    // 3. Verify diagram primitives and new chart components render SSR cleanly
+    const processHtml = renderToStaticMarkup(
+      createElement(ProcessDiagram, {
+        steps: [
+          { id: "1", step: "01", title: "Step 1", description: "Capture" },
+          { id: "2", step: "02", title: "Step 2", description: "Track" },
+          { id: "3", step: "03", title: "Step 3", description: "Simulate" },
+        ],
+      })
+    );
+    expect(processHtml).toContain("Step 1");
+
+    const flowHtml = renderToStaticMarkup(
+      createElement(FlowDiagram, {
+        nodes: [
+          { id: "a", label: "Input" },
+          { id: "b", label: "Output" },
+        ],
+      })
+    );
+    expect(flowHtml).toContain("Input");
+
+    const featureHtml = renderToStaticMarkup(createElement(FeatureDiagram));
+    expect(featureHtml).toContain("EasyAssets Kernel");
+
+    const polarHtml = renderToStaticMarkup(
+      createElement(CategoryPolarAreaChart, {
+        data: preview.categoryBreakdown,
+        currency: "BDT",
+      })
+    );
+    expect(polarHtml).toContain('data-chart-state="ready"');
+
+    const gridHtml = renderToStaticMarkup(
+      createElement(MonthlySmallMultiplesGrid, {
+        data: preview.monthlyTrends,
+        currency: "BDT",
+      })
+    );
+    expect(gridHtml).toContain('data-chart-state="ready"');
+
+    const divHtml = renderToStaticMarkup(
+      createElement(PeriodDivergingComparison, {
+        data: preview.categoryBreakdown,
+        currency: "BDT",
+      })
+    );
+    expect(divHtml).toContain('data-chart-state="ready"');
+
+    const goalBulletHtml = renderToStaticMarkup(
+      createElement(GoalBulletBar, {
+        name: "Emergency",
+        saved: 250000,
+        target: 500000,
+        currency: "BDT",
+      })
+    );
+    expect(goalBulletHtml).toContain('role="meter"');
+
+    // 4. Verify ChartEmptyState renders an action CTA when empty
+    expect(
+      renderToStaticMarkup(createElement(NetWorthForecastChart, { data: [], currency: "BDT" }))
+    ).toContain("Add an account");
+    expect(
+      renderToStaticMarkup(
+        createElement(SpendingTrendsAreaChart, {
+          data: [{ month: "Nov", income: 0, expense: 0, net: 0 }],
+          currency: "BDT",
+        })
+      )
+    ).toContain("Add a transaction");
+    expect(
+      renderToStaticMarkup(
+        createElement(BudgetWaterfallDiagram, {
+          monthlyIncome: 0,
+          budgets: [],
+          currency: "BDT",
+        })
+      )
+    ).toContain("Create a budget");
+  });
+
+  it("splits currency symbols, digits, and signs cleanly across BDT, USD, EUR, INR, and Bengali numerals", () => {
+    const bdt = formatCurrencyParts(1234567.89, "BDT");
+    expect(bdt.symbol).toBe("৳");
+    expect(bdt.digits).toContain("1");
+    expect(bdt.sign).toBe("");
+    expect(bdt.full.startsWith("৳")).toBe(true);
+
+    const bnBdt = formatCurrencyParts(1234567.89, "BDT", { numerals: "bengali" });
+    expect(bnBdt.symbol).toBe("৳");
+    expect(bnBdt.digits).toContain("১");
+    expect(bnBdt.digits).not.toMatch(/[0-9]/);
+
+    expect(formatCurrencyParts(-1234567.89, "USD")).toMatchObject({ symbol: "$", sign: "-" });
+    expect(formatCurrencyParts(1234567.89, "EUR")).toMatchObject({ symbol: "€", sign: "" });
+    expect(formatCurrencyParts(1234567.89, "INR")).toMatchObject({ symbol: "₹", sign: "" });
+
+    const latinMoneyHtml = renderToStaticMarkup(
+      createElement(Money, { value: 1234567.89, currency: "BDT" })
+    );
+    expect(latinMoneyHtml).toContain('data-currency="BDT"');
+    expect(latinMoneyHtml).toContain('class="ea-currency-symbol ea-taka-glyph"');
+    expect(latinMoneyHtml).toContain(">৳<");
+    expect(latinMoneyHtml).toContain(bdt.digits);
+
+    const bengaliMoneyHtml = renderToStaticMarkup(
+      createElement(Money, { value: 1234567.89, currency: "BDT", numerals: "bengali" })
+    );
+    expect(bengaliMoneyHtml).toContain('lang="bn"');
+    expect(bengaliMoneyHtml).toContain("৳");
+    expect(bengaliMoneyHtml).toContain(bnBdt.digits);
+  });
+
+  it("guarantees unique single-use Heroicons across every consolidated sidebar destination and 100% i18n key parity", () => {
+    const flatItems = SIDEBAR_GROUPS.flatMap((g) => g.items);
+    const iconNames = flatItems.map((i) => i.iconName);
+    const hrefs = flatItems.map((i) => i.href);
+    expect(new Set(iconNames).size).toBe(iconNames.length);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(hrefs).not.toContain("/wealth-goals");
+    expect(hrefs).not.toContain("/benchmarks");
+
+    function flattenKeys(obj: Record<string, unknown>, prefix = ""): string[] {
+      return Object.entries(obj).flatMap(([k, v]) => {
+        const key = prefix ? `${prefix}.${k}` : k;
+        return v && typeof v === "object" && !Array.isArray(v)
+          ? flattenKeys(v as Record<string, unknown>, key)
+          : [key];
+      });
+    }
+    const enKeys = flattenKeys(enDict).sort();
+    const bnKeys = flattenKeys(bnDict).sort();
+    expect(enKeys).toEqual(bnKeys);
   });
 });

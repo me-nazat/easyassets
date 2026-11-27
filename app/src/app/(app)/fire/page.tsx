@@ -11,7 +11,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useReducedMotion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import {
   computeNiceAxisDomain,
@@ -19,12 +18,21 @@ import {
   formatChartCurrencyTick,
 } from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
+import { CHART_DURATIONS, resolveRechartsAnimation } from "@/lib/chart-motion";
 import { calculateFireProjection, type FireMode } from "@/lib/finance-math";
-import { MOTION } from "@/lib/motion";
-import { ChartFrame, ChartTooltip, useChartTheme } from "@/components/charts/kit";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { motion } from "framer-motion";
+import {
+  ChartFrame,
+  ChartTooltip,
+  getRechartsTooltipWrapperStyle,
+  useChartTheme,
+} from "@/components/charts/kit";
+import { Money } from "@/components/ui/Money";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -32,7 +40,7 @@ import { StatCard } from "@/components/ui/StatCard";
 
 export default function FirePlannerPage() {
   const { currency } = useApp();
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const theme = useChartTheme();
   const [mode, setMode] = useState<FireMode>("regular");
   const [currentNetWorth, setCurrentNetWorth] = useState(1500000);
@@ -173,7 +181,16 @@ export default function FirePlannerPage() {
                   size="md"
                   height={280}
                   className="mt-4"
-                  isEmpty={fire.series.length === 0}
+                  emptyIllustration="fire"
+                  isEmpty={fire.series.length === 0 || annualSpending <= 0}
+                  emptyActionLabel="Adjust savings inputs"
+                  onEmptyAction={() => setAnnualSpending(720000)}
+                  error={
+                    targetAge <= currentAge
+                      ? "Target age must be greater than current age to model compounding."
+                      : undefined
+                  }
+                  onRetry={() => setTargetAge(Math.max(currentAge + 10, 45))}
                   ariaLabel={`FIRE portfolio compounding trajectory to target ${formatCurrency(fire.fireNumber, currency, { compact: true })}`}
                   dataTable={{
                     caption: `FIRE Compounding Horizon (${mode}) in ${currency}`,
@@ -215,6 +232,8 @@ export default function FirePlannerPage() {
                         />
                         <RechartsTooltip
                           isAnimationActive={false}
+                          allowEscapeViewBox={{ x: false, y: false }}
+                          wrapperStyle={getRechartsTooltipWrapperStyle(enabled)}
                           cursor={{ stroke: theme.borderStrong, strokeDasharray: "4 4", strokeWidth: 1 }}
                           content={(tipProps) => (
                             <ChartTooltip
@@ -239,9 +258,7 @@ export default function FirePlannerPage() {
                           strokeWidth={2}
                           fill="url(#eaFireFill)"
                           activeDot={{ r: 4, fill: theme.primary, stroke: theme.surface, strokeWidth: 2 }}
-                          isAnimationActive={!reduced}
-                          animationDuration={MOTION.durationsMs.standard}
-                          animationEasing="ease-out"
+                          {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
                         />
                       </AreaChart>
                     </ResponsiveContainer>
@@ -252,20 +269,45 @@ export default function FirePlannerPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Safe Withdrawal Rate Sensitivity" />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
-              {fire.swrTable.map((row) => (
-                <div
-                  key={row.swrPct}
-                  className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-center"
+            <CardHeader
+              title="Safe Withdrawal Rate Sensitivity"
+              action={
+                <motion.span
+                  key={`${mode}-${fire.yearsToFire <= targetAge - currentAge}`}
+                  initial={enabled ? { scale: 0.85, opacity: 0 } : false}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={enabled ? SPRINGS.bouncy : INSTANT_TRANSITION}
+                  className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-primary/25 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--ea-primary-text)]"
                 >
-                  <span className="text-xs font-semibold text-[var(--ea-primary-text)]">{row.swrPct}% SWR</span>
-                  <p className="font-heading text-base font-bold tabular-nums mt-1">
-                    {formatCurrency(row.fireNumber, currency, { compact: true })}
-                  </p>
-                </div>
+                  {enabled ? (
+                    <motion.span
+                      animate={{ scale: [1, 1.35, 1], opacity: [0.9, 0.35, 0.9] }}
+                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                      className="h-2 w-2 rounded-full bg-accent-emerald"
+                    />
+                  ) : (
+                    <span className="h-2 w-2 rounded-full bg-accent-emerald" />
+                  )}
+                  <span>
+                    {fire.yearsToFire <= targetAge - currentAge
+                      ? `On track by age ${currentAge + Math.ceil(fire.yearsToFire)}`
+                      : <>Threshold <Money value={fire.fireNumber} currency={currency} compact /></>}
+                  </span>
+                </motion.span>
+              }
+            />
+            <MotionList className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4" stagger={0.045}>
+              {fire.swrTable.map((row, idx) => (
+                <MotionListItem key={row.swrPct} index={idx} stagger={0.045}>
+                  <div className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-center h-full">
+                    <span className="text-xs font-semibold text-[var(--ea-primary-text)]">{row.swrPct}% SWR</span>
+                    <p className="font-heading text-base font-bold tabular-nums mt-1">
+                      <Money value={row.fireNumber} currency={currency} compact />
+                    </p>
+                  </div>
+                </MotionListItem>
               ))}
-            </div>
+            </MotionList>
           </Card>
         </div>
       </PageSection>

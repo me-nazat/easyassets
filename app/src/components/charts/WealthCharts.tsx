@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, useMemo, type KeyboardEvent } from "react";
 import {
   Area,
   AreaChart,
@@ -8,12 +8,15 @@ import {
   BarChart,
   Brush,
   CartesianGrid,
+  Line,
+  ReferenceDot,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useMotionValue, useSpring } from "framer-motion";
 import {
   computeForecastConfidenceBands,
   computeNiceAxisDomain,
@@ -21,12 +24,21 @@ import {
   formatChartCurrencyTick,
   formatChartTimeTick,
 } from "@/lib/chart-format";
+import {
+  CHART_DURATIONS,
+  CHART_EASE,
+  CHART_OVERSHOOT_EASE,
+  CHART_SPRING,
+  resolveRechartsAnimation,
+} from "@/lib/chart-motion";
 import { formatCurrency } from "@/lib/currency";
 import { deriveHealthRadarPillars } from "@/lib/diagram-data";
 import { computePercentDelta, type HealthScoreBreakdown } from "@/lib/finance-math";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { useOptionalApp } from "@/contexts/AppContext";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
+import { Money } from "@/components/ui/Money";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   ChartErrorState,
@@ -34,16 +46,22 @@ import {
   ChartLegend,
   ChartSkeleton,
   ChartTooltip,
+  getRechartsTooltipWrapperStyle,
+  useChartSync,
   useChartTheme,
 } from "@/components/charts/kit";
 
 export { ChartErrorState };
 
+interface RechartsHoverPayload {
+  activeTooltipIndex?: number | string | null;
+  activeLabel?: string | number;
+}
+
 /**
  * NetWorthForecastChart
- * - Solid primary curve for historical net worth, dashed emerald curve for 6M AI projection
- * - Client-side +-8% monthly drift confidence envelope shaded at 10% tint
- * - Smooth 280ms morph when slicing between 1M/3M/6M/1Y/ALL (no remount flash)
+ * - Solid primary curve for historical net worth, dashed emerald overlay for 6M projection
+ * - Client-side +-8% drift confidence band expanding smoothly from the pivot marker
  */
 export function NetWorthForecastChart({
   data,
@@ -51,14 +69,21 @@ export function NetWorthForecastChart({
   loading = false,
   error,
   onRetry,
+  emptyActionLabel = "Add an account",
+  emptyActionHref = "/accounts",
+  onEmptyAction,
 }: {
   data: Array<{ month: string; actual: number | null; projected: number | null }>;
   currency: string;
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  emptyActionLabel?: string;
+  emptyActionHref?: string;
+  onEmptyAction?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const app = useOptionalApp();
   const theme = useChartTheme();
   const [hasEntered, setHasEntered] = useState(false);
   const [animFinished, setAnimFinished] = useState(false);
@@ -77,6 +102,11 @@ export function NetWorthForecastChart({
   );
   const hasAnyValues = numericValues.some((v) => typeof v === "number" && v !== 0);
   const isEmpty = data.length === 0 || !hasAnyValues;
+
+  const pivotPoint = useMemo(
+    () => banded.find((d) => d.actual !== null && d.projected !== null) ?? null,
+    [banded]
+  );
 
   const domain = computeNiceAxisDomain(numericValues, {
     allowNegative: true,
@@ -109,8 +139,15 @@ export function NetWorthForecastChart({
       isEmpty={isEmpty}
       onRetry={onRetry}
       skeletonKind="area"
-      emptyTitle="No net worth history yet"
-      emptyHint="Add accounts or asset valuations to chart your historical position and 6-month trajectory."
+      emptyIllustration="networth"
+      emptyTitle={app?.t("charts.noNetWorthTitle") ?? "No net worth history yet"}
+      emptyHint={
+        app?.t("charts.noNetWorthHint") ??
+        "Add accounts or asset valuations to chart your historical position and 6-month trajectory."
+      }
+      emptyActionLabel={emptyActionLabel}
+      emptyActionHref={onEmptyAction ? undefined : emptyActionHref}
+      onEmptyAction={onEmptyAction}
       ariaLabel="Historical net worth and 6-month projected trajectory with +-8% confidence envelope"
       dataTable={dataTable}
     >
@@ -122,7 +159,7 @@ export function NetWorthForecastChart({
         onViewportEnter={() => setHasEntered(true)}
       >
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={banded} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+          <AreaChart data={banded} margin={{ top: 14, right: 14, left: 4, bottom: 0 }}>
             <defs>
               <linearGradient id="eaActualFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={theme.primary} stopOpacity={0.22} />
@@ -154,6 +191,8 @@ export function NetWorthForecastChart({
             />
             <RechartsTooltip
               isAnimationActive={false}
+              allowEscapeViewBox={{ x: false, y: false }}
+              wrapperStyle={getRechartsTooltipWrapperStyle(enabled)}
               cursor={{ stroke: theme.borderStrong, strokeDasharray: "4 4", strokeWidth: 1 }}
               content={(tipProps) => (
                 <ChartTooltip
@@ -170,11 +209,13 @@ export function NetWorthForecastChart({
               name="±8% Confidence"
               stroke="none"
               fill={theme.emerald}
-              fillOpacity={0.1}
+              fillOpacity={0.12}
               connectNulls
-              isAnimationActive={!reduced && (hasEntered || !animFinished)}
-              animationDuration={MOTION.durationsMs.standard}
-              animationEasing="ease-out"
+              {...resolveRechartsAnimation(
+                enabled && (hasEntered || !animFinished),
+                CHART_DURATIONS.areaDrawMs,
+                CHART_DURATIONS.areaFillDelayMs
+              )}
             />
             <Area
               type="monotone"
@@ -185,25 +226,50 @@ export function NetWorthForecastChart({
               activeDot={{ r: 4, fill: theme.primary, stroke: theme.surface, strokeWidth: 2 }}
               fill="url(#eaActualFill)"
               connectNulls={false}
-              isAnimationActive={!reduced}
-              animationDuration={animFinished ? MOTION.durationsMs.standard : MOTION.durationsMs.chart}
-              animationEasing="ease-out"
+              {...resolveRechartsAnimation(
+                enabled,
+                animFinished ? 300 : CHART_DURATIONS.areaDrawMs
+              )}
               onAnimationEnd={() => setAnimFinished(true)}
             />
             <Area
               type="monotone"
               dataKey="projected"
-              name="6M Projection"
+              name="Projected"
               stroke={theme.emerald}
               strokeWidth={2}
               strokeDasharray="6 4"
               activeDot={{ r: 4, fill: theme.emerald, stroke: theme.surface, strokeWidth: 2 }}
               fill="url(#eaProjFill)"
               connectNulls
-              isAnimationActive={!reduced}
-              animationDuration={animFinished ? MOTION.durationsMs.standard : MOTION.durationsMs.hero}
-              animationEasing="ease-out"
+              {...resolveRechartsAnimation(
+                enabled,
+                animFinished ? 320 : CHART_DURATIONS.areaDrawMs + 140
+              )}
             />
+            {pivotPoint && pivotPoint.actual !== null ? (
+              <>
+                <ReferenceLine
+                  x={pivotPoint.month}
+                  stroke={theme.emerald}
+                  strokeDasharray="3 3"
+                  label={{
+                    value: "Projected →",
+                    fill: theme.emeraldText,
+                    fontSize: 10,
+                    position: "insideTopLeft",
+                  }}
+                />
+                <ReferenceDot
+                  x={pivotPoint.month}
+                  y={pivotPoint.actual}
+                  r={5}
+                  fill={theme.emerald}
+                  stroke={theme.surface}
+                  strokeWidth={2}
+                />
+              </>
+            ) : null}
           </AreaChart>
         </ResponsiveContainer>
       </motion.div>
@@ -213,9 +279,9 @@ export function NetWorthForecastChart({
 
 /**
  * SpendingTrendsAreaChart
- * - Dual series Earnings (emerald) & Expenses (rose), animated 900ms draw-in on first view + 400ms fill fade
- * - Unified ChartLegend toggle morphs series over 280ms without remounting
- * - Horizontal gridlines, <=6 currency ticks, slim Brush, and per-row MoM delta tooltip
+ * - Synchronized hover cursor via ChartSyncContext (paired with Monthly Cash Flow)
+ * - Path draws left-to-right; area fill fades in 120ms later
+ * - Peak marker callout + subtle prior-period comparison ghost line
  */
 export function SpendingTrendsAreaChart({
   data,
@@ -223,17 +289,26 @@ export function SpendingTrendsAreaChart({
   loading = false,
   error,
   onRetry,
+  emptyActionLabel = "Add a transaction",
+  emptyActionHref = "/transactions",
+  onEmptyAction,
 }: {
   data: Array<{ month: string; income: number; expense: number; net: number }>;
   currency: string;
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  emptyActionLabel?: string;
+  emptyActionHref?: string;
+  onEmptyAction?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const app = useOptionalApp();
   const theme = useChartTheme();
+  const { syncState, setHover, clearHover } = useChartSync();
   const [showIncome, setShowIncome] = useState(true);
   const [showExpense, setShowExpense] = useState(true);
+  const [showPrevGhost, setShowPrevGhost] = useState(true);
   const [inViewEntered, setInViewEntered] = useState(false);
   const [drawDone, setDrawDone] = useState(false);
 
@@ -243,6 +318,8 @@ export function SpendingTrendsAreaChart({
         const prev = idx > 0 ? data[idx - 1] : null;
         return {
           ...d,
+          normalizedMonth: formatChartTimeTick(d.month, "month"),
+          prevExpense: prev ? prev.expense : d.expense,
           incomeDeltaPct: prev ? computePercentDelta(d.income, prev.income) : null,
           expenseDeltaPct: prev ? computePercentDelta(d.expense, prev.expense) : null,
         };
@@ -256,16 +333,58 @@ export function SpendingTrendsAreaChart({
   const activeVals = enriched.flatMap((d) => [
     showIncome ? d.income : 0,
     showExpense ? d.expense : 0,
+    showPrevGhost ? d.prevExpense : 0,
   ]);
   const domain = computeNiceAxisDomain(activeVals, { fallbackMax: 50000 });
   const yTicks = computeNiceTicks(domain, 6);
+
+  const peakMarker = useMemo(() => {
+    if (enriched.length === 0) return null;
+    let bestRow = enriched[0];
+    let bestVal = showIncome ? bestRow.income : bestRow.expense;
+    for (const row of enriched) {
+      const candidate = showIncome ? row.income : row.expense;
+      if (candidate > bestVal) {
+        bestVal = candidate;
+        bestRow = row;
+      }
+    }
+    if (bestVal <= 0) return null;
+    return {
+      month: bestRow.month,
+      value: bestVal,
+      color: showIncome ? theme.emerald : theme.rose,
+      textColor: showIncome ? theme.emeraldText : theme.roseText,
+    };
+  }, [enriched, showIncome, theme.emerald, theme.emeraldText, theme.rose, theme.roseText]);
+
+  const syncedRow = useMemo(() => {
+    if (!syncState.sourceId || syncState.sourceId === "spending-trends") return null;
+    if (syncState.activeLabel) {
+      const byLabel = enriched.find(
+        (r) =>
+          r.normalizedMonth === syncState.activeLabel ||
+          r.month === syncState.activeLabel
+      );
+      if (byLabel) return byLabel;
+    }
+    if (
+      syncState.activeIndex !== null &&
+      syncState.activeIndex >= 0 &&
+      syncState.activeIndex < enriched.length
+    ) {
+      return enriched[syncState.activeIndex];
+    }
+    return null;
+  }, [syncState, enriched]);
 
   const hiddenKeys = useMemo(() => {
     const set = new Set<string>();
     if (!showIncome) set.add("income");
     if (!showExpense) set.add("expense");
+    if (!showPrevGhost) set.add("prevExpense");
     return set;
-  }, [showIncome, showExpense]);
+  }, [showIncome, showExpense, showPrevGhost]);
 
   const dataTable = useMemo(
     () => ({
@@ -286,12 +405,15 @@ export function SpendingTrendsAreaChart({
       items={[
         { key: "income", label: "Earnings", color: theme.emerald, active: showIncome },
         { key: "expense", label: "Expenses", color: theme.rose, active: showExpense },
+        { key: "prevExpense", label: "Prev Period", color: theme.inkMuted, active: showPrevGhost },
       ]}
       onToggle={(key) => {
         if (key === "income") {
           setShowIncome((v) => (v && !showExpense ? true : !v));
-        } else {
+        } else if (key === "expense") {
           setShowExpense((v) => (v && !showIncome ? true : !v));
+        } else {
+          setShowPrevGhost((v) => !v);
         }
       }}
     />
@@ -307,27 +429,67 @@ export function SpendingTrendsAreaChart({
       onRetry={onRetry}
       skeletonKind="area"
       legend={legendEl}
-      emptyTitle="No cash flow trends recorded"
-      emptyHint="Log income and expenses across the month to unlock trend lines and period brushing."
+      emptyIllustration="transactions"
+      emptyTitle={app?.t("charts.noTrendsTitle") ?? "No cash flow trends recorded"}
+      emptyHint={
+        app?.t("charts.noTrendsHint") ??
+        "Log income and expenses across the month to unlock trend lines and period brushing."
+      }
+      emptyActionLabel={emptyActionLabel}
+      emptyActionHref={onEmptyAction ? undefined : emptyActionHref}
+      onEmptyAction={onEmptyAction}
       ariaLabel="12-month earnings vs expenses area trends"
       dataTable={dataTable}
     >
       <motion.div
         className="h-[264px] w-full"
+        data-synced-period={syncedRow?.month ?? ""}
         initial={false}
         whileInView={{ opacity: 1 }}
         viewport={{ once: true, amount: 0.15 }}
         onViewportEnter={() => setInViewEntered(true)}
       >
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={enriched} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+          <AreaChart
+            data={enriched}
+            margin={{ top: 16, right: 12, left: 4, bottom: 0 }}
+            onMouseMove={(state: RechartsHoverPayload) => {
+              const parsedIdx =
+                state?.activeTooltipIndex !== undefined && state?.activeTooltipIndex !== null
+                  ? Number(state.activeTooltipIndex)
+                  : Number.NaN;
+              const rawIdx = Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : null;
+              const rawLbl =
+                state?.activeLabel !== undefined && state?.activeLabel !== null
+                  ? state.activeLabel
+                  : rawIdx !== null
+                    ? enriched[rawIdx]?.month
+                    : undefined;
+              if (rawLbl !== undefined && rawLbl !== null) {
+                setHover({
+                  activeIndex: rawIdx,
+                  activeLabel: formatChartTimeTick(rawLbl, "month"),
+                  sourceId: "spending-trends",
+                });
+              }
+            }}
+            onMouseLeave={() => clearHover("spending-trends")}
+          >
             <defs>
               <linearGradient id="eaTrendIncome" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={theme.emerald} stopOpacity={drawDone || reduced ? 0.22 : 0.08} />
+                <stop
+                  offset="0%"
+                  stopColor={theme.emerald}
+                  stopOpacity={drawDone || !enabled ? 0.22 : 0.08}
+                />
                 <stop offset="92%" stopColor={theme.emerald} stopOpacity={0} />
               </linearGradient>
               <linearGradient id="eaTrendExpense" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={theme.rose} stopOpacity={drawDone || reduced ? 0.22 : 0.08} />
+                <stop
+                  offset="0%"
+                  stopColor={theme.rose}
+                  stopOpacity={drawDone || !enabled ? 0.22 : 0.08}
+                />
                 <stop offset="92%" stopColor={theme.rose} stopOpacity={0} />
               </linearGradient>
             </defs>
@@ -351,6 +513,8 @@ export function SpendingTrendsAreaChart({
             />
             <RechartsTooltip
               isAnimationActive={false}
+              allowEscapeViewBox={{ x: false, y: false }}
+              wrapperStyle={getRechartsTooltipWrapperStyle(enabled)}
               cursor={{ stroke: theme.borderStrong, strokeDasharray: "4 4", strokeWidth: 1 }}
               content={(tipProps) => (
                 <ChartTooltip
@@ -370,6 +534,18 @@ export function SpendingTrendsAreaChart({
                 />
               )}
             />
+            <Line
+              type="monotone"
+              dataKey="prevExpense"
+              name="Prev Period"
+              stroke={theme.inkMuted}
+              strokeOpacity={showPrevGhost ? 0.36 : 0}
+              strokeDasharray="4 4"
+              strokeWidth={showPrevGhost ? 1.5 : 0}
+              dot={false}
+              activeDot={false}
+              {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
+            />
             <Area
               type="monotone"
               dataKey="income"
@@ -378,15 +554,17 @@ export function SpendingTrendsAreaChart({
               strokeWidth={showIncome ? 2 : 0}
               strokeOpacity={showIncome ? 1 : 0}
               fill="url(#eaTrendIncome)"
-              fillOpacity={showIncome ? (drawDone || reduced ? 1 : 0.45) : 0}
+              fillOpacity={showIncome ? (drawDone || !enabled ? 1 : 0.45) : 0}
               activeDot={
                 showIncome
                   ? { r: 4, fill: theme.emerald, stroke: theme.surface, strokeWidth: 2 }
                   : false
               }
-              isAnimationActive={!reduced && (!drawDone || inViewEntered)}
-              animationDuration={drawDone ? MOTION.durationsMs.standard : MOTION.durationsMs.draw}
-              animationEasing="ease-out"
+              {...resolveRechartsAnimation(
+                enabled && (!drawDone || inViewEntered),
+                drawDone ? 300 : CHART_DURATIONS.areaDrawMs,
+                drawDone ? 0 : CHART_DURATIONS.areaFillDelayMs
+              )}
               onAnimationEnd={() => setDrawDone(true)}
             />
             <Area
@@ -397,16 +575,68 @@ export function SpendingTrendsAreaChart({
               strokeWidth={showExpense ? 2 : 0}
               strokeOpacity={showExpense ? 1 : 0}
               fill="url(#eaTrendExpense)"
-              fillOpacity={showExpense ? (drawDone || reduced ? 1 : 0.45) : 0}
+              fillOpacity={showExpense ? (drawDone || !enabled ? 1 : 0.45) : 0}
               activeDot={
                 showExpense
                   ? { r: 4, fill: theme.rose, stroke: theme.surface, strokeWidth: 2 }
                   : false
               }
-              isAnimationActive={!reduced && (!drawDone || inViewEntered)}
-              animationDuration={drawDone ? MOTION.durationsMs.standard : MOTION.durationsMs.draw}
-              animationEasing="ease-out"
+              {...resolveRechartsAnimation(
+                enabled && (!drawDone || inViewEntered),
+                drawDone ? 300 : CHART_DURATIONS.areaDrawMs,
+                drawDone ? 0 : CHART_DURATIONS.areaFillDelayMs
+              )}
             />
+            {peakMarker ? (
+              <ReferenceDot
+                x={peakMarker.month}
+                y={peakMarker.value}
+                r={4.5}
+                fill={peakMarker.color}
+                stroke={theme.surface}
+                strokeWidth={2}
+                label={{
+                  value: "Peak",
+                  position: "top",
+                  fill: peakMarker.textColor,
+                  fontSize: 10,
+                  fontWeight: 600,
+                }}
+              />
+            ) : null}
+            {syncedRow ? (
+              <>
+                <ReferenceLine
+                  x={syncedRow.month}
+                  ifOverflow="visible"
+                  stroke={theme.primary}
+                  strokeDasharray="3 3"
+                  strokeWidth={1.5}
+                />
+                {showIncome ? (
+                  <ReferenceDot
+                    x={syncedRow.month}
+                    y={syncedRow.income}
+                    ifOverflow="visible"
+                    r={5}
+                    fill={theme.emerald}
+                    stroke={theme.surface}
+                    strokeWidth={2}
+                  />
+                ) : null}
+                {showExpense ? (
+                  <ReferenceDot
+                    x={syncedRow.month}
+                    y={syncedRow.expense}
+                    ifOverflow="visible"
+                    r={5}
+                    fill={theme.rose}
+                    stroke={theme.surface}
+                    strokeWidth={2}
+                  />
+                ) : null}
+              </>
+            ) : null}
             <Brush
               dataKey="month"
               height={22}
@@ -424,26 +654,37 @@ export function SpendingTrendsAreaChart({
 
 /**
  * CategoryAllocationDonut
- * - Custom SVG Donut with rounded segment caps & crisp 4px inter-slice gaps (zero Chart.js)
- * - Active hover/focus slice expands +3px radius with snappy spring & swaps center detail cleanly
- * - Right-side interactive legend rows with animated horizontal share bars
+ * - Sweeps from 0 -> 360 with rolling AnimatedCounter centre total
+ * - Hovered segment lifts +4px radially via CHART_SPRING while siblings dim to 60%
+ * - Supports morphIdPrefix layoutId transition into drill-down panel
  */
 export function CategoryAllocationDonut({
   data,
   currency,
   onSelectCategory,
+  activeDrillCategory,
+  morphIdPrefix = "ea-donut-drill",
   loading = false,
   error,
   onRetry,
+  emptyActionLabel = "Add a transaction",
+  emptyActionHref = "/transactions",
+  onEmptyAction,
 }: {
   data: Array<{ category: string; amount: number; share: number; deltaPct?: number }>;
   currency: string;
   onSelectCategory?: (category: string) => void;
+  activeDrillCategory?: string | null;
+  morphIdPrefix?: string;
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  emptyActionLabel?: string;
+  emptyActionHref?: string;
+  onEmptyAction?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const app = useOptionalApp();
   const theme = useChartTheme();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [pressedIdx, setPressedIdx] = useState<number | null>(null);
@@ -459,13 +700,22 @@ export function CategoryAllocationDonut({
   );
 
   const isEmpty = positiveSlices.length === 0 || total <= 0;
-  const maxShare = Math.max(1, ...positiveSlices.map((s) => s.share || (s.amount / Math.max(1, total)) * 100));
+  const maxShare = Math.max(
+    1,
+    ...positiveSlices.map((s) => s.share || (s.amount / Math.max(1, total)) * 100)
+  );
 
   const radius = 72;
   const strokeWidth = 15;
   const circumference = 2 * Math.PI * radius;
 
-  const describeArcPath = (cx: number, cy: number, r: number, startAngle: number, endAngle: number) => {
+  const describeArcPath = (
+    cx: number,
+    cy: number,
+    r: number,
+    startAngle: number,
+    endAngle: number
+  ) => {
     const rad = (deg: number) => (deg * Math.PI) / 180;
     const x1 = cx + r * Math.cos(rad(startAngle));
     const y1 = cy + r * Math.sin(rad(startAngle));
@@ -475,7 +725,6 @@ export function CategoryAllocationDonut({
     return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
   };
 
-  // Build non-overlapping rounded-cap slice arc segments with ~4px clear visual gap
   const slices = useMemo(() => {
     const count = positiveSlices.length;
     if (count === 0 || total <= 0) return [];
@@ -490,6 +739,7 @@ export function CategoryAllocationDonut({
       const startDeg = cumulativeDeg + deductDeg / 2;
       const endDeg = Math.max(startDeg + 2, cumulativeDeg + sliceDeg - deductDeg / 2);
       const midDeg = (startDeg + endDeg) / 2;
+      const midRad = (midDeg * Math.PI) / 180;
       cumulativeDeg += sliceDeg;
 
       return {
@@ -499,6 +749,8 @@ export function CategoryAllocationDonut({
         startDeg,
         endDeg,
         midDeg,
+        liftX: Math.cos(midRad) * 4,
+        liftY: Math.sin(midRad) * 4,
         isFullCircle: count === 1,
         useRoundCap,
         sharePct: item.share || Math.round(frac * 1000) / 10,
@@ -530,8 +782,15 @@ export function CategoryAllocationDonut({
       isEmpty={isEmpty}
       onRetry={onRetry}
       skeletonKind="donut"
-      emptyTitle="No expenses categorized"
-      emptyHint="Log period expenses to view category share and click-to-inspect drill-downs."
+      emptyIllustration="budgets"
+      emptyTitle={app?.t("charts.noCategoryTitle") ?? "No expenses categorized"}
+      emptyHint={
+        app?.t("charts.noCategoryHint") ??
+        "Log period expenses to view category share and click-to-inspect drill-downs."
+      }
+      emptyActionLabel={emptyActionLabel}
+      emptyActionHref={onEmptyAction ? undefined : emptyActionHref}
+      onEmptyAction={onEmptyAction}
       ariaLabel={summaryAria}
       dataTable={dataTable}
     >
@@ -556,7 +815,6 @@ export function CategoryAllocationDonut({
               const isActive = hoveredIdx === s.index;
               const isPressed = pressedIdx === s.index;
               const dimOther = hoveredIdx !== null && !isActive;
-              const targetScale = isPressed && !reduced ? 0.97 : isActive && !reduced ? 1.042 : 1;
 
               const commonProps = {
                 fill: "none" as const,
@@ -564,12 +822,27 @@ export function CategoryAllocationDonut({
                 strokeWidth,
                 strokeLinecap: (s.useRoundCap ? "round" : "butt") as "round" | "butt",
                 pointerEvents: "stroke" as const,
-                initial: reduced ? (false as const) : { opacity: 0, scale: 0.96 },
+                initial: enabled ? { opacity: 0.2, scale: 0.96, pathLength: 0 } : (false as const),
                 animate: {
-                  opacity: dimOther ? 0.42 : 1,
-                  scale: targetScale,
+                  opacity: dimOther ? 0.6 : 1,
+                  x: isActive && enabled ? s.liftX : 0,
+                  y: isActive && enabled ? s.liftY : 0,
+                  scale: isPressed && enabled ? 0.97 : 1,
+                  pathLength: 1,
                 },
-                transition: reduced ? INSTANT_TRANSITION : MOTION.springs.snappy,
+                transition: enabled
+                  ? {
+                      opacity: CHART_SPRING,
+                      x: CHART_SPRING,
+                      y: CHART_SPRING,
+                      scale: CHART_SPRING,
+                      pathLength: {
+                        duration: 0.56,
+                        delay: s.index * 0.045,
+                        ease: CHART_EASE,
+                      },
+                    }
+                  : INSTANT_TRANSITION,
                 style: { transformOrigin: "100px 100px" },
                 tabIndex: 0,
                 role: "button" as const,
@@ -615,23 +888,23 @@ export function CategoryAllocationDonut({
             })}
           </svg>
 
-          {/* Animated spring center swap */}
+          {/* Animated spring center swap with rolling counter total */}
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="max-w-[114px] px-2 text-center">
               <AnimatePresence mode="wait">
                 {activeSlice ? (
                   <motion.div
                     key={activeSlice.category}
-                    initial={reduced ? { opacity: 1 } : { opacity: 0, scale: 0.94 }}
+                    initial={enabled ? { opacity: 0, scale: 0.94 } : false}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-                    transition={reduced ? INSTANT_TRANSITION : MOTION.springs.snappy}
+                    exit={enabled ? { opacity: 0, scale: 0.94 } : { opacity: 0 }}
+                    transition={enabled ? CHART_SPRING : INSTANT_TRANSITION}
                   >
                     <span className="block truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ea-ink-muted)]">
                       {activeSlice.category}
                     </span>
                     <span className="block font-heading text-sm font-bold tabular-nums text-[var(--ea-ink)] mt-0.5">
-                      {formatCurrency(activeSlice.amount, currency, { compact: true })}
+                      <Money value={activeSlice.amount} currency={currency} compact />
                     </span>
                     <span className="block text-[10px] font-semibold tabular-nums text-[var(--ea-primary-text)]">
                       {activeSlice.sharePct}% share
@@ -643,17 +916,20 @@ export function CategoryAllocationDonut({
                 ) : (
                   <motion.div
                     key="total"
-                    initial={reduced ? { opacity: 1 } : { opacity: 0, scale: 0.94 }}
+                    initial={enabled ? { opacity: 0, scale: 0.94 } : false}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-                    transition={reduced ? INSTANT_TRANSITION : MOTION.springs.snappy}
+                    exit={enabled ? { opacity: 0, scale: 0.94 } : { opacity: 0 }}
+                    transition={enabled ? CHART_SPRING : INSTANT_TRANSITION}
                   >
                     <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
                       Total
                     </span>
-                    <span className="block font-heading text-base font-bold tabular-nums text-[var(--ea-ink)] mt-0.5">
-                      {formatCurrency(total, currency, { compact: true })}
-                    </span>
+                    <AnimatedCounter
+                      value={total}
+                      currency={currency}
+                      compact
+                      className="block font-heading text-base font-bold tabular-nums text-[var(--ea-ink)] mt-0.5"
+                    />
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -661,13 +937,15 @@ export function CategoryAllocationDonut({
           </div>
         </div>
 
-        {/* Right-side interactive legend rows with animated share bars */}
+        {/* Right-side interactive legend rows supporting layoutId drill-down morph */}
         <div className="sm:col-span-6 space-y-2 min-w-0">
           {slices.slice(0, 6).map((s) => {
             const isActive = hoveredIdx === s.index;
+            const isDrillingThis = activeDrillCategory === s.category;
             return (
-              <button
+              <motion.button
                 key={s.category}
+                layoutId={enabled && !isDrillingThis ? `${morphIdPrefix}-${s.category}` : undefined}
                 type="button"
                 onMouseEnter={() => setHoveredIdx(s.index)}
                 onFocus={() => setHoveredIdx(s.index)}
@@ -698,23 +976,23 @@ export function CategoryAllocationDonut({
                 </div>
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ea-surface-2)]">
                   <motion.div
-                    initial={reduced ? false : { scaleX: 0 }}
+                    initial={enabled ? { scaleX: 0 } : false}
                     whileInView={{ scaleX: Math.max(0.04, s.sharePct / maxShare) }}
                     viewport={{ once: true }}
                     transition={
-                      reduced
-                        ? INSTANT_TRANSITION
-                        : {
-                            duration: MOTION.durations.large,
-                            delay: s.index * MOTION.stagger.fast,
-                            ease: MOTION.easings.emphasized,
+                      enabled
+                        ? {
+                            duration: 0.45,
+                            delay: s.index * CHART_DURATIONS.barStaggerSec,
+                            ease: CHART_EASE,
                           }
+                        : INSTANT_TRANSITION
                     }
                     style={{ backgroundColor: s.color, transformOrigin: "left center" }}
                     className="h-full w-full rounded-full"
                   />
                 </div>
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -723,10 +1001,104 @@ export function CategoryAllocationDonut({
   );
 }
 
+interface BarCustomShapeProps {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  index?: number;
+  fill?: string;
+  fillOpacity?: number;
+  payload?: Record<string, unknown>;
+}
+
+function createStaggeredBarShape({
+  enabled,
+  totalCount,
+  currency,
+  showValues,
+  dataKey,
+  inkColor,
+}: {
+  enabled: boolean;
+  totalCount: number;
+  currency: string;
+  showValues: boolean;
+  dataKey: string;
+  inkColor: string;
+}) {
+  return function AnimatedStaggerBar(props: BarCustomShapeProps) {
+    const rawX = props.x ?? 0;
+    const rawY = props.y ?? 0;
+    const rawW = Math.max(0, props.width ?? 0);
+    const rawH = props.height ?? 0;
+    const idx = props.index ?? 0;
+    const isNegative = rawH < 0;
+    const absH = Math.abs(rawH);
+    const rectY = isNegative ? rawY + rawH : rawY;
+    const originY = isNegative ? rectY : rectY + absH;
+    const isLast = idx === totalCount - 1;
+    const val = Number(props.payload?.[dataKey] ?? 0);
+
+    if (rawW <= 0 || absH <= 0.5) return null;
+
+    return (
+      <g>
+        <motion.rect
+          x={rawX}
+          y={rectY}
+          width={rawW}
+          height={absH}
+          rx={5}
+          fill={props.fill}
+          fillOpacity={props.fillOpacity ?? 1}
+          initial={enabled ? { scaleY: 0 } : false}
+          animate={{ scaleY: 1 }}
+          transition={
+            enabled
+              ? {
+                  duration: CHART_DURATIONS.barGrowSec,
+                  delay: Math.min(idx, 12) * CHART_DURATIONS.barStaggerSec,
+                  ease: isLast ? CHART_OVERSHOOT_EASE : CHART_EASE,
+                }
+              : INSTANT_TRANSITION
+          }
+          style={{ transformOrigin: `${rawX + rawW / 2}px ${originY}px` }}
+        />
+        {showValues && val !== 0 ? (
+          <motion.text
+            x={rawX + rawW / 2}
+            y={isNegative ? rectY + absH + 11 : Math.max(10, rectY - 5)}
+            textAnchor="middle"
+            fill={inkColor}
+            fontSize="9.5"
+            fontWeight="600"
+            className="tabular-nums pointer-events-none select-none"
+            initial={enabled ? { opacity: 0 } : false}
+            animate={{ opacity: 0.85 }}
+            transition={
+              enabled
+                ? {
+                    duration: 0.22,
+                    delay: Math.min(idx, 12) * CHART_DURATIONS.barStaggerSec + 0.14,
+                    ease: CHART_EASE,
+                  }
+                : INSTANT_TRANSITION
+            }
+          >
+            {formatChartCurrencyTick(val, currency)}
+          </motion.text>
+        ) : null}
+      </g>
+    );
+  };
+}
+
 /**
  * CashFlowBarComparison
- * - Unified Recharts vertical grouped bar chart comparing Inflows vs Outflows
- * - Clickable Chip Legend morphing series visibility without remount
+ * - Staggered grouped bars (32ms stagger, overshoot on last bar, downward growth on negative values)
+ * - Fading tabular value labels + crisp zero baseline
+ * - Cross-chart hover cursor sync via ChartSyncContext
  */
 export function CashFlowBarComparison({
   data,
@@ -734,26 +1106,63 @@ export function CashFlowBarComparison({
   loading = false,
   error,
   onRetry,
+  emptyActionLabel = "Add a transaction",
+  emptyActionHref = "/transactions",
+  onEmptyAction,
 }: {
   data: Array<{ label: string; income: number; expense: number }>;
   currency: string;
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  emptyActionLabel?: string;
+  emptyActionHref?: string;
+  onEmptyAction?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const app = useOptionalApp();
   const theme = useChartTheme();
+  const { syncState, setHover, clearHover } = useChartSync();
   const [showIncome, setShowIncome] = useState(true);
   const [showExpense, setShowExpense] = useState(true);
 
-  const hasData = data.some((d) => d.income > 0 || d.expense > 0);
+  const normalized = useMemo(
+    () =>
+      data.map((d) => ({
+        ...d,
+        normalizedLabel: formatChartTimeTick(d.label, "month"),
+      })),
+    [data]
+  );
+
+  const hasData = data.some((d) => d.income !== 0 || d.expense !== 0);
   const isEmpty = data.length === 0 || !hasData;
 
   const domain = computeNiceAxisDomain(
     data.flatMap((d) => [showIncome ? d.income : 0, showExpense ? d.expense : 0]),
-    { fallbackMax: 25000 }
+    { allowNegative: true, fallbackMax: 25000 }
   );
   const yTicks = computeNiceTicks(domain, 6);
+
+  const syncedBarRow = useMemo(() => {
+    if (!syncState.sourceId || syncState.sourceId === "cashflow-bars") return null;
+    if (syncState.activeLabel) {
+      const match = normalized.find(
+        (d) =>
+          d.normalizedLabel === syncState.activeLabel ||
+          d.label === syncState.activeLabel
+      );
+      if (match) return match;
+    }
+    if (
+      syncState.activeIndex !== null &&
+      syncState.activeIndex >= 0 &&
+      syncState.activeIndex < normalized.length
+    ) {
+      return normalized[syncState.activeIndex];
+    }
+    return null;
+  }, [syncState, normalized]);
 
   const hiddenKeys = useMemo(() => {
     const s = new Set<string>();
@@ -775,10 +1184,36 @@ export function CashFlowBarComparison({
     [data, currency]
   );
 
+  const showLabels = normalized.length <= 7;
+  const incomeShape = useMemo(
+    () =>
+      createStaggeredBarShape({
+        enabled,
+        totalCount: normalized.length,
+        currency,
+        showValues: showLabels && showIncome,
+        dataKey: "income",
+        inkColor: theme.emeraldText,
+      }),
+    [enabled, normalized.length, currency, showLabels, showIncome, theme.emeraldText]
+  );
+  const expenseShape = useMemo(
+    () =>
+      createStaggeredBarShape({
+        enabled,
+        totalCount: normalized.length,
+        currency,
+        showValues: showLabels && showExpense,
+        dataKey: "expense",
+        inkColor: theme.primaryText,
+      }),
+    [enabled, normalized.length, currency, showLabels, showExpense, theme.primaryText]
+  );
+
   return (
     <ChartFrame
       size="md"
-      height={240}
+      height={246}
       loading={loading}
       error={error}
       isEmpty={isEmpty}
@@ -796,14 +1231,45 @@ export function CashFlowBarComparison({
           }}
         />
       }
-      emptyTitle="No cash flow activity"
-      emptyHint="Record earnings or expenses in this window to populate the inflow vs outflow bars."
+      emptyIllustration="transactions"
+      emptyTitle={app?.t("charts.noCashFlowTitle") ?? "No cash flow activity"}
+      emptyHint={
+        app?.t("charts.noCashFlowHint") ??
+        "Record earnings or expenses in this window to populate the inflow vs outflow bars."
+      }
+      emptyActionLabel={emptyActionLabel}
+      emptyActionHref={onEmptyAction ? undefined : emptyActionHref}
+      onEmptyAction={onEmptyAction}
       ariaLabel="Period income vs expense bar comparison"
       dataTable={dataTable}
     >
-      <div className="h-[240px] w-full">
+      <div className="h-[246px] w-full" data-synced-period={syncedBarRow?.label ?? ""}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+          <BarChart
+            data={normalized}
+            margin={{ top: 18, right: 12, left: 4, bottom: 0 }}
+            onMouseMove={(state: RechartsHoverPayload) => {
+              const parsedIdx =
+                state?.activeTooltipIndex !== undefined && state?.activeTooltipIndex !== null
+                  ? Number(state.activeTooltipIndex)
+                  : Number.NaN;
+              const rawIdx = Number.isInteger(parsedIdx) && parsedIdx >= 0 ? parsedIdx : null;
+              const rawLbl =
+                state?.activeLabel !== undefined && state?.activeLabel !== null
+                  ? state.activeLabel
+                  : rawIdx !== null
+                    ? normalized[rawIdx]?.label
+                    : undefined;
+              if (rawLbl !== undefined && rawLbl !== null) {
+                setHover({
+                  activeIndex: rawIdx,
+                  activeLabel: formatChartTimeTick(rawLbl, "month"),
+                  sourceId: "cashflow-bars",
+                });
+              }
+            }}
+            onMouseLeave={() => clearHover("cashflow-bars")}
+          >
             <CartesianGrid strokeDasharray="3 3" stroke={theme.gridLine} vertical={false} />
             <XAxis
               dataKey="label"
@@ -820,8 +1286,11 @@ export function CashFlowBarComparison({
               tickLine={false}
               width={66}
             />
+            <ReferenceLine y={0} ifOverflow="visible" stroke={theme.borderStrong} strokeWidth={1.25} />
             <RechartsTooltip
               isAnimationActive={false}
+              allowEscapeViewBox={{ x: false, y: false }}
+              wrapperStyle={getRechartsTooltipWrapperStyle(enabled)}
               cursor={{ fill: theme.surface2, opacity: 0.45 }}
               content={(tipProps) => (
                 <ChartTooltip
@@ -833,25 +1302,30 @@ export function CashFlowBarComparison({
                 />
               )}
             />
+            {syncedBarRow ? (
+              <ReferenceLine
+                x={syncedBarRow.label}
+                ifOverflow="visible"
+                stroke={theme.primary}
+                strokeDasharray="3 3"
+                strokeWidth={1.5}
+              />
+            ) : null}
             <Bar
               dataKey="income"
               name="Income"
               fill={theme.emerald}
               fillOpacity={showIncome ? 1 : 0}
-              radius={[6, 6, 0, 0]}
-              isAnimationActive={!reduced}
-              animationDuration={MOTION.durationsMs.chart}
-              animationEasing="ease-out"
+              shape={incomeShape as never}
+              isAnimationActive={false}
             />
             <Bar
               dataKey="expense"
               name="Expense"
               fill={theme.primary}
               fillOpacity={showExpense ? 1 : 0}
-              radius={[6, 6, 0, 0]}
-              isAnimationActive={!reduced}
-              animationDuration={MOTION.durationsMs.hero}
-              animationEasing="ease-out"
+              shape={expenseShape as never}
+              isAnimationActive={false}
             />
           </BarChart>
         </ResponsiveContainer>
@@ -862,9 +1336,9 @@ export function CashFlowBarComparison({
 
 /**
  * HealthScoreGauge
- * - 270° radial arc gauge with hairline track and 900ms emphasized stroke animation
- * - Center AnimatedCounter guarantees total score === Σ 5 weighted pillars
- * - 5 sequential pillar bars (40ms stagger after arc lands) with explanatory Tooltip chips
+ * - Single CHART_SPRING drives both the SVG stroke-dashoffset AND center score readout in lockstep
+ * - Tier stroke tone animates cleanly on threshold transitions
+ * - 5 sequential pillar bars stagger cleanly below the arc
  */
 export function HealthScoreGauge({
   breakdown,
@@ -877,18 +1351,38 @@ export function HealthScoreGauge({
   error?: string;
   onRetry?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const theme = useChartTheme();
+  const { totalScore, pillars } = deriveHealthRadarPillars(breakdown);
+  const clampedTarget = Math.max(0, Math.min(100, totalScore));
+
+  const mvScore = useMotionValue(enabled ? 0 : clampedTarget);
+  const springScore = useSpring(mvScore, CHART_SPRING);
+  const [animatedScore, setAnimatedScore] = useState<number>(clampedTarget);
+
+  useEffect(() => {
+    const unsub = springScore.on("change", (latest) => {
+      setAnimatedScore(Math.max(0, Math.min(100, latest)));
+    });
+    return () => unsub();
+  }, [springScore]);
+
+  useEffect(() => {
+    if (!enabled) {
+      mvScore.jump(clampedTarget);
+    } else {
+      mvScore.set(clampedTarget);
+    }
+  }, [clampedTarget, enabled, mvScore]);
 
   if (loading) return <ChartSkeleton kind="gauge" size="lg" />;
   if (error) return <ChartErrorState message={error} onRetry={onRetry} size="lg" />;
 
-  const { totalScore, pillars } = deriveHealthRadarPillars(breakdown);
-
   const radius = 50;
   const circumference = 2 * Math.PI * radius;
   const arc270 = circumference * 0.75;
-  const valueOffset = arc270 * (1 - Math.max(0, Math.min(100, totalScore)) / 100);
+  const displayedScore = enabled ? animatedScore : clampedTarget;
+  const currentOffset = arc270 * (1 - displayedScore / 100);
 
   const toneColor =
     totalScore >= 75
@@ -923,26 +1417,19 @@ export function HealthScoreGauge({
               cy="62"
               r={radius}
               fill="none"
-              stroke={toneColor}
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={`${arc270} ${circumference}`}
+              strokeDashoffset={currentOffset}
               transform="rotate(135 62 62)"
-              initial={reduced ? false : { strokeDashoffset: arc270 }}
-              whileInView={{ strokeDashoffset: valueOffset }}
-              viewport={{ once: true }}
-              transition={
-                reduced
-                  ? INSTANT_TRANSITION
-                  : { duration: MOTION.durations.draw, ease: MOTION.easings.emphasized }
-              }
+              animate={{ stroke: toneColor }}
+              transition={enabled ? { duration: 0.35, ease: CHART_EASE } : INSTANT_TRANSITION}
             />
           </svg>
           <div className="absolute text-center pt-1">
-            <AnimatedCounter
-              value={totalScore}
-              className="font-heading text-3xl font-bold tabular-nums text-[var(--ea-ink)]"
-            />
+            <span className="font-heading text-3xl font-bold tabular-nums text-[var(--ea-ink)]">
+              {Math.round(displayedScore)}
+            </span>
             <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
               / 100
             </span>
@@ -950,13 +1437,21 @@ export function HealthScoreGauge({
         </div>
       </div>
 
-      {/* Sequential 5 pillar bars staggered 40ms after 900ms gauge arc lands */}
+      {/* Sequential 5 pillar bars */}
       <div className="space-y-2">
         {pillars.map((pillar, idx) => {
           const fillRatio = pillar.max > 0 ? Math.min(1, Math.max(0, pillar.score / pillar.max)) : 0;
           return (
             <Tooltip key={pillar.key} content={pillar.description} side="top" className="w-full block">
-              <div
+              <motion.div
+                initial={enabled ? { opacity: 0, y: 6 } : false}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={
+                  enabled
+                    ? { duration: 0.3, delay: idx * 0.045, ease: CHART_EASE }
+                    : INSTANT_TRANSITION
+                }
                 tabIndex={0}
                 className="w-full rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/65 px-3 py-2 text-xs transition-colors hover:border-[var(--ea-border-interactive)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-help"
               >
@@ -976,23 +1471,23 @@ export function HealthScoreGauge({
                 </div>
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--ea-surface)]">
                   <motion.div
-                    initial={reduced ? false : { scaleX: 0 }}
+                    initial={enabled ? { scaleX: 0 } : false}
                     whileInView={{ scaleX: fillRatio }}
                     viewport={{ once: true }}
                     transition={
-                      reduced
-                        ? INSTANT_TRANSITION
-                        : {
-                            duration: MOTION.durations.standard,
-                            delay: MOTION.durations.draw + idx * MOTION.stagger.cards,
-                            ease: MOTION.easings.emphasized,
+                      enabled
+                        ? {
+                            duration: 0.45,
+                            delay: 0.25 + idx * 0.045,
+                            ease: CHART_EASE,
                           }
+                        : INSTANT_TRANSITION
                     }
                     style={{ backgroundColor: toneColor, transformOrigin: "left center" }}
                     className="h-full w-full rounded-full"
                   />
                 </div>
-              </div>
+              </motion.div>
             </Tooltip>
           );
         })}

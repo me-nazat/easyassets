@@ -1,13 +1,15 @@
 "use client";
 
 import { forwardRef, type ReactNode } from "react";
-import { motion, useReducedMotion, type HTMLMotionProps } from "framer-motion";
-import { MOTION } from "@/lib/motion";
+import { motion, type HTMLMotionProps } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { useTactileProps } from "./motion-primitives";
 
-export type CardVariant = "default" | "elevated" | "glass" | "interactive";
+export type CardTier = "hero" | "standard" | "sunken";
+export type CardVariant = "default" | "elevated" | "glass" | "interactive" | "hero" | "sunken";
 
 export interface CardProps extends HTMLMotionProps<"div"> {
+  tier?: CardTier;
   variant?: CardVariant;
   interactive?: boolean;
   elevated?: boolean;
@@ -17,20 +19,24 @@ export interface CardProps extends HTMLMotionProps<"div"> {
 
 const PAD_MAP = {
   none: "p-0",
-  sm: "p-4 sm:p-5",
-  md: "p-5 sm:p-6",
-  lg: "p-6 sm:p-7",
+  sm: "p-[var(--space-4)]",
+  md: "p-[var(--space-6)]",
+  lg: "p-[var(--space-8)]",
 };
 
 const VARIANT_MAP: Record<CardVariant, string> = {
   default: "ea-surface",
-  elevated: "ea-surface-elevated",
+  hero: "ea-surface-hero",
+  sunken: "ea-surface-sunken",
+  elevated: "ea-surface-hero",
   glass: "ea-glass",
-  interactive: "ea-surface cursor-pointer transition-[border-color,box-shadow,background-color] duration-200 hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)]",
+  interactive:
+    "ea-surface cursor-pointer transition-[border-color,background-color] duration-200 hover:border-[var(--ea-border-interactive)]",
 };
 
 export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   {
+    tier,
     variant,
     interactive = false,
     elevated = false,
@@ -42,39 +48,32 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   },
   ref
 ) {
-  const reduced = useReducedMotion();
   const resolvedVariant: CardVariant =
-    variant ?? (interactive ? "interactive" : elevated ? "elevated" : "default");
+    variant ??
+    (tier === "hero"
+      ? "hero"
+      : tier === "sunken"
+        ? "sunken"
+        : interactive
+          ? "interactive"
+          : elevated
+            ? "hero"
+            : "default");
   const isInteractive = resolvedVariant === "interactive" || interactive;
-
-  if (!isInteractive) {
-    return (
-      <motion.div
-        ref={ref}
-        className={cn(
-          "min-w-0",
-          nested ? "rounded-[var(--ea-radius-md)]" : "rounded-[var(--ea-radius-lg)]",
-          VARIANT_MAP[resolvedVariant],
-          PAD_MAP[padding],
-          className
-        )}
-        {...rest}
-      >
-        {children}
-      </motion.div>
-    );
-  }
+  const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard");
 
   return (
     <motion.div
       ref={ref}
-      whileHover={reduced ? undefined : { y: -2 }}
-      whileTap={reduced ? undefined : { y: 1, scale: 0.994 }}
-      transition={MOTION.springs.snappy}
+      {...tactileProps}
       className={cn(
         "min-w-0",
-        nested ? "rounded-[var(--ea-radius-md)]" : "rounded-[var(--ea-radius-lg)]",
-        VARIANT_MAP.interactive,
+        resolvedVariant === "hero" || resolvedVariant === "elevated"
+          ? "rounded-[var(--ea-radius-hero)]"
+          : nested
+            ? "rounded-[var(--ea-radius-md)]"
+            : "rounded-[var(--radius-card)]",
+        VARIANT_MAP[resolvedVariant],
         PAD_MAP[padding],
         className
       )}
@@ -99,18 +98,18 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3 sm:gap-4", className)}>
+    <div className={cn("flex flex-wrap items-start justify-between gap-[var(--space-3)] sm:gap-[var(--space-4)]", className)}>
       <div className="min-w-[180px] flex-1 space-y-1">
         {eyebrow ? (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+          <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
             {eyebrow}
           </p>
         ) : null}
-        <h3 className="font-heading text-base font-semibold tracking-tight text-[var(--ea-ink)]">
+        <h3 className="font-heading text-[length:var(--text-heading)] leading-[1.3] tracking-[-0.01em] font-semibold text-[var(--ea-ink)]">
           {title}
         </h3>
         {subtitle ? (
-          <p className="text-xs text-[var(--ea-ink-muted)] leading-relaxed">{subtitle}</p>
+          <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed">{subtitle}</p>
         ) : null}
       </div>
       {action ? <div className="min-w-0 max-w-full shrink-0">{action}</div> : null}

@@ -1,6 +1,10 @@
 "use client";
 
+import { useEffect, type CSSProperties } from "react";
+import { motion, useSpring } from "framer-motion";
+import { CHART_EASE, CHART_TOOLTIP_SPRING } from "@/lib/chart-motion";
 import { formatCurrency } from "@/lib/currency";
+import { useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ChartTooltipRow {
@@ -9,6 +13,31 @@ export interface ChartTooltipRow {
   value: string;
   color: string;
   deltaPct?: number | null;
+}
+
+export function getRechartsTooltipWrapperStyle(enabled: boolean): CSSProperties {
+  return {
+    pointerEvents: "none",
+    zIndex: 30,
+    transition: enabled
+      ? `transform 180ms cubic-bezier(${CHART_EASE.join(", ")})`
+      : "none",
+  };
+}
+
+function renderFormattedTooltipValue(val: string) {
+  if (!val.includes("৳")) return val;
+  const parts = val.split("৳");
+  return parts.map((chunk, i) => (
+    <span key={i}>
+      {i > 0 ? (
+        <span data-currency-symbol="BDT" className="ea-currency-symbol ea-taka-glyph">
+          ৳
+        </span>
+      ) : null}
+      {chunk}
+    </span>
+  ));
 }
 
 export function ChartTooltipCard({
@@ -26,13 +55,13 @@ export function ChartTooltipCard({
   return (
     <div
       className={cn(
-        "min-w-[180px] max-w-[270px] rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] px-3 py-2.5 text-xs backdrop-blur-md shadow-[var(--ea-elev-3)]",
-        "bg-[var(--ea-glass)] text-[var(--ea-ink)]",
+        "min-w-[184px] max-w-[260px] rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] px-3 py-2.5 text-xs shadow-[var(--shadow-elevated)]",
+        "bg-[var(--ea-surface-2)]/96 dark:bg-[var(--ea-surface-2)]/86 dark:backdrop-blur-md text-[var(--ea-ink)]",
         className
       )}
     >
       {header ? (
-        <div className="mb-2 border-b border-[var(--ea-divider)] pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ea-ink-muted)]">
+        <div className="mb-2 border-b border-[var(--ea-divider)] pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--ea-ink-muted)] truncate">
           {header}
         </div>
       ) : null}
@@ -50,7 +79,7 @@ export function ChartTooltipCard({
               </span>
             </span>
             <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold tabular-nums text-[var(--ea-ink)]">
-              <span>{row.value}</span>
+              <span>{renderFormattedTooltipValue(row.value)}</span>
               {typeof row.deltaPct === "number" && Number.isFinite(row.deltaPct) ? (
                 <span
                   className={cn(
@@ -71,6 +100,67 @@ export function ChartTooltipCard({
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Spring-following cursor tooltip for custom SVG diagrams & small multiples.
+ * Clamps within [0, containerWidth] x [0, containerHeight] so it never overflows plot edges.
+ */
+export function FloatingChartTooltip({
+  visible,
+  x,
+  y,
+  containerWidth,
+  containerHeight,
+  header,
+  rows,
+}: {
+  visible: boolean;
+  x: number;
+  y: number;
+  containerWidth: number;
+  containerHeight: number;
+  header?: string;
+  rows: ReadonlyArray<ChartTooltipRow>;
+}) {
+  const { enabled } = useMotionSafe();
+  const estWidth = 224;
+  const estHeight = 52 + Math.min(rows.length, 6) * 24;
+  const maxX = Math.max(8, containerWidth - estWidth - 8);
+  const maxY = Math.max(8, containerHeight - estHeight - 8);
+  const preferredLeft = x + 14 > maxX ? x - estWidth - 14 : x + 14;
+  const targetLeft = Math.max(8, Math.min(maxX, preferredLeft));
+  const targetTop = Math.max(8, Math.min(maxY, y - 16));
+
+  const springLeft = useSpring(targetLeft, CHART_TOOLTIP_SPRING);
+  const springTop = useSpring(targetTop, CHART_TOOLTIP_SPRING);
+
+  useEffect(() => {
+    if (!enabled) {
+      springLeft.jump(targetLeft);
+      springTop.jump(targetTop);
+    } else {
+      springLeft.set(targetLeft);
+      springTop.set(targetTop);
+    }
+  }, [targetLeft, targetTop, enabled, springLeft, springTop]);
+
+  if (!visible || (!header && rows.length === 0)) return null;
+
+  return (
+    <motion.div
+      style={{
+        left: enabled ? springLeft : targetLeft,
+        top: enabled ? springTop : targetTop,
+      }}
+      initial={enabled ? { opacity: 0, scale: 0.96 } : false}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={enabled ? { duration: 0.14, ease: CHART_EASE } : { duration: 0 }}
+      className="pointer-events-none absolute z-30"
+    >
+      <ChartTooltipCard header={header} rows={rows} />
+    </motion.div>
   );
 }
 
@@ -97,7 +187,7 @@ export interface UnifiedRechartsTooltipProps {
 
 /**
  * Single shared Recharts tooltip renderer across all line/area/bar/pie charts.
- * Shows date header, 8px series dot, right-aligned tabular currency/numeric value, and optional delta arrow (max 6 rows).
+ * Shows period header, 8px series dot, right-aligned tabular currency/numeric value, and optional delta arrow (max 6 rows).
  */
 export function ChartTooltip({
   active,

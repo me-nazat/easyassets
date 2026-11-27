@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { GuestGuard } from "@/components/layout/GuestGuard";
+import { FlowDiagram } from "@/components/illustrations";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -13,8 +14,10 @@ import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface VaultDoc {
@@ -43,7 +46,7 @@ export default function DocumentsVaultPage() {
   const queryUrl = user
     ? `/api/documents?q=${encodeURIComponent(search)}${aiSearchMode ? "&mode=ai" : ""}`
     : null;
-  const { data, isLoading, mutate } = useSWR<{ documents: VaultDoc[]; aiSearchUsed?: boolean }>(
+  const { data, isLoading, error, mutate } = useSWR<{ documents: VaultDoc[]; aiSearchUsed?: boolean }>(
     queryUrl
   );
   const docs = data?.documents ?? [];
@@ -113,6 +116,15 @@ export default function DocumentsVaultPage() {
         </GuestGuard>
       ) : null}
 
+      <FlowDiagram
+        title="Encrypted Document Vault Pipeline"
+        nodes={[
+          { id: "scan", label: "Receipt / Tax PDF", sublabel: "Upload or transaction scan", tone: "primary" },
+          { id: "ocr", label: "OCR & Indexing", sublabel: "AI semantic keyword tag", tone: "amber" },
+          { id: "vault", label: "Vault & Drive", sublabel: "Encrypted sync storage", tone: "emerald" },
+        ]}
+      />
+
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <div className="flex-1">
           <Input
@@ -140,14 +152,19 @@ export default function DocumentsVaultPage() {
         </Button>
       </div>
 
-      {isLoading && docs.length === 0 ? (
+      {error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not search document vault"}
+          onRetry={() => void mutate()}
+        />
+      ) : isLoading && docs.length === 0 ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
           <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
         </div>
       ) : docs.length === 0 ? (
         <EmptyState
-          illustration="vault"
+          illustration="documents"
           icon={<MaterialIcon name="folder" size={20} />}
           title={search ? "No matching vault documents" : "Document vault is empty"}
           description="Scanned transaction receipts auto-collect here, or upload statements to query with AI Search."
@@ -155,27 +172,29 @@ export default function DocumentsVaultPage() {
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {docs.map((doc) => (
-            <Card key={doc.id} className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)] truncate">
-                  {doc.fileName}
-                </h3>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {doc.matchReason ? <Badge tone="primary">{doc.matchReason}</Badge> : null}
-                  <Badge tone={doc.driveFileId ? "emerald" : "neutral"}>
-                    {doc.driveFileId ? "Drive Synced" : doc.documentType}
-                  </Badge>
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
+          {docs.map((doc, idx) => (
+            <MotionListItem key={doc.id} index={idx} stagger={0.045} layout="position">
+              <Card className="space-y-2.5 h-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)] truncate">
+                    {doc.fileName}
+                  </h3>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {doc.matchReason ? <Badge tone="primary">{doc.matchReason}</Badge> : null}
+                    <Badge tone={doc.driveFileId ? "emerald" : "neutral"}>
+                      {doc.driveFileId ? "Drive Synced" : doc.documentType}
+                    </Badge>
+                  </div>
                 </div>
-              </div>
-              <p className="text-xs text-[var(--ea-ink-secondary)] line-clamp-3">
-                {doc.ocrText || "No extracted text preview."}
-              </p>
-              <p className="text-[11px] text-[var(--ea-ink-muted)] tabular-nums">{doc.createdAt.slice(0, 10)}</p>
-            </Card>
+                <p className="text-xs text-[var(--ea-ink-secondary)] line-clamp-3">
+                  {doc.ocrText || "No extracted text preview."}
+                </p>
+                <p className="text-[11px] text-[var(--ea-ink-muted)] tabular-nums">{doc.createdAt.slice(0, 10)}</p>
+              </Card>
+            </MotionListItem>
           ))}
-        </div>
+        </MotionList>
       )}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Index Vault Document">

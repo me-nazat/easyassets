@@ -1,14 +1,8 @@
 "use client";
 
 import type { MouseEvent, ReactNode } from "react";
-import {
-  motion,
-  useMotionValue,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-} from "framer-motion";
-import { MOTION, resolveMotionVariant, riseIn } from "@/lib/motion";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export function FeatureCard3D({
@@ -22,7 +16,7 @@ export function FeatureCard3D({
   elevated?: boolean;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
 
@@ -32,7 +26,7 @@ export function FeatureCard3D({
   const rotateY = useTransform(sx, [-0.5, 0.5], ["-4deg", "4deg"]);
 
   function handleMove(e: MouseEvent<HTMLDivElement>) {
-    if (reduced) return;
+    if (!enabled) return;
     const rect = e.currentTarget.getBoundingClientRect();
     mx.set((e.clientX - rect.left) / rect.width - 0.5);
     my.set((e.clientY - rect.top) / rect.height - 0.5);
@@ -43,21 +37,21 @@ export function FeatureCard3D({
     my.set(0);
   }
 
-  const entryVariant = resolveMotionVariant(riseIn, reduced, "opacity");
-
   return (
     <motion.div
-      variants={entryVariant}
-      initial="hidden"
-      whileInView="visible"
+      initial={enabled ? { opacity: 0, y: 16 } : false}
+      whileInView={{ opacity: 1, y: 0 }}
       viewport={MOTION.viewport.standard}
-      transition={{
-        duration: MOTION.durations.standard,
-        delay: reduced ? 0 : delay,
-        ease: MOTION.easings.emphasized,
-      }}
-      whileHover={reduced ? undefined : { y: -2 }}
-      style={reduced ? undefined : { rotateX, rotateY, transformPerspective: 960 }}
+      transition={
+        enabled
+          ? {
+              ...SPRINGS.smooth,
+              delay,
+            }
+          : INSTANT_TRANSITION
+      }
+      whileHover={enabled ? { y: -2, transition: SPRINGS.snappy } : undefined}
+      style={enabled ? { rotateX, rotateY, transformPerspective: 960 } : undefined}
       onMouseMove={handleMove}
       onMouseLeave={handleLeave}
       className={cn(

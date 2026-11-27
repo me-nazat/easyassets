@@ -6,15 +6,22 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
+import { motion } from "framer-motion";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { Money } from "@/components/ui/Money";
+import { MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface SplitItem {
@@ -28,6 +35,7 @@ interface SplitItem {
 }
 
 export default function BillSplitPage() {
+  const { enabled } = useMotionSafe();
   const { user, currency } = useApp();
   const [title, setTitle] = useState("");
   const [total, setTotal] = useState("2400");
@@ -35,7 +43,7 @@ export default function BillSplitPage() {
   const [namesRaw, setNamesRaw] = useState("You, Rafiq, Tanvir");
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
 
-  const { data, mutate } = useSWR<{ splits: SplitItem[] }>(
+  const { data, isLoading, error, mutate } = useSWR<{ splits: SplitItem[] }>(
     user ? "/api/bill-splits" : null
   );
 
@@ -212,58 +220,88 @@ export default function BillSplitPage() {
         </Card>
 
         <Card elevated className="lg:col-span-5 space-y-4">
-          <CardHeader title="Live Share Breakdown" subtitle="Updates instantly as you edit" />
+          <CardHeader title="Live Share Breakdown" subtitle="Proportional shares update live as you edit" />
           <div className="divide-y divide-[var(--ea-divider)]">
-            {computedShares.map((s) => (
-              <div key={s.name} className="flex items-center justify-between py-3 text-sm">
-                <span className="font-medium text-[var(--ea-ink)]">{s.name}</span>
-                <span className="font-heading text-base font-bold tabular-nums text-[var(--ea-primary-text)]">
-                  {formatCurrency(s.shareAmount, currency)}
-                </span>
-              </div>
-            ))}
+            {computedShares.map((s, idx) => {
+              const totalShareSum = computedShares.reduce((acc, item) => acc + item.shareAmount, 0);
+              const shareRatio = totalShareSum > 0 ? Math.min(1, Math.max(0, s.shareAmount / totalShareSum)) : 0;
+              return (
+                <div key={s.name} className="py-3 space-y-1.5 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-[var(--ea-ink)]">{s.name}</span>
+                    <span className="font-heading text-base font-bold tabular-nums text-[var(--ea-primary-text)]">
+                      <Money value={s.shareAmount} currency={currency} />
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-[var(--radius-pill)] bg-[var(--ea-surface-2)]">
+                    <motion.div
+                      initial={enabled ? { scaleX: 0 } : false}
+                      animate={{ scaleX: shareRatio }}
+                      transition={enabled ? { ...SPRINGS.smooth, delay: idx * 0.04 } : INSTANT_TRANSITION}
+                      style={{ transformOrigin: "left center" }}
+                      className="h-full w-full rounded-[var(--radius-pill)] bg-primary"
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </Card>
       </div>
 
-      {(data?.splits ?? []).length > 0 ? (
+      {error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load saved bill splits"}
+          onRetry={() => void mutate()}
+        />
+      ) : isLoading && !data ? (
+        <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+      ) : (data?.splits ?? []).length === 0 ? (
+        <EmptyState
+          illustration="ledger"
+          title="No saved splits yet"
+          description="Save a split above to track settled shares or log your portion to your ledger."
+        />
+      ) : (
         <Card>
           <CardHeader title="Saved Splits History" />
           <div className="mt-4 divide-y divide-[var(--ea-divider)]">
-            {(data?.splits ?? []).map((sp) => (
-              <div key={sp.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-[var(--ea-ink)]">{sp.title}</span>
-                    <Badge tone={sp.settled ? "emerald" : "amber"}>
-                      {sp.settled ? "Settled" : "Unsettled"}
-                    </Badge>
+            {(data?.splits ?? []).map((sp, idx) => (
+              <MotionListItem key={sp.id} index={idx} stagger={0.04} layout="position">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[var(--ea-ink)]">{sp.title}</span>
+                      <Badge tone={sp.settled ? "emerald" : "amber"}>
+                        {sp.settled ? "Settled" : "Unsettled"}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-[var(--ea-ink-muted)]">
+                      {sp.participants.length} participants · {sp.splitMode}
+                    </p>
                   </div>
-                  <p className="text-xs text-[var(--ea-ink-muted)]">
-                    {sp.participants.length} participants · {sp.splitMode}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold tabular-nums mr-2">
+                      <Money value={sp.total} currency={sp.currency} />
+                    </span>
+                    <Button size="sm" variant="secondary" onClick={() => toggleSettled(sp)}>
+                      {sp.settled ? "Reopen" : "Mark Settled"}
+                    </Button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(sp.id)}
+                      aria-label="Delete"
+                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    >
+                      <MaterialIcon name="delete" size={20} />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold tabular-nums mr-2">
-                    {formatCurrency(sp.total, sp.currency)}
-                  </span>
-                  <Button size="sm" variant="secondary" onClick={() => toggleSettled(sp)}>
-                    {sp.settled ? "Reopen" : "Mark Settled"}
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(sp.id)}
-                    aria-label="Delete"
-                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
-                  >
-                    <MaterialIcon name="delete" size={20} />
-                  </button>
-                </div>
-              </div>
+              </MotionListItem>
             ))}
           </div>
         </Card>
-      ) : null}
+      )}
     </PageIntro>
   );
 }

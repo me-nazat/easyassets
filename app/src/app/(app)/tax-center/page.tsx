@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { formatCurrency } from "@/lib/currency";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -13,9 +12,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Money } from "@/components/ui/Money";
+import { MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface TaxItem {
@@ -33,7 +36,7 @@ export default function TaxCenterPage() {
   const [deductionCategory, setDeductionCategory] = useState("DPS / Savings Rebate");
   const [amount, setAmount] = useState("");
 
-  const { data, mutate } = useSWR<{ deductions: TaxItem[] }>(
+  const { data, isLoading, error, mutate } = useSWR<{ deductions: TaxItem[] }>(
     user ? "/api/tax" : null
   );
   const deductions = data?.deductions ?? [];
@@ -101,9 +104,16 @@ export default function TaxCenterPage() {
         </div>
 
         <div className="lg:col-span-7">
-          {deductions.length === 0 ? (
+          {isLoading && !data ? (
+            <Skeleton className="h-44 w-full rounded-[var(--ea-radius-lg)]" />
+          ) : error ? (
+            <SurfaceErrorState
+              message={error instanceof Error ? error.message : "Could not load tax deductions"}
+              onRetry={() => void mutate()}
+            />
+          ) : deductions.length === 0 ? (
             <EmptyState
-              illustration="ledger"
+              illustration="tax"
               icon={<MaterialIcon name="percent" size={24} />}
               title="No tax deductions logged"
               description="Record eligible rebates, DPS contributions, or business expenses."
@@ -118,21 +128,23 @@ export default function TaxCenterPage() {
                 subtitle={`${deductions.length} recorded entries`}
                 className="pb-3"
               />
-              {deductions.map((d) => (
-                <div key={d.id} className="flex items-center justify-between py-3 text-sm">
-                  <div>
-                    <p className="font-semibold text-[var(--ea-ink)]">{d.deductionCategory}</p>
-                    <p className="text-xs text-[var(--ea-ink-muted)]">Tax Year {d.taxYear}</p>
+              {deductions.map((d, idx) => (
+                <MotionListItem key={d.id} index={idx} stagger={0.04}>
+                  <div className="flex items-center justify-between py-3 text-sm">
+                    <div>
+                      <p className="font-semibold text-[var(--ea-ink)]">{d.deductionCategory}</p>
+                      <p className="text-xs text-[var(--ea-ink-muted)]">Tax Year {d.taxYear}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge dot tone={d.status === "verified" ? "emerald" : "amber"}>
+                        {d.status}
+                      </Badge>
+                      <span className="font-bold tabular-nums text-[var(--ea-ink)]">
+                        <Money value={d.amount} currency={d.currency} />
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <Badge dot tone={d.status === "verified" ? "emerald" : "amber"}>
-                      {d.status}
-                    </Badge>
-                    <span className="font-bold tabular-nums text-[var(--ea-ink)]">
-                      {formatCurrency(d.amount, d.currency)}
-                    </span>
-                  </div>
-                </div>
+                </MotionListItem>
               ))}
             </Card>
           )}

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Outfit, Playfair_Display } from "next/font/google";
-import "material-symbols/rounded.css";
+import { Geist, Noto_Sans_Bengali, Outfit, Playfair_Display } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { THEME_COLORS } from "@/lib/design-tokens";
 import { AppProviders } from "@/components/layout/AppProviders";
@@ -9,12 +9,14 @@ const geist = Geist({
   subsets: ["latin"],
   variable: "--font-geist",
   display: "swap",
+  fallback: ["system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
 });
 
 const outfit = Outfit({
   subsets: ["latin"],
   variable: "--font-outfit",
   display: "swap",
+  fallback: ["system-ui", "-apple-system", "sans-serif"],
 });
 
 const playfair = Playfair_Display({
@@ -22,6 +24,18 @@ const playfair = Playfair_Display({
   variable: "--font-playfair",
   style: ["normal", "italic"],
   display: "swap",
+  fallback: ["Georgia", "serif"],
+});
+
+// Noto Sans Bengali covers U+09F3 BENGALI TAKA SIGN (৳) and Bengali numerals (০১২৩).
+// Loaded across weights 400-700 and bound via `--font-bengali` so every <Money> symbol
+// and Bangla view renders cleanly without falling back to mismatched system faces.
+const bengali = Noto_Sans_Bengali({
+  subsets: ["bengali"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-bengali",
+  display: "swap",
+  fallback: ["sans-serif"],
 });
 
 export const viewport: Viewport = {
@@ -93,8 +107,16 @@ const THEME_INIT_SCRIPT = `
     } else {
       document.documentElement.classList.add('dark');
     }
+    var cookieMatch = document.cookie.match(/(?:^|; )ea-motion=(full|reduced|off)/);
+    var savedMotion = cookieMatch ? cookieMatch[1] : localStorage.getItem('easyassets-motion');
+    var osReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var motionMode = (savedMotion === 'full' || savedMotion === 'reduced' || savedMotion === 'off')
+      ? savedMotion
+      : (osReduced ? 'reduced' : 'full');
+    document.documentElement.dataset.motion = motionMode;
   } catch (err) {
     document.documentElement.classList.add('dark');
+    document.documentElement.dataset.motion = 'full';
   }
 })();
 `;
@@ -144,18 +166,26 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geist.variable} ${outfit.variable} ${playfair.variable}`}
+      className={`${geist.variable} ${outfit.variable} ${playfair.variable} ${bengali.variable}`}
       suppressHydrationWarning
     >
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="EasyAssets" />
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: SW_REGISTER_SCRIPT }} />
+        <Script
+          id="ea-theme-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
       </head>
       <body className="min-h-dvh antialiased">
         <AppProviders>{children}</AppProviders>
+        <Script
+          id="ea-sw-register"
+          strategy="afterInteractive"
+          dangerouslySetInnerHTML={{ __html: SW_REGISTER_SCRIPT }}
+        />
       </body>
     </html>
   );

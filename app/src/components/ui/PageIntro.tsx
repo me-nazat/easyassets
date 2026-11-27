@@ -1,15 +1,16 @@
 "use client";
 
 import { type ReactNode } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   chartStageContainer,
-  fadeIn,
+  fadeUp,
+  INSTANT_TRANSITION,
   MOTION,
-  resolveMotionVariant,
-  riseIn,
+  SPRINGS,
   staggerContainer,
   staggerFast,
+  useMotionSafe,
 } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -24,14 +25,13 @@ export function PageIntro({
   children: ReactNode;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
-  const variants = resolveMotionVariant(staggerContainer, reduced, "opacity");
+  const { enabled, variants } = useMotionSafe();
 
   return (
     <motion.div
-      variants={variants}
-      initial={reduced ? false : "hidden"}
-      animate="visible"
+      variants={variants(staggerContainer)}
+      initial={enabled ? "hidden" : false}
+      animate={enabled ? "visible" : { opacity: 1 }}
       className={cn("space-y-8", className)}
     >
       {children}
@@ -41,41 +41,48 @@ export function PageIntro({
 
 /**
  * Sequenced content band inside <PageIntro>:
- * - "kpi": 40ms staggered hero metric cluster (enters first)
- * - "chart": +120ms delayed chart/telemetry band (container fades in while chart draws)
+ * - "header": 0ms crisp top bar entrance
+ * - "kpi": 55ms staggered hero metric cluster (enters immediately after header)
+ * - "chart": +120ms delayed chart/telemetry band
  * - "table": 25ms staggered list/table wrapper
  * - "section": standard section block (supports `scrollReveal` for below-the-fold bands)
  */
 export function PageSection({
+  id,
   children,
   stage = "section",
   scrollReveal = false,
   className,
 }: {
+  id?: string;
   children: ReactNode;
   stage?: "header" | "kpi" | "chart" | "table" | "section";
   scrollReveal?: boolean;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled, variants } = useMotionSafe();
 
-  const baseVariant =
+  const stageVariant =
     stage === "kpi"
       ? staggerContainer
       : stage === "chart"
-      ? chartStageContainer
-      : stage === "table"
-      ? staggerFast
-      : stage === "header"
-      ? fadeIn
-      : riseIn;
+        ? chartStageContainer
+        : stage === "table"
+          ? staggerFast
+          : stage === "header"
+            ? {
+                hidden: { opacity: 0, y: 6 },
+                visible: { opacity: 1, y: 0, transition: { duration: MOTION.durations.small, ease: MOTION.easings.emphasized } },
+              }
+            : fadeUp;
 
-  const variant = resolveMotionVariant(baseVariant, reduced, "opacity");
+  const delay = stage === "chart" ? 0.12 : stage === "table" ? 0.16 : 0;
 
-  if (scrollReveal && !reduced) {
+  if (scrollReveal && enabled) {
     return (
       <motion.div
-        variants={variant}
+        id={id}
+        variants={variants(stageVariant)}
         initial="hidden"
         whileInView="visible"
         viewport={MOTION.viewport.standard}
@@ -88,9 +95,11 @@ export function PageSection({
 
   return (
     <motion.div
-      variants={variant}
-      initial={reduced ? false : "hidden"}
-      animate="visible"
+      id={id}
+      variants={variants(stageVariant)}
+      initial={enabled ? "hidden" : false}
+      animate={enabled ? "visible" : { opacity: 1, y: 0 }}
+      transition={enabled ? { ...SPRINGS.smooth, delay } : INSTANT_TRANSITION}
       className={className}
     >
       {children}

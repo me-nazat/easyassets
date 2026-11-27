@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { formatCurrency } from "@/lib/currency";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -12,8 +11,12 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { Money } from "@/components/ui/Money";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { MotionListItem } from "@/components/ui/MotionList";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface Household {
@@ -37,7 +40,7 @@ export default function HouseholdPage() {
   const [expDesc, setExpDesc] = useState("");
   const [expAmt, setExpAmt] = useState("");
 
-  const { data, mutate } = useSWR<{ households: Household[]; expenses: HouseholdExpense[] }>(
+  const { data, isLoading, error, mutate } = useSWR<{ households: Household[]; expenses: HouseholdExpense[] }>(
     user ? "/api/households" : null
   );
 
@@ -118,8 +121,16 @@ export default function HouseholdPage() {
         </Card>
       </div>
 
-      {households.length === 0 ? (
+      {isLoading && !data ? (
+        <Skeleton className="h-44 w-full rounded-[var(--ea-radius-lg)]" />
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load household workspace"}
+          onRetry={() => void mutate()}
+        />
+      ) : households.length === 0 ? (
         <EmptyState
+          illustration="household"
           icon={<MaterialIcon name="home" size={20} />}
           title="No household spaces yet"
           description="Create a shared space or enter an invite code above."
@@ -141,11 +152,13 @@ export default function HouseholdPage() {
           <Card className="lg:col-span-7 space-y-3">
             <CardHeader title="Household Ledger" />
             <div className="divide-y divide-[var(--ea-divider)]">
-              {expenses.map((ex) => (
-                <div key={ex.id} className="flex justify-between py-2.5 text-sm">
-                  <span>{ex.description}</span>
-                  <span className="font-bold tabular-nums">{formatCurrency(ex.amount, ex.currency)}</span>
-                </div>
+              {expenses.map((ex, idx) => (
+                <MotionListItem key={ex.id} index={idx} stagger={0.04} layout="position">
+                  <div className="flex justify-between py-2.5 text-sm">
+                    <span>{ex.description}</span>
+                    <span className="font-bold tabular-nums"><Money value={ex.amount} currency={ex.currency} /></span>
+                  </div>
+                </MotionListItem>
               ))}
             </div>
           </Card>

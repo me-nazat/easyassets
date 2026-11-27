@@ -1,7 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { drawIn, fadeIn, MOTION, resolveMotionVariant, scaleIn } from "@/lib/motion";
+import { motion } from "framer-motion";
+import { drawIn, fadeIn, INSTANT_TRANSITION, MOTION, scaleIn, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { MaterialIcon } from "@/components/ui/Icon";
 
 const CURVE_PATH =
@@ -9,10 +9,10 @@ const CURVE_PATH =
 
 /**
  * Portfolio trajectory graph that draws in via `drawIn` (pathLength 0 -> 1, 900ms emphasized)
- * once scrolled into view, with reduced-motion displaying the completed state statically.
+ * once scrolled into view, displaying statically when reduced/off motion is active.
  */
 export function FinancialLineGraph() {
-  const reduced = useReducedMotion();
+  const { enabled, variants } = useMotionSafe();
 
   return (
     <div className="relative h-64 w-full select-none">
@@ -42,15 +42,19 @@ export function FinancialLineGraph() {
         <motion.path
           d={`${CURVE_PATH} L 486,200 L 14,200 Z`}
           fill="url(#ea-lp-area)"
-          variants={resolveMotionVariant(fadeIn, reduced, "opacity")}
-          initial={reduced ? false : "hidden"}
-          whileInView="visible"
+          variants={variants(fadeIn)}
+          initial={enabled ? "hidden" : false}
+          whileInView={enabled ? "visible" : { opacity: 1 }}
           viewport={MOTION.viewport.hero}
-          transition={{
-            duration: MOTION.durations.large,
-            delay: reduced ? 0 : MOTION.durations.standard,
-            ease: MOTION.easings.emphasized,
-          }}
+          transition={
+            enabled
+              ? {
+                duration: MOTION.durations.large,
+                delay: MOTION.durations.standard,
+                ease: MOTION.easings.emphasized,
+              }
+              : INSTANT_TRANSITION
+          }
         />
 
         <motion.path
@@ -59,9 +63,9 @@ export function FinancialLineGraph() {
           stroke="url(#ea-lp-line)"
           strokeWidth="3"
           strokeLinecap="round"
-          variants={resolveMotionVariant(drawIn, reduced, "opacity")}
-          initial={reduced ? false : "hidden"}
-          whileInView="visible"
+          variants={variants(drawIn)}
+          initial={enabled ? "hidden" : false}
+          whileInView={enabled ? "visible" : { pathLength: 1, opacity: 1 }}
           viewport={MOTION.viewport.hero}
         />
 
@@ -70,26 +74,34 @@ export function FinancialLineGraph() {
           cy="18"
           r="4.5"
           fill="var(--ea-graph-end)"
-          variants={resolveMotionVariant(scaleIn, reduced, "opacity")}
-          initial={reduced ? false : "hidden"}
-          whileInView="visible"
+          variants={variants(scaleIn)}
+          initial={enabled ? "hidden" : false}
+          whileInView={enabled ? "visible" : { opacity: 1, scale: 1 }}
           viewport={MOTION.viewport.hero}
-          transition={{
-            delay: reduced ? 0 : MOTION.durations.draw - MOTION.durations.feedback,
-            ...MOTION.springs.snappy,
-          }}
+          transition={
+            enabled
+              ? {
+                delay: MOTION.durations.draw - MOTION.durations.feedback,
+                ...SPRINGS.bouncy,
+              }
+              : INSTANT_TRANSITION
+          }
         />
       </svg>
 
       <motion.div
-        variants={resolveMotionVariant(scaleIn, reduced, "opacity")}
-        initial={reduced ? false : "hidden"}
-        whileInView="visible"
+        variants={variants(scaleIn)}
+        initial={enabled ? "hidden" : false}
+        whileInView={enabled ? "visible" : { opacity: 1, scale: 1 }}
         viewport={MOTION.viewport.hero}
-        transition={{
-          delay: reduced ? 0 : MOTION.durations.standard,
-          ...MOTION.springs.gentle,
-        }}
+        transition={
+          enabled
+            ? {
+              delay: MOTION.durations.standard,
+              ...SPRINGS.gentle,
+            }
+            : INSTANT_TRANSITION
+        }
         className="absolute right-3 top-3 rounded-[var(--ea-radius-md)] ea-surface-elevated px-3.5 py-2.5 pointer-events-none"
       >
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">

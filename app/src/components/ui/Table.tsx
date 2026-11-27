@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { INSTANT_TRANSITION, listItem, MOTION, resolveMotionVariant } from "@/lib/motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
 
@@ -20,6 +20,7 @@ export interface TableProps<T> {
   columns: ReadonlyArray<TableColumn<T>>;
   rows: ReadonlyArray<T>;
   getRowKey: (row: T, index: number) => string | number;
+  isRowSelected?: (row: T) => boolean;
   onRowClick?: (row: T) => void;
   footer?: ReactNode;
   className?: string;
@@ -33,11 +34,12 @@ export function Table<T>({
   columns,
   rows,
   getRowKey,
+  isRowSelected,
   onRowClick,
   footer,
   className,
 }: TableProps<T>) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -76,8 +78,7 @@ export function Table<T>({
     }
   }
 
-  const rowVariant = resolveMotionVariant(listItem, reduced, "opacity");
-  const enableLayout = !reduced && sortedRows.length <= 40;
+  const enableLayout = enabled && sortedRows.length <= 40;
 
   return (
     <div
@@ -127,17 +128,18 @@ export function Table<T>({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--ea-divider)]">
-            <AnimatePresence>
+            <AnimatePresence initial={false}>
               {sortedRows.map((row, idx) => {
                 const rowKey = getRowKey(row, idx);
-                const shouldStagger = !reduced && idx < MOTION.stagger.maxRowStagger;
+                const selected = Boolean(isRowSelected?.(row));
+                const shouldStagger = enabled && idx < MOTION.stagger.maxRowStagger;
 
                 return (
                   <motion.tr
                     key={rowKey}
                     layout={enableLayout ? "position" : false}
-                    variants={shouldStagger ? rowVariant : undefined}
-                    initial={shouldStagger ? "hidden" : false}
+                    data-selected={selected ? "true" : undefined}
+                    initial={shouldStagger ? { opacity: 0, y: 8 } : false}
                     animate={{
                       opacity: 1,
                       y: 0,
@@ -150,9 +152,8 @@ export function Table<T>({
                         : INSTANT_TRANSITION,
                     }}
                     exit={
-                      reduced
-                        ? { opacity: 0, transition: INSTANT_TRANSITION }
-                        : {
+                      enabled
+                        ? {
                           opacity: 0,
                           scaleY: 0.88,
                           transition: {
@@ -160,6 +161,12 @@ export function Table<T>({
                             ease: MOTION.easings.standard,
                           },
                         }
+                        : { opacity: 0, transition: INSTANT_TRANSITION }
+                    }
+                    whileTap={
+                      enabled && onRowClick
+                        ? { scale: 0.997, transition: SPRINGS.snappy }
+                        : undefined
                     }
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     tabIndex={onRowClick ? 0 : undefined}
@@ -175,7 +182,10 @@ export function Table<T>({
                     }
                     className={cn(
                       "group relative transition-colors duration-150 origin-top",
-                      "hover:bg-[var(--ea-surface-hover)]/65 focus-within:bg-[var(--ea-surface-hover)]/50",
+                      selected
+                        ? "bg-primary/[0.09] hover:bg-primary/[0.13]"
+                        : "even:bg-[var(--ea-surface-2)]/30 hover:bg-[var(--ea-surface-hover)]/65 active:bg-primary/10",
+                      "focus-within:bg-[var(--ea-surface-hover)]/50",
                       "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
                       onRowClick && "cursor-pointer"
                     )}
@@ -186,15 +196,23 @@ export function Table<T>({
                         <td
                           key={col.key}
                           className={cn(
-                            "px-4 py-3.5 text-sm text-[var(--ea-ink)] transition-shadow duration-150",
-                            colIdx === 0 &&
-                            "group-hover:shadow-[inset_2px_0_0_var(--color-primary)]",
+                            "px-4 py-3.5 text-sm text-[var(--ea-ink)]",
+                            colIdx === 0 && "relative",
                             col.align === "right" ? "text-right tabular-nums" : "text-left",
                             isActionsCol &&
-                            "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity duration-150",
+                            "opacity-100 md:translate-x-2 md:opacity-0 md:group-hover:translate-x-0 md:group-hover:opacity-100 md:group-focus-within:translate-x-0 md:group-focus-within:opacity-100 transition-[opacity,transform] duration-150",
                             col.className
                           )}
                         >
+                          {colIdx === 0 ? (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--color-primary)] origin-center transition-transform duration-150",
+                                selected ? "scale-y-100" : "scale-y-0 group-hover:scale-y-100 group-focus-within:scale-y-100"
+                              )}
+                            />
+                          ) : null}
                           {col.render(row)}
                         </td>
                       );

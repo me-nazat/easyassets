@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatCurrency } from "@/lib/currency";
 import { findSnapshotByToken } from "@/repositories/planning.repo";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { Money } from "@/components/ui/Money";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +77,7 @@ export default async function PublicSnapshotPage({
             <p className="font-heading text-2xl font-bold tabular-nums mt-1.5 text-[var(--ea-ink)]">
               {snap.maskNumbers || snap.netWorth === null
                 ? `${snap.netWorthGrowthPct >= 0 ? "+" : ""}${snap.netWorthGrowthPct}% MoM`
-                : formatCurrency(snap.netWorth, snap.currency, { compact: true })}
+                : <Money value={snap.netWorth} currency={snap.currency} compact />}
             </p>
           </div>
           <div className="sm:col-span-6 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
@@ -87,7 +87,7 @@ export default async function PublicSnapshotPage({
             <p className="font-heading text-2xl font-bold tabular-nums mt-1.5 text-[var(--ea-ink)]">
               {snap.maskNumbers || snap.income === null
                 ? `${snap.incomeDeltaPct >= 0 ? "+" : ""}${snap.incomeDeltaPct}% vs prev`
-                : formatCurrency(snap.income, snap.currency, { compact: true })}
+                : <Money value={snap.income} currency={snap.currency} compact />}
             </p>
           </div>
           <div className="sm:col-span-6 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">

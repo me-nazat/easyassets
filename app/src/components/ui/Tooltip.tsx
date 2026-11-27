@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface TooltipProps {
@@ -14,7 +14,7 @@ export interface TooltipProps {
 
 export function Tooltip({ content, children, side = "top", className }: TooltipProps) {
   const [open, setOpen] = useState(false);
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
 
   return (
     <span
@@ -29,13 +29,21 @@ export function Tooltip({ content, children, side = "top", className }: TooltipP
         {open ? (
           <motion.span
             role="tooltip"
-            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: side === "top" ? 4 : -4 }}
+            initial={
+              enabled
+                ? { opacity: 0, scale: 0.94, y: side === "top" ? 4 : -4 }
+                : false
+            }
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: side === "top" ? 3 : -3 }}
+            exit={
+              enabled
+                ? { opacity: 0, scale: 0.94, y: side === "top" ? 3 : -3 }
+                : { opacity: 0, transition: INSTANT_TRANSITION }
+            }
             transition={
-              reduced
-                ? INSTANT_TRANSITION
-                : { duration: MOTION.durations.feedback, ease: MOTION.easings.emphasized }
+              enabled
+                ? { ...SPRINGS.snappy, opacity: { duration: MOTION.durations.feedback } }
+                : INSTANT_TRANSITION
             }
             style={{ transformOrigin: side === "top" ? "bottom center" : "top center" }}
             className={cn(

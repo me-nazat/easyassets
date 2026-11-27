@@ -1,6 +1,4 @@
-import ExcelJS from "exceljs";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import type ExcelJS from "exceljs";
 import { convertCurrencyAmount, formatCurrency } from "@/lib/currency";
 import { getMonthBounds, toMonthKey } from "@/lib/dateUtils";
 import { assignCategoryColorSlots, CHART_SERIES_PRINT_RGB } from "@/lib/design-tokens";
@@ -162,8 +160,9 @@ export async function generateExcelReport(
   currency = "BDT",
   options: ReportFilterOptions = {}
 ): Promise<Uint8Array> {
+  const { default: ExcelJSRuntime } = await import("exceljs");
   const report = await buildFilteredReportData(userId, currency, options);
-  const workbook = new ExcelJS.Workbook();
+  const workbook = new ExcelJSRuntime.Workbook();
   workbook.creator = "EasyAssets";
   workbook.created = new Date();
 
@@ -240,7 +239,11 @@ export async function generatePdfReport(
   currency: string,
   options: ReportFilterOptions = {}
 ): Promise<Uint8Array> {
-  const report = await buildFilteredReportData(userId, currency, options);
+  const [{ jsPDF }, { default: autoTable }, report] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+    buildFilteredReportData(userId, currency, options),
+  ]);
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -262,14 +265,21 @@ export async function generatePdfReport(
     57
   );
 
+  const formatPdfMoney = (val: number, cur: string, opts?: { compact?: boolean; showSign?: boolean }) =>
+    formatCurrency(val, cur, opts)
+      .replace(/৳/g, "BDT ")
+      .replace(/₹/g, "INR ")
+      .replace(/¥/g, "JPY ")
+      .replace(/د\.إ/g, "AED ");
+
   // Summary Table
   autoTable(doc, {
     startY: 102,
     head: [["Summary Metric", `Amount (${report.currency})`, "Notes"]],
     body: [
-      ["Total Income", formatCurrency(report.kpis.totalIncome, report.currency), "Verified period inflows"],
-      ["Total Expenses", formatCurrency(report.kpis.totalExpense, report.currency), "Tracked outflows"],
-      ["Net Cash Flow", formatCurrency(report.kpis.netCashFlow, report.currency, { showSign: true }), `${report.kpis.savingsRate}% savings rate`],
+      ["Total Income", formatPdfMoney(report.kpis.totalIncome, report.currency), "Verified period inflows"],
+      ["Total Expenses", formatPdfMoney(report.kpis.totalExpense, report.currency), "Tracked outflows"],
+      ["Net Cash Flow", formatPdfMoney(report.kpis.netCashFlow, report.currency, { showSign: true }), `${report.kpis.savingsRate}% savings rate`],
       ["Transactions Count", String(report.kpis.transactionCount), "Matching filter criteria"],
     ],
     styles: { fontSize: 9, cellPadding: 6 },
@@ -319,7 +329,7 @@ export async function generatePdfReport(
     doc.roundedRect(102, rowY, w, 12, 3, 3, "F");
 
     doc.setTextColor(11, 18, 33);
-    doc.text(formatCurrency(b.value, report.currency, { compact: true }), 108 + barAreaW, rowY + 9);
+    doc.text(formatPdfMoney(b.value, report.currency, { compact: true }), 108 + barAreaW, rowY + 9);
   });
 
   // Right sub-panel: Category Allocation Stacked Distribution Bar + Top 4 Swatches
@@ -366,7 +376,7 @@ export async function generatePdfReport(
       head: [["Category", `Amount (${report.currency})`, "Share"]],
       body: report.categories.map((c) => [
         c.category,
-        formatCurrency(c.amount, report.currency),
+        formatPdfMoney(c.amount, report.currency),
         `${c.sharePct}%`,
       ]),
       styles: { fontSize: 8.5, cellPadding: 5 },
@@ -388,7 +398,7 @@ export async function generatePdfReport(
             tx.type,
             tx.category,
             tx.description || "—",
-            formatCurrency(tx.amount, report.currency),
+            formatPdfMoney(tx.amount, report.currency),
           ])
         : [["—", "—", "—", "No transactions match the selected filters.", "—"]],
     styles: { fontSize: 8, cellPadding: 4.5 },

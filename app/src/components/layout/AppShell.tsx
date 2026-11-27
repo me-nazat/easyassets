@@ -1,100 +1,175 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import useSWR from "swr";
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import {
+  AdjustmentsHorizontalIcon,
+  ArrowPathIcon,
+  ArrowRightStartOnRectangleIcon,
+  ArrowsRightLeftIcon,
+  ArrowTrendingUpIcon,
+  ArrowUpTrayIcon,
+  BellIcon,
+  BriefcaseIcon,
+  CalculatorIcon,
+  CalendarDaysIcon,
+  ChartBarSquareIcon,
+  ChartPieIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  Cog6ToothIcon,
+  DocumentChartBarIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  FireIcon,
+  FlagIcon,
+  FolderOpenIcon,
+  GlobeAltIcon,
+  HomeModernIcon,
+  MagnifyingGlassIcon,
+  Bars3Icon,
+  MoonIcon,
+  PlusIcon,
+  PresentationChartLineIcon,
+  ReceiptPercentIcon,
+  ScaleIcon,
+  SparklesIcon,
+  Squares2X2Icon,
+  SunIcon,
+  TrophyIcon,
+  UserGroupIcon,
+  WalletIcon,
+} from "@heroicons/react/24/outline";
 import { useApp } from "@/contexts/AppContext";
 import { CURRENCY_CATALOG, SUPPORTED_CURRENCIES } from "@/lib/currency";
-import { MOTION } from "@/lib/motion";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
+import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { CommandPalette } from "@/components/ui/CommandPalette";
-import { MaterialIcon } from "@/components/ui/Icon";
+import { NAV_ICON_HOVER, useTactileProps } from "@/components/ui/motion-primitives";
 import { PwaInstallPrompt } from "./PwaInstallPrompt";
 import { QuickAddModal } from "./QuickAddModal";
 
-interface NavGroup {
-  groupKey: string;
-  items: Array<{ href: string; labelKey: string; icon: string }>;
+type HeroOutlineIcon = ComponentType<SVGProps<SVGSVGElement>>;
+
+export interface SidebarItem {
+  href: string;
+  labelKey: string;
+  iconName: string;
+  Icon: HeroOutlineIcon;
 }
 
-const SIDEBAR_GROUPS: NavGroup[] = [
+export interface NavGroup {
+  groupKey: string;
+  collapsible?: boolean;
+  items: SidebarItem[];
+}
+
+/**
+ * Consolidated 27-route Navigation Architecture:
+ * - Zero duplicate icons across every destination (@heroicons/react/24/outline, 1.5px stroke)
+ * - COMMAND strictly limited to 4 primary workflows
+ * - Rare setup/compliance utilities nested under collapsible "More Tools"
+ */
+export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     groupKey: "nav.core",
     items: [
-      { href: "/dashboard", labelKey: "nav.dashboard", icon: "grid_view" },
-      { href: "/overview", labelKey: "nav.overview", icon: "monitoring" },
-      { href: "/my-month", labelKey: "nav.myMonth", icon: "calendar_month" },
-      { href: "/transactions", labelKey: "nav.transactions", icon: "receipt_long" },
-      { href: "/budget", labelKey: "nav.budget", icon: "pie_chart" },
-      { href: "/chat", labelKey: "nav.chat", icon: "chat" },
-      { href: "/bank-import", labelKey: "nav.bankImport", icon: "upload_file" },
+      { href: "/dashboard", labelKey: "nav.dashboard", iconName: "Squares2X2Icon", Icon: Squares2X2Icon },
+      { href: "/transactions", labelKey: "nav.transactions", iconName: "ArrowsRightLeftIcon", Icon: ArrowsRightLeftIcon },
+      { href: "/my-month", labelKey: "nav.myMonth", iconName: "CalendarDaysIcon", Icon: CalendarDaysIcon },
+      { href: "/chat", labelKey: "nav.chat", iconName: "SparklesIcon", Icon: SparklesIcon },
     ],
   },
   {
     groupKey: "nav.analytics",
     items: [
-      { href: "/analytics", labelKey: "nav.analyticsPage", icon: "bar_chart" },
-      { href: "/reports", labelKey: "nav.reports", icon: "summarize" },
-      { href: "/benchmarks", labelKey: "nav.benchmarks", icon: "balance" },
+      { href: "/overview", labelKey: "nav.overview", iconName: "PresentationChartLineIcon", Icon: PresentationChartLineIcon },
+      { href: "/analytics", labelKey: "nav.analyticsPage", iconName: "ChartBarSquareIcon", Icon: ChartBarSquareIcon },
+      { href: "/reports", labelKey: "nav.reports", iconName: "DocumentChartBarIcon", Icon: DocumentChartBarIcon },
+      { href: "/forecast", labelKey: "nav.forecast", iconName: "ArrowTrendingUpIcon", Icon: ArrowTrendingUpIcon },
+      { href: "/fire", labelKey: "nav.fire", iconName: "FireIcon", Icon: FireIcon },
+      { href: "/budget", labelKey: "nav.budget", iconName: "ChartPieIcon", Icon: ChartPieIcon },
     ],
   },
   {
     groupKey: "nav.wealth",
     items: [
-      { href: "/accounts", labelKey: "nav.accounts", icon: "account_balance_wallet" },
-      { href: "/networth", labelKey: "nav.networth", icon: "account_balance" },
-      { href: "/goals", labelKey: "nav.goals", icon: "flag" },
-      { href: "/wealth-goals", labelKey: "nav.wealthGoals", icon: "workspace_premium" },
-      { href: "/investments", labelKey: "nav.investments", icon: "work" },
-      { href: "/debts", labelKey: "nav.debts", icon: "calculate" },
-      { href: "/forecast", labelKey: "nav.forecast", icon: "trending_up" },
-      { href: "/fire", labelKey: "nav.fire", icon: "local_fire_department" },
+      { href: "/accounts", labelKey: "nav.accounts", iconName: "WalletIcon", Icon: WalletIcon },
+      { href: "/networth", labelKey: "nav.networth", iconName: "ScaleIcon", Icon: ScaleIcon },
+      { href: "/goals", labelKey: "nav.goals", iconName: "FlagIcon", Icon: FlagIcon },
+      { href: "/investments", labelKey: "nav.investments", iconName: "BriefcaseIcon", Icon: BriefcaseIcon },
+      { href: "/debts", labelKey: "nav.debts", iconName: "CalculatorIcon", Icon: CalculatorIcon },
+      { href: "/recurring-subscriptions", labelKey: "nav.recurring", iconName: "ArrowPathIcon", Icon: ArrowPathIcon },
     ],
   },
   {
     groupKey: "nav.collaboration",
     items: [
-      { href: "/household", labelKey: "nav.household", icon: "home" },
-      { href: "/bill-split", labelKey: "nav.billSplit", icon: "group" },
-      { href: "/tours", labelKey: "nav.tours", icon: "luggage" },
+      { href: "/household", labelKey: "nav.household", iconName: "HomeModernIcon", Icon: HomeModernIcon },
+      { href: "/bill-split", labelKey: "nav.billSplit", iconName: "UserGroupIcon", Icon: UserGroupIcon },
+      { href: "/tours", labelKey: "nav.tours", iconName: "GlobeAltIcon", Icon: GlobeAltIcon },
+      { href: "/documents", labelKey: "nav.documents", iconName: "FolderOpenIcon", Icon: FolderOpenIcon },
+      { href: "/achievements", labelKey: "nav.achievements", iconName: "TrophyIcon", Icon: TrophyIcon },
+      { href: "/history", labelKey: "nav.history", iconName: "ClockIcon", Icon: ClockIcon },
     ],
   },
   {
-    groupKey: "nav.automation",
+    groupKey: "nav.moreTools",
+    collapsible: true,
     items: [
-      { href: "/recurring-subscriptions", labelKey: "nav.recurring", icon: "autorenew" },
-      { href: "/automation-rules", labelKey: "nav.automationRules", icon: "tune" },
-      { href: "/tax-center", labelKey: "nav.taxCenter", icon: "percent" },
-      { href: "/documents", labelKey: "nav.documents", icon: "folder" },
-      { href: "/achievements", labelKey: "nav.achievements", icon: "emoji_events" },
-      { href: "/history", labelKey: "nav.history", icon: "history" },
+      { href: "/bank-import", labelKey: "nav.bankImport", iconName: "ArrowUpTrayIcon", Icon: ArrowUpTrayIcon },
+      { href: "/automation-rules", labelKey: "nav.automationRules", iconName: "AdjustmentsHorizontalIcon", Icon: AdjustmentsHorizontalIcon },
+      { href: "/tax-center", labelKey: "nav.taxCenter", iconName: "ReceiptPercentIcon", Icon: ReceiptPercentIcon },
     ],
   },
   {
     groupKey: "nav.system",
     items: [
-      { href: "/notifications", labelKey: "nav.notifications", icon: "notifications" },
-      { href: "/settings", labelKey: "nav.settings", icon: "verified_user" },
+      { href: "/notifications", labelKey: "nav.notifications", iconName: "BellIcon", Icon: BellIcon },
+      { href: "/settings", labelKey: "nav.settings", iconName: "Cog6ToothIcon", Icon: Cog6ToothIcon },
     ],
   },
 ];
 
 const MOBILE_TABS = [
-  { href: "/dashboard", label: "Home", icon: "grid_view" },
-  { href: "/transactions", label: "Ledger", icon: "receipt_long" },
-  { href: "/my-month", label: "Month", icon: "calendar_month" },
-  { href: "/chat", label: "Coach", icon: "chat" },
+  { href: "/dashboard", labelKey: "nav.mobileHome", Icon: Squares2X2Icon },
+  { href: "/transactions", labelKey: "nav.mobileLedger", Icon: ArrowsRightLeftIcon },
+  { href: "/my-month", labelKey: "nav.mobileMonth", Icon: CalendarDaysIcon },
+  { href: "/chat", labelKey: "nav.mobileCoach", Icon: SparklesIcon },
 ];
+
+function getActivePageLabel(pathname: string, t: (k: string) => string): string {
+  for (const group of SIDEBAR_GROUPS) {
+    for (const item of group.items) {
+      if (pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`))) {
+        return t(item.labelKey);
+      }
+    }
+  }
+  return t("nav.dashboard");
+}
+
+function getInitials(name?: string | null): string {
+  if (!name) return "EA";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const iconButtonMotion = useTactileProps("iconButton");
   const {
     user,
     theme,
@@ -109,44 +184,76 @@ export function AppShell({ children }: { children: ReactNode }) {
     t,
   } = useApp();
 
+  const moreToolsActive =
+    pathname.startsWith("/bank-import") ||
+    pathname.startsWith("/automation-rules") ||
+    pathname.startsWith("/tax-center");
+
   const [collapsed, setCollapsed] = useState(false);
+  const [moreToolsOpen, setMoreToolsOpen] = useState(moreToolsActive);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const [hoveredTip, setHoveredTip] = useState<{ label: string; top: number } | null>(null);
 
-  const { data: notifData } = useSWR<{ unreadCount: number }>(
-    user ? "/api/notifications" : null
-  );
+  const notifWrapRef = useRef<HTMLDivElement>(null);
+  const avatarWrapRef = useRef<HTMLDivElement>(null);
+
+  const { data: notifData } = useSWR<{
+    unreadCount: number;
+    notifications?: Array<{ id: number; title: string; message?: string; read?: boolean }>;
+  }>(user ? "/api/notifications" : null);
   const { data: achData } = useSWR<{ tier: "Bronze" | "Silver" | "Gold" | "Platinum" }>(
     user ? "/api/achievements" : null
   );
   const unreadCount = notifData?.unreadCount ?? 0;
+  const recentNotifs = (notifData?.notifications ?? []).slice(0, 4);
   const userTier = achData?.tier ?? "Bronze";
+  const pageTitle = getActivePageLabel(pathname, t);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setNotifOpen(false);
+        setAvatarOpen(false);
+      }
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (notifWrapRef.current && !notifWrapRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+      if (avatarWrapRef.current && !avatarWrapRef.current.contains(target)) {
+        setAvatarOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onClickOutside);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onClickOutside);
+    };
   }, []);
 
   async function handleSignOut() {
+    setAvatarOpen(false);
     await signOut();
     router.push("/login");
   }
 
   return (
     <div className="min-h-dvh flex bg-[var(--ea-bg)] text-[var(--ea-ink)]">
-      {/* Desktop Left Sidebar */}
+      {/* Desktop Left Sidebar (72px collapsed rail with tooltips + unique 16px Heroicons outline) */}
       <aside
         aria-label="Primary navigation"
         className={cn(
-          "hidden lg:flex flex-col shrink-0 border-r border-[var(--ea-divider)] bg-[var(--ea-surface)] transition-[width] duration-200",
-          collapsed ? "w-[76px]" : "w-[260px]"
+          "relative hidden lg:flex flex-col shrink-0 border-r border-[var(--ea-divider)] bg-[var(--ea-surface)] transition-[width] duration-200",
+          collapsed ? "w-[72px]" : "w-[260px]"
         )}
       >
         <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--ea-divider)]">
@@ -155,67 +262,142 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="EasyAssets Dashboard"
             className="rounded-[var(--ea-radius-sm)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
           >
-            <EasyAssetsLogo showWordmark={!collapsed} size={32} />
+            <EasyAssetsLogo showWordmark={!collapsed} size={30} />
           </Link>
-          <button
+          <motion.button
             type="button"
-            onClick={() => setCollapsed((c) => !c)}
+            onClick={() => {
+              setCollapsed((c) => !c);
+              setHoveredTip(null);
+            }}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+            {...iconButtonMotion}
+            className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
           >
-            <MaterialIcon name={collapsed ? "chevron_right" : "chevron_left"} size={20} />
-          </button>
+            {collapsed ? (
+              <ChevronRightIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <ChevronLeftIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            )}
+          </motion.button>
         </div>
 
+        {/* Tooltip Overlay for Collapsed 72px Rail */}
+        <AnimatePresence>
+          {collapsed && hoveredTip ? (
+            <motion.div
+              key={hoveredTip.label}
+              role="tooltip"
+              initial={enabled ? { opacity: 0, x: -4, scale: 0.96 } : false}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={enabled ? { opacity: 0, x: -3, scale: 0.96 } : { opacity: 0 }}
+              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+              style={{ top: hoveredTip.top }}
+              className="pointer-events-none fixed left-[80px] z-50 -translate-y-1/2 whitespace-nowrap rounded-[var(--ea-radius-sm)] ea-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-[var(--ea-ink)]"
+            >
+              {hoveredTip.label}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
         <LayoutGroup id="ea-sidebar-nav">
-          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-            {SIDEBAR_GROUPS.map((group) => (
-              <div key={group.groupKey} className="space-y-1">
-                {!collapsed ? (
-                  <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
-                    {t(group.groupKey)}
-                  </p>
-                ) : null}
-                {group.items.map((item) => {
-                  const active =
-                    pathname === item.href ||
-                    (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      title={collapsed ? t(item.labelKey) : undefined}
-                      className={cn(
-                        "group relative flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-xs font-medium transition-colors duration-150",
-                        "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
-                        active
-                          ? "text-[var(--ea-ink)] font-semibold"
-                          : "text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]"
-                      )}
-                    >
-                      {active ? (
-                        <motion.span
-                          layoutId={reduced ? undefined : "ea-sidebar-active"}
-                          transition={MOTION.springs.snappy}
-                          className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-border-strong)] shadow-[var(--ea-elev-3)]"
+          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-[var(--space-5)]">
+            {SIDEBAR_GROUPS.map((group) => {
+              const isGroupExpanded = !group.collapsible || moreToolsOpen || moreToolsActive || collapsed;
+              return (
+                <div key={group.groupKey} className="space-y-1">
+                  {!collapsed ? (
+                    group.collapsible ? (
+                      <button
+                        type="button"
+                        onClick={() => setMoreToolsOpen((o) => !o)}
+                        aria-expanded={moreToolsOpen || moreToolsActive}
+                        className="flex w-full items-center justify-between px-3 py-1 ea-eyebrow text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] rounded-[var(--ea-radius-sm)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                      >
+                        <span>{t(group.groupKey)}</span>
+                        <ChevronDownIcon
+                          className={cn(
+                            "h-3.5 w-3.5 transition-transform duration-150",
+                            isGroupExpanded && "rotate-180"
+                          )}
+                          strokeWidth={1.5}
+                          aria-hidden="true"
                         />
-                      ) : null}
-                      <MaterialIcon
-                        name={item.icon}
-                        size={20}
-                        className={cn(
-                          "relative z-10 transition-transform duration-150 group-hover:translate-x-0.5",
-                          active ? "text-[var(--ea-primary-text)]" : "text-current"
-                        )}
-                      />
-                      {!collapsed ? (
-                        <span className="relative z-10 truncate">{t(item.labelKey)}</span>
-                      ) : null}
-                    </Link>
-                  );
-                })}
-              </div>
-            ))}
+                      </button>
+                    ) : (
+                      <p className="px-3 ea-eyebrow text-[var(--ea-ink-muted)]">
+                        {t(group.groupKey)}
+                      </p>
+                    )
+                  ) : (
+                    <div className="mx-3 my-2 h-px bg-[var(--ea-divider)]" aria-hidden="true" />
+                  )}
+
+                  {isGroupExpanded
+                    ? group.items.map((item) => {
+                        const active =
+                          pathname === item.href ||
+                          (item.href !== "/dashboard" && pathname.startsWith(`${item.href}/`));
+                        const itemLabel = t(item.labelKey);
+                        const NavIcon = item.Icon;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            aria-label={collapsed ? itemLabel : undefined}
+                            onMouseEnter={(e) => {
+                              if (!collapsed) return;
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setHoveredTip({ label: itemLabel, top: rect.top + rect.height / 2 });
+                            }}
+                            onMouseLeave={() => setHoveredTip(null)}
+                            onFocus={(e) => {
+                              if (!collapsed) return;
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setHoveredTip({ label: itemLabel, top: rect.top + rect.height / 2 });
+                            }}
+                            onBlur={() => setHoveredTip(null)}
+                            className={cn(
+                              "group relative flex items-center gap-3 rounded-[var(--radius-control)] py-2 text-xs font-medium transition-colors duration-150",
+                              collapsed ? "justify-center px-2" : "px-3",
+                              "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+                              active
+                                ? "text-[var(--ea-ink)] font-semibold"
+                                : "text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]"
+                            )}
+                          >
+                            {active ? (
+                              <motion.span
+                                layoutId={enabled ? "ea-sidebar-active" : undefined}
+                                transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                                className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-border-strong)] shadow-[var(--shadow-soft)]"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary"
+                                />
+                              </motion.span>
+                            ) : null}
+                            <motion.span
+                              whileHover={enabled ? NAV_ICON_HOVER : undefined}
+                              className={cn(
+                                "relative z-10 inline-flex shrink-0 items-center justify-center transition-transform duration-150",
+                                enabled && "group-hover:scale-[1.08] group-hover:-rotate-4",
+                                active ? "text-[var(--ea-primary-text)] brightness-110" : "text-current"
+                              )}
+                            >
+                              <NavIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                            </motion.span>
+                            {!collapsed ? (
+                              <span className="relative z-10 truncate">{itemLabel}</span>
+                            ) : null}
+                          </Link>
+                        );
+                      })
+                    : null}
+                </div>
+              );
+            })}
           </nav>
         </LayoutGroup>
 
@@ -224,9 +406,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="px-2 py-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">{user.name}</p>
-                <span className="shrink-0 rounded-[var(--radius-pill)] border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-primary-text)]">
+                <Badge tone="primary" dot={false}>
                   {userTier}
-                </span>
+                </Badge>
               </div>
               <p className="truncate text-[11px] text-[var(--ea-ink-muted)]">{user.email}</p>
             </div>
@@ -235,9 +417,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={handleSignOut}
-              className="flex w-full items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-2 text-xs font-medium text-[var(--ea-rose-text)] hover:bg-accent-rose/10 active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+              aria-label={collapsed ? t("common.signOut") : undefined}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-[var(--radius-control)] py-2 text-xs font-medium text-[var(--ea-rose-text)] hover:bg-accent-rose/10 active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer",
+                collapsed ? "justify-center px-2" : "px-3"
+              )}
             >
-              <MaterialIcon name="logout" size={20} />
+              <ArrowRightStartOnRectangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
               {!collapsed ? <span>{t("common.signOut")}</span> : null}
             </button>
           ) : (
@@ -245,7 +431,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href="/login"
               className="flex w-full h-10 items-center justify-center rounded-[var(--radius-control)] bg-primary px-3 text-xs font-semibold text-white hover:brightness-110 focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
             >
-              {collapsed ? "In" : "Sign in"}
+              {collapsed ? "In" : t("landing.signIn")}
             </Link>
           )}
         </div>
@@ -253,19 +439,25 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main Content Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky L3 Glass Top Bar */}
-        <header className="sticky top-0 z-30 h-16 ea-glass border-b border-[var(--ea-divider)] px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        {/* Sticky Top Bar grouped into Workspace Command | Primary Action | Display Controls | Account */}
+        <header className="sticky top-0 z-30 h-16 ea-glass border-b border-[var(--ea-divider)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <Link href="/dashboard" className="lg:hidden shrink-0" aria-label="EasyAssets">
-              <EasyAssetsLogo showWordmark={false} size={30} />
+              <EasyAssetsLogo showWordmark={false} size={28} />
             </Link>
+            <span className="truncate font-heading text-sm font-semibold text-[var(--ea-ink)]">
+              {pageTitle}
+            </span>
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="flex min-w-0 flex-1 sm:flex-none items-center gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 sm:px-3 h-10 text-xs text-[var(--ea-ink-muted)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer sm:min-w-[260px] max-w-[220px] sm:max-w-none"
+              aria-label="Open command palette"
+              className="ml-auto sm:ml-2 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 h-9 text-xs text-[var(--ea-ink-muted)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer sm:min-w-[200px] md:min-w-[240px]"
             >
-              <MaterialIcon name="search" size={20} />
-              <span className="truncate flex-1 text-left">Search or jump...</span>
+              <MagnifyingGlassIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span className="hidden sm:inline truncate flex-1 text-left">
+                {t("nav.searchPlaceholder")}
+              </span>
               <kbd className="hidden sm:inline-block rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-1.5 py-0.5 text-[10px] font-semibold">
                 ⌘K
               </kbd>
@@ -276,131 +468,299 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Button
               size="sm"
               onClick={() => setQuickAddOpen(true)}
-              leftIcon={<MaterialIcon name="add" size={20} />}
-              className="hidden sm:inline-flex"
+              leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+              className="hidden md:inline-flex"
             >
-              Log Entry
+              {t("nav.logEntry")}
             </Button>
 
-            <select
-              aria-label="Base currency"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              className="h-10 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 text-xs font-semibold text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
-            >
-              {SUPPORTED_CURRENCIES.map((code) => (
-                <option key={code} value={code}>
-                  {CURRENCY_CATALOG[code].symbol} {code}
-                </option>
-              ))}
-            </select>
+            {/* Grouped Display Controls Capsule (Currency + Privacy + Theme) */}
+            <div className="flex items-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-0.5 divide-x divide-[var(--ea-divider)]">
+              <select
+                aria-label="Base currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="h-8 bg-transparent px-2 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none cursor-pointer tabular-nums"
+              >
+                {SUPPORTED_CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    {CURRENCY_CATALOG[code].symbol} {code}
+                  </option>
+                ))}
+              </select>
 
-            <button
-              type="button"
-              onClick={() => setLocale(locale === "en" ? "bn" : "en")}
-              aria-label="Switch language"
-              className="hidden sm:inline-flex h-10 items-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 text-xs font-semibold text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
-            >
-              {locale === "en" ? "EN" : "বাং"}
-            </button>
+              <motion.button
+                type="button"
+                onClick={() => setPrivacyMode(!privacyMode)}
+                aria-label={privacyMode ? "Reveal amounts" : "Hide amounts"}
+                {...iconButtonMotion}
+                className="flex h-8 w-8 items-center justify-center text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+              >
+                {privacyMode ? (
+                  <EyeSlashIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <EyeIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                )}
+              </motion.button>
 
-            <button
-              type="button"
-              onClick={() => setPrivacyMode(!privacyMode)}
-              aria-label={privacyMode ? "Reveal amounts" : "Hide amounts"}
-              className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
-            >
-              <MaterialIcon name={privacyMode ? "visibility_off" : "visibility"} size={20} />
-            </button>
+              <motion.button
+                type="button"
+                onClick={(e) => toggleTheme(e)}
+                aria-label="Toggle color theme"
+                {...iconButtonMotion}
+                className="hidden sm:flex h-8 w-8 items-center justify-center text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+              >
+                {theme === "dark" ? (
+                  <SunIcon className="h-4 w-4 text-[var(--ea-amber-text)]" strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <MoonIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                )}
+              </motion.button>
+            </div>
 
-            <Link
-              href="/notifications"
-              aria-label="Notifications"
-              className="relative flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors"
-            >
-              <MaterialIcon name="notifications" size={20} />
-              {unreadCount > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-[var(--radius-pill)] bg-accent-rose px-1 text-[10px] font-bold text-white tabular-nums">
-                  {unreadCount}
-                </span>
-              ) : null}
-            </Link>
+            {/* Notifications Popover */}
+            <div ref={notifWrapRef} className="relative">
+              <motion.button
+                type="button"
+                onClick={() => {
+                  setAvatarOpen(false);
+                  setNotifOpen((o) => !o);
+                }}
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
+                {...iconButtonMotion}
+                className="relative flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+              >
+                <BellIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                {unreadCount > 0 ? (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-rose" />
+                ) : null}
+              </motion.button>
 
-            <button
-              type="button"
-              onClick={(e) => toggleTheme(e)}
-              aria-label="Toggle color theme"
-              className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
-            >
-              <MaterialIcon
-                name={theme === "dark" ? "light_mode" : "dark_mode"}
-                size={20}
-                className={theme === "dark" ? "text-[var(--ea-amber-text)]" : ""}
-              />
-            </button>
+              <AnimatePresence>
+                {notifOpen ? (
+                  <motion.div
+                    initial={enabled ? { opacity: 0, y: 6, scale: 0.97 } : false}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={enabled ? { opacity: 0, y: 4, scale: 0.97 } : { opacity: 0 }}
+                    transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                    className="absolute right-0 mt-2 w-72 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3.5 space-y-3 z-50"
+                  >
+                    <div className="flex items-center justify-between border-b border-[var(--ea-divider)] pb-2">
+                      <span className="text-xs font-semibold text-[var(--ea-ink)]">Notifications</span>
+                      <span className="text-[11px] font-semibold tabular-nums text-[var(--ea-primary-text)]">
+                        {unreadCount} unread
+                      </span>
+                    </div>
+                    {recentNotifs.length === 0 ? (
+                      <p className="py-3 text-center text-xs text-[var(--ea-ink-muted)]">
+                        All ledger alerts reviewed.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                        {recentNotifs.map((n) => (
+                          <div
+                            key={n.id}
+                            className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 py-2 text-xs"
+                          >
+                            <p className="font-semibold text-[var(--ea-ink)]">{n.title}</p>
+                            {n.message ? (
+                              <p className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5">
+                                {n.message}
+                              </p>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <Link
+                      href="/notifications"
+                      onClick={() => setNotifOpen(false)}
+                      className="block text-center text-xs font-semibold text-[var(--ea-primary-text)] hover:underline pt-1"
+                    >
+                      Open Notification Center →
+                    </Link>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+
+            {/* Avatar Menu Popover */}
+            <div ref={avatarWrapRef} className="relative">
+              <motion.button
+                type="button"
+                onClick={() => {
+                  setNotifOpen(false);
+                  setAvatarOpen((o) => !o);
+                }}
+                aria-label="Account menu"
+                aria-expanded={avatarOpen}
+                {...iconButtonMotion}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] font-heading text-xs font-bold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+              >
+                {getInitials(user?.name)}
+              </motion.button>
+
+              <AnimatePresence>
+                {avatarOpen ? (
+                  <motion.div
+                    initial={enabled ? { opacity: 0, y: 6, scale: 0.97 } : false}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={enabled ? { opacity: 0, y: 4, scale: 0.97 } : { opacity: 0 }}
+                    transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                    className="absolute right-0 mt-2 w-60 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3 space-y-2 z-50"
+                  >
+                    <div className="border-b border-[var(--ea-divider)] pb-2.5 px-1">
+                      <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">
+                        {user ? user.name : "Guest Preview"}
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--ea-ink-muted)]">
+                        {user ? `${user.email} · ${userTier}` : "Read-only sample workspace"}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocale(locale === "en" ? "bn" : "en");
+                      }}
+                      className="flex w-full items-center justify-between rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                    >
+                      <span>{t("common.language")}</span>
+                      <span className="font-semibold text-[var(--ea-primary-text)]">
+                        {locale === "en" ? "English → বাং" : "বাংলা → EN"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => toggleTheme(e)}
+                      className="flex w-full items-center justify-between rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                    >
+                      <span>{t("common.theme")}</span>
+                      <span className="font-semibold text-[var(--ea-ink-secondary)]">
+                        {theme === "dark" ? t("common.dark") : t("common.light")}
+                      </span>
+                    </button>
+
+                    <Link
+                      href="/settings"
+                      onClick={() => setAvatarOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]"
+                    >
+                      <Cog6ToothIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{t("nav.settings")}</span>
+                    </Link>
+
+                    <div className="border-t border-[var(--ea-divider)] pt-1.5">
+                      {user ? (
+                        <button
+                          type="button"
+                          onClick={handleSignOut}
+                          className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-semibold text-[var(--ea-rose-text)] hover:bg-accent-rose/10 cursor-pointer"
+                        >
+                          <ArrowRightStartOnRectangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                          <span>{t("common.signOut")}</span>
+                        </button>
+                      ) : (
+                        <Link
+                          href="/login"
+                          onClick={() => setAvatarOpen(false)}
+                          className="flex w-full items-center justify-center rounded-[var(--radius-control)] bg-primary py-2 text-xs font-semibold text-white"
+                        >
+                          {t("landing.signIn")}
+                        </Link>
+                      )}
+                    </div>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
           </div>
         </header>
 
         {/* Page Main Content */}
         <main
           id="main-content"
-          className="flex-1 min-w-0 mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 pb-24 lg:pb-10"
+          className="flex-1 min-w-0 mx-auto w-full max-w-7xl px-4 py-[var(--space-8)] sm:px-6 lg:px-8 pb-28 lg:pb-10"
         >
           <PwaInstallPrompt />
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav
-        aria-label="Mobile navigation"
-        className="lg:hidden fixed inset-x-0 bottom-0 z-30 ea-glass border-t border-[var(--ea-divider)] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1"
+      {/* Persistent Mobile Quick-Add FAB */}
+      <motion.button
+        type="button"
+        {...iconButtonMotion}
+        onClick={() => setQuickAddOpen(true)}
+        aria-label="Quick add transaction"
+        className="lg:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-[var(--ea-primary-glow)] hover:brightness-110 focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
       >
-        {MOBILE_TABS.map((tab) => {
-          const active = pathname === tab.href;
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={cn(
-                "flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold transition-colors",
-                "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
-                active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
-              )}
-            >
-              <MaterialIcon name={tab.icon} size={20} />
-              <span>{tab.label}</span>
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
-        >
-          <MaterialIcon name="menu" size={20} />
-          <span>More</span>
-        </button>
-      </nav>
+        <PlusIcon className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
+      </motion.button>
 
-      {/* Mobile Slide-Up Menu */}
+      {/* Mobile Bottom Tab Bar with spring active indicator & safe-area inset */}
+      <LayoutGroup id="ea-mobile-tab-bar">
+        <nav
+          aria-label="Mobile navigation"
+          className="lg:hidden fixed inset-x-0 bottom-0 z-30 ea-glass border-t border-[var(--ea-divider)] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1"
+        >
+          {MOBILE_TABS.map((tab) => {
+            const active = pathname === tab.href;
+            const TabIcon = tab.Icon;
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={cn(
+                  "relative flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold transition-colors",
+                  "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+                  active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
+                )}
+              >
+                {active ? (
+                  <motion.span
+                    layoutId={enabled ? "ea-mobile-active-tab" : undefined}
+                    transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                    className="absolute inset-x-2 top-0.5 h-[3px] rounded-full bg-primary"
+                  />
+                ) : null}
+                <TabIcon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+                <span>{t(tab.labelKey)}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label={t("nav.mobileMore")}
+            className="flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+          >
+            <Bars3Icon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+            <span>{t("nav.mobileMore")}</span>
+          </button>
+        </nav>
+      </LayoutGroup>
+
+      {/* Mobile Slide-Up More Sheet */}
       <BottomSheet
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        title="EasyAssets Modules"
-        subtitle="Jump to any financial workspace"
+        title={t("nav.modulesTitle")}
+        subtitle={t("nav.modulesSubtitle")}
       >
         <div className="space-y-5">
           <div className="flex items-center justify-between gap-2">
             <Button
               size="sm"
-              leftIcon={<MaterialIcon name="add" size={20} />}
+              leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
               onClick={() => {
                 setMobileMenuOpen(false);
                 setQuickAddOpen(true);
               }}
             >
-              Quick Log Entry
+              {t("nav.logEntry")}
             </Button>
             <Button
               size="sm"
@@ -412,16 +772,20 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           {SIDEBAR_GROUPS.map((group) => (
             <div key={group.groupKey} className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+              <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
                 {t(group.groupKey)}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {group.items.map((item) => {
                   const active = pathname === item.href;
+                  const ItemIcon = item.Icon;
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
+                      prefetch
+                      onMouseEnter={() => router.prefetch(item.href)}
+                      onFocus={() => router.prefetch(item.href)}
                       onClick={() => setMobileMenuOpen(false)}
                       className={cn(
                         "flex items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs font-medium min-h-11 transition-colors",
@@ -430,10 +794,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                           : "bg-[var(--ea-surface)] text-[var(--ea-ink)] border-[var(--ea-border)] hover:bg-[var(--ea-surface-hover)]"
                       )}
                     >
-                      <MaterialIcon
-                        name={item.icon}
-                        size={20}
-                        className={active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)]"}
+                      <ItemIcon
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)]"
+                        )}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
                       />
                       <span className="truncate">{t(item.labelKey)}</span>
                     </Link>
@@ -445,7 +812,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </BottomSheet>
 
-      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        onQuickAdd={() => setQuickAddOpen(true)}
+      />
       <QuickAddModal open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
     </div>
   );

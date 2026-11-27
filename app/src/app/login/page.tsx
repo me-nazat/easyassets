@@ -4,10 +4,10 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startAuthentication } from "@simplewebauthn/browser";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch, ClientApiError } from "@/lib/client-api";
-import { errorShakeVariants, resolveMotionVariant, riseIn } from "@/lib/motion";
+import { errorShakeVariants, riseIn, useMotionSafe } from "@/lib/motion";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -18,7 +18,7 @@ import { toast } from "@/components/ui/Toast";
 
 export default function LoginPage() {
   const router = useRouter();
-  const reduced = useReducedMotion();
+  const { enabled, variants } = useMotionSafe();
   const { refreshUser, enterGuestMode, t } = useApp();
 
   const [email, setEmail] = useState("");
@@ -109,9 +109,9 @@ export default function LoginPage() {
       />
 
       <motion.div
-        variants={resolveMotionVariant(riseIn, reduced, "opacity")}
-        initial="hidden"
-        animate="visible"
+        variants={variants(riseIn)}
+        initial={enabled ? "hidden" : false}
+        animate={enabled ? "visible" : { opacity: 1, y: 0 }}
         className="relative z-10 w-full max-w-md space-y-6"
       >
         <div className="flex flex-col items-center text-center space-y-2">
@@ -137,8 +137,8 @@ export default function LoginPage() {
           <motion.form
             key={`login-form-${shakeCount}`}
             onSubmit={handleSubmit}
-            variants={reduced ? undefined : errorShakeVariants}
-            initial={shakeCount > 0 && !reduced ? "shake" : "idle"}
+            variants={enabled ? errorShakeVariants : undefined}
+            initial={shakeCount > 0 && enabled ? "shake" : "idle"}
             animate="idle"
             className="space-y-4"
           >

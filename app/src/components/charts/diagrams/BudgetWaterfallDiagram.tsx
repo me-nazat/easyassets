@@ -1,16 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import {
   computeNiceAxisDomain,
   computeNiceTicks,
   formatChartCurrencyTick,
 } from "@/lib/chart-format";
+import { CHART_DURATIONS, CHART_EASE } from "@/lib/chart-motion";
 import { formatCurrency } from "@/lib/currency";
 import { deriveBudgetWaterfallData } from "@/lib/diagram-data";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
-import { ChartFrame, ChartTooltipCard, useChartTheme } from "@/components/charts/kit";
+import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
+import { ChartFrame, FloatingChartTooltip, useChartTheme } from "@/components/charts/kit";
 
 export function BudgetWaterfallDiagram({
   monthlyIncome,
@@ -27,9 +28,16 @@ export function BudgetWaterfallDiagram({
   error?: string;
   onRetry?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const theme = useChartTheme();
+  const containerRef = useRef<HTMLDivElement>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [cursorPt, setCursorPt] = useState<{ x: number; y: number; w: number; h: number }>({
+    x: 420,
+    y: 48,
+    w: 700,
+    h: 264,
+  });
 
   const waterfall = useMemo(
     () => deriveBudgetWaterfallData({ monthlyIncome, budgets }),
@@ -80,12 +88,28 @@ export function BudgetWaterfallDiagram({
       isEmpty={waterfall.isEmpty}
       onRetry={onRetry}
       skeletonKind="waterfall"
+      emptyIllustration="budgets"
       emptyTitle="Configure budgets to see cash-flow deductions"
       emptyHint="Add category guardrails below to inspect how period income steps down into net savings."
+      emptyActionLabel="Create a budget"
+      emptyActionHref="/budget"
       ariaLabel={`Budget waterfall bridge starting from ${formatCurrency(waterfall.totalIncome, currency)} down to ${formatCurrency(waterfall.netRemaining, currency)} net remaining`}
       dataTable={dataTable}
     >
-      <div className="relative">
+      <div
+        ref={containerRef}
+        className="relative"
+        onMouseMove={(e) => {
+          const rect = containerRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          setCursorPt({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            w: rect.width,
+            h: rect.height,
+          });
+        }}
+      >
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
           className="h-[264px] w-full overflow-visible"
@@ -112,6 +136,7 @@ export function BudgetWaterfallDiagram({
                   textAnchor="end"
                   fill={theme.inkMuted}
                   fontSize="11"
+                  className="tabular-nums"
                 >
                   {formatChartCurrencyTick(tick, currency)}
                 </text>
@@ -119,7 +144,7 @@ export function BudgetWaterfallDiagram({
             );
           })}
 
-          {/* Step connector hairlines & floating bars */}
+          {/* Step connector hairlines & floating bars animating left -> right */}
           {waterfall.steps.map((step, idx) => {
             const cx = padL + idx * stepBand + stepBand / 2;
             const x = cx - barW / 2;
@@ -141,14 +166,25 @@ export function BudgetWaterfallDiagram({
             return (
               <g key={step.id}>
                 {nextStep ? (
-                  <line
+                  <motion.line
                     x1={x + barW}
                     x2={padL + (idx + 1) * stepBand + stepBand / 2 - barW / 2}
                     y1={mapY(step.baselineEnd)}
                     y2={mapY(step.baselineEnd)}
                     stroke={theme.borderStrong}
-                    strokeDasharray="3 3"
-                    strokeWidth={1}
+                    strokeWidth={1.25}
+                    initial={enabled ? { pathLength: 0, opacity: 0.25 } : false}
+                    whileInView={{ pathLength: 1, opacity: 1 }}
+                    viewport={{ once: true, amount: 0.15 }}
+                    transition={
+                      enabled
+                        ? {
+                            duration: 0.24,
+                            delay: idx * 0.055 + 0.14,
+                            ease: CHART_EASE,
+                          }
+                        : INSTANT_TRANSITION
+                    }
                   />
                 ) : null}
                 <motion.rect
@@ -159,17 +195,17 @@ export function BudgetWaterfallDiagram({
                   rx={5}
                   fill={barColor}
                   fillOpacity={dimmed ? 0.4 : isActive ? 1 : 0.88}
-                  initial={reduced ? false : { scaleY: 0 }}
+                  initial={enabled ? { scaleY: 0 } : false}
                   whileInView={{ scaleY: 1 }}
                   viewport={{ once: true, amount: 0.15 }}
                   transition={
-                    reduced
-                      ? INSTANT_TRANSITION
-                      : {
-                          duration: MOTION.durations.large,
-                          delay: idx * MOTION.stagger.cards,
-                          ease: MOTION.easings.emphasized,
+                    enabled
+                      ? {
+                          duration: CHART_DURATIONS.barGrowSec,
+                          delay: idx * 0.055,
+                          ease: CHART_EASE,
                         }
+                      : INSTANT_TRANSITION
                   }
                   style={{
                     transformOrigin: `${cx}px ${step.delta >= 0 ? yBot : yTop}px`,
@@ -190,6 +226,7 @@ export function BudgetWaterfallDiagram({
                   fill={step.kind === "overspent" ? theme.roseText : theme.inkSecondary}
                   fontSize="10"
                   fontWeight="600"
+                  className="tabular-nums"
                 >
                   {formatChartCurrencyTick(step.delta, currency)}
                 </text>
@@ -207,34 +244,44 @@ export function BudgetWaterfallDiagram({
           })}
         </svg>
 
-        {activeStep ? (
-          <div className="pointer-events-none absolute top-2 right-3 z-20">
-            <ChartTooltipCard
-              header={activeStep.label}
-              rows={[
-                {
-                  key: "step",
-                  label: activeStep.kind === "income" ? "Starting Pool" : activeStep.kind === "net" ? "Net Balance" : "Step Outflow",
-                  value: formatCurrency(activeStep.delta, currency, {
-                    showSign: activeStep.kind !== "income" && activeStep.kind !== "net",
-                  }),
-                  color:
-                    activeStep.kind === "overspent"
-                      ? theme.rose
-                      : activeStep.kind === "net"
-                        ? theme.emerald
-                        : theme.primary,
-                },
-                {
-                  key: "running",
-                  label: "Running Balance",
-                  value: formatCurrency(activeStep.baselineEnd, currency),
-                  color: theme.inkMuted,
-                },
-              ]}
-            />
-          </div>
-        ) : null}
+        <FloatingChartTooltip
+          visible={Boolean(activeStep)}
+          x={cursorPt.x}
+          y={cursorPt.y}
+          containerWidth={cursorPt.w}
+          containerHeight={cursorPt.h}
+          header={activeStep?.label}
+          rows={
+            activeStep
+              ? [
+                  {
+                    key: "step",
+                    label:
+                      activeStep.kind === "income"
+                        ? "Starting Pool"
+                        : activeStep.kind === "net"
+                          ? "Net Balance"
+                          : "Step Outflow",
+                    value: formatCurrency(activeStep.delta, currency, {
+                      showSign: activeStep.kind !== "income" && activeStep.kind !== "net",
+                    }),
+                    color:
+                      activeStep.kind === "overspent"
+                        ? theme.rose
+                        : activeStep.kind === "net"
+                          ? theme.emerald
+                          : theme.primary,
+                  },
+                  {
+                    key: "running",
+                    label: "Running Balance",
+                    value: formatCurrency(activeStep.baselineEnd, currency),
+                    color: theme.inkMuted,
+                  },
+                ]
+              : []
+          }
+        />
       </div>
     </ChartFrame>
   );

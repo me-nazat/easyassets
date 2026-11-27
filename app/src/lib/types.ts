@@ -69,6 +69,7 @@ export interface DashboardSummary {
   categoryBreakdown: Array<{
     category: string;
     amount: number;
+    prevAmount?: number;
     share: number;
   }>;
   monthlyTrends: Array<{

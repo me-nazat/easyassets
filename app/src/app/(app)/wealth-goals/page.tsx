@@ -1,5 +1,5 @@
-import GoalsPage from "../goals/page";
+import { redirect } from "next/navigation";
 
-export default function WealthGoalsPage() {
-  return <GoalsPage />;
+export default function WealthGoalsRedirectPage() {
+  redirect("/goals");
 }

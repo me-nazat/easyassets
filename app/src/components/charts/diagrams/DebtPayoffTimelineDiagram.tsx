@@ -12,16 +12,22 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useReducedMotion } from "framer-motion";
 import {
   computeNiceAxisDomain,
   computeNiceTicks,
   formatChartCurrencyTick,
 } from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
+import { CHART_DURATIONS, resolveRechartsAnimation } from "@/lib/chart-motion";
 import { deriveDebtComparisonData } from "@/lib/diagram-data";
-import { MOTION } from "@/lib/motion";
-import { ChartFrame, ChartLegend, ChartTooltip, useChartTheme } from "@/components/charts/kit";
+import { useMotionSafe } from "@/lib/motion";
+import {
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  getRechartsTooltipWrapperStyle,
+  useChartTheme,
+} from "@/components/charts/kit";
 
 export function DebtPayoffTimelineDiagram({
   debts,
@@ -40,7 +46,7 @@ export function DebtPayoffTimelineDiagram({
   error?: string;
   onRetry?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const theme = useChartTheme();
 
   const comparison = useMemo(
@@ -103,8 +109,11 @@ export function DebtPayoffTimelineDiagram({
       isEmpty={comparison.isEmpty}
       onRetry={onRetry}
       skeletonKind="area"
+      emptyIllustration="debts"
       emptyTitle="No active debt payoff curve yet"
       emptyHint="Add your loans or cards below to model Avalanche vs Snowball payoff milestones."
+      emptyActionLabel="Add a debt"
+      emptyActionHref="/debts"
       legend={
         <ChartLegend
           items={[
@@ -148,6 +157,8 @@ export function DebtPayoffTimelineDiagram({
             />
             <RechartsTooltip
               isAnimationActive={false}
+              allowEscapeViewBox={{ x: false, y: false }}
+              wrapperStyle={getRechartsTooltipWrapperStyle(enabled)}
               cursor={{ stroke: theme.borderStrong, strokeDasharray: "4 4", strokeWidth: 1 }}
               content={(tipProps) => (
                 <ChartTooltip
@@ -173,9 +184,7 @@ export function DebtPayoffTimelineDiagram({
                   strokeWidth={1.75}
                   fill={col}
                   fillOpacity={0.22}
-                  isAnimationActive={!reduced}
-                  animationDuration={MOTION.durationsMs.chart}
-                  animationEasing="ease-out"
+                  {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
                 />
               );
             })}
@@ -189,8 +198,7 @@ export function DebtPayoffTimelineDiagram({
               strokeWidth={2}
               strokeDasharray="5 4"
               dot={false}
-              isAnimationActive={!reduced}
-              animationDuration={MOTION.durationsMs.hero}
+              {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs + 120)}
             />
 
             {/* Individual debt payoff markers + Debt-Free flag */}

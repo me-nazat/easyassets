@@ -1,9 +1,10 @@
 "use client";
 
 import { useId } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { MOTION } from "@/lib/motion";
+import { motion } from "framer-motion";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { useTactileProps } from "./motion-primitives";
 
 export interface ToggleProps {
   checked: boolean;
@@ -24,7 +25,8 @@ export function Toggle({
 }: ToggleProps) {
   const autoId = useId();
   const toggleId = id ?? autoId;
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const chipTap = useTactileProps("chip", disabled);
 
   return (
     <div className="flex items-center justify-between gap-4">
@@ -50,8 +52,8 @@ export function Toggle({
         role="switch"
         aria-checked={checked}
         disabled={disabled}
-        whileTap={reduced || disabled ? undefined : { scale: 0.94 }}
-        transition={MOTION.springs.snappy}
+        whileTap={chipTap.whileTap}
+        transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
         onClick={() => onChange(!checked)}
         className={cn(
           "group relative inline-flex h-7 w-12 shrink-0 items-center rounded-[var(--radius-pill)] border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer px-1",
@@ -64,7 +66,7 @@ export function Toggle({
       >
         <motion.span
           animate={{ x: checked ? 20 : 0 }}
-          transition={reduced ? { duration: 0 } : MOTION.springs.snappy}
+          transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
           className="inline-block h-5 w-5 rounded-full bg-white shadow-sm"
         />
       </motion.button>

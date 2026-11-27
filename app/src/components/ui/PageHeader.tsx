@@ -26,24 +26,24 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex flex-wrap items-end justify-between gap-4 border-b border-[var(--ea-divider)] pb-6",
+        "flex flex-wrap items-end justify-between gap-[var(--space-4)] border-b border-[var(--ea-divider)] pb-[var(--space-6)]",
         className
       )}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-1.5">
         {eyebrow ? (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-primary-text)]">
+          <p className="ea-eyebrow text-[var(--ea-primary-text)]">
             {eyebrow}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-heading text-2xl font-semibold tracking-[-0.02em] leading-tight text-[var(--ea-ink)]">
+          <h1 className="font-heading text-[length:var(--text-title)] leading-[1.15] font-bold tracking-[-0.02em] text-[var(--ea-ink)]">
             {title}
           </h1>
           {badge}
         </div>
         {subtitle ? (
-          <p className="text-sm text-[var(--ea-ink-muted)] leading-relaxed max-w-[70ch]">
+          <p className="text-[length:var(--text-body)] text-[var(--ea-ink-secondary)] leading-relaxed max-w-[70ch]">
             {subtitle}
           </p>
         ) : null}

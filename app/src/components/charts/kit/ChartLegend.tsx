@@ -1,7 +1,8 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { motion } from "framer-motion";
+import { LEGEND_DOT_HOVER, useTactileProps } from "@/components/ui/motion-primitives";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ChartLegendItem {
@@ -21,7 +22,9 @@ export function ChartLegend({
   onToggle?: (key: string) => void;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const chipMotion = useTactileProps("chip");
+
   if (items.length === 0) return null;
 
   return (
@@ -42,12 +45,13 @@ export function ChartLegend({
                   type: "button" as const,
                   onClick: () => onToggle?.(item.key),
                   "aria-pressed": item.active,
-                  whileTap: reduced ? undefined : { scale: 0.96 },
-                  transition: reduced ? INSTANT_TRANSITION : MOTION.springs.snappy,
+                  whileHover: chipMotion.whileHover,
+                  whileTap: chipMotion.whileTap,
+                  transition: enabled ? SPRINGS.snappy : INSTANT_TRANSITION,
                 }
               : {})}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 py-1 text-xs font-semibold transition-all duration-200",
+              "group inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border px-2.5 py-1 text-xs font-semibold transition-colors duration-200",
               interactive
                 ? "cursor-pointer focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
                 : "",
@@ -56,8 +60,9 @@ export function ChartLegend({
                 : "border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-muted)] opacity-55 line-through"
             )}
           >
-            <span
-              className="h-2 w-2 shrink-0 rounded-full"
+            <motion.span
+              whileHover={enabled ? LEGEND_DOT_HOVER : undefined}
+              className="h-2 w-2 shrink-0 rounded-full transition-transform duration-150 group-hover:scale-125"
               style={{
                 backgroundColor: item.color,
                 opacity: item.active ? 1 : 0.45,

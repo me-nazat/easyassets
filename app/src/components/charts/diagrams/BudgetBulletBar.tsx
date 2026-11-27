@@ -1,8 +1,8 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { formatCurrency } from "@/lib/currency";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useHydrated, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface BudgetBulletBarProps {
@@ -12,6 +12,8 @@ export interface BudgetBulletBarProps {
   projected?: number;
   currency: string;
   compact?: boolean;
+  staggerDelay?: number;
+  pulseNearLimit?: boolean;
   className?: string;
 }
 
@@ -27,9 +29,12 @@ export function BudgetBulletBar({
   projected,
   currency,
   compact = false,
+  staggerDelay = 0,
+  pulseNearLimit = false,
   className,
 }: BudgetBulletBarProps) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const mounted = useHydrated();
   const safeLimit = Math.max(1, limit);
   const ratio = spent / safeLimit;
   const maxAxis = Math.max(safeLimit * 1.15, spent * 1.08, projected ?? 0);
@@ -41,8 +46,8 @@ export function BudgetBulletBar({
       ? Math.min(98, Math.max(2, (projected / maxAxis) * 100))
       : null;
 
-  const isOver = spent > limit;
-  const isWarn = !isOver && ratio >= 0.85;
+  const isOver = spent >= limit;
+  const isWarn = !isOver && ratio >= 0.75;
   const barToneClass = isOver
     ? "bg-accent-rose"
     : isWarn
@@ -78,17 +83,29 @@ export function BudgetBulletBar({
 
         {/* Animated actual spent fill */}
         <motion.div
-          initial={reduced ? false : { scaleX: 0 }}
+          initial={enabled ? { scaleX: 0 } : false}
           whileInView={{ scaleX: spentWidthPct / 100 }}
           viewport={{ once: true }}
           transition={
-            reduced
-              ? INSTANT_TRANSITION
-              : { duration: MOTION.durations.large, ease: MOTION.easings.emphasized }
+            enabled
+              ? { ...SPRINGS.smooth, delay: staggerDelay }
+              : INSTANT_TRANSITION
           }
           style={{ transformOrigin: "left center" }}
           className={cn("absolute inset-y-0.5 left-0 w-full rounded-r-[3px]", barToneClass)}
         />
+
+        {/* Subtle GPU opacity pulse for >75% amber / >=100% rose thresholds */}
+        {mounted && enabled && pulseNearLimit && (isOver || isWarn) ? (
+          <motion.span
+            aria-hidden="true"
+            initial={{ opacity: 0.1 }}
+            animate={{ opacity: isOver ? [0.15, 0.55, 0.15] : [0.08, 0.35, 0.08] }}
+            transition={{ duration: isOver ? 1.5 : 2.1, repeat: Infinity, ease: MOTION.easings.standard }}
+            style={{ transform: `scaleX(${spentWidthPct / 100})`, transformOrigin: "left center" }}
+            className="pointer-events-none absolute inset-y-0.5 left-0 w-full rounded-r-[3px] bg-white/35"
+          />
+        ) : null}
 
         {/* Crisp Target Limit Tick */}
         <div

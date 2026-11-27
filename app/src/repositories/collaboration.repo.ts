@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   billSplits,
@@ -16,15 +16,22 @@ import {
 export async function listHouseholdsForUser(userId: number) {
   const db = getDb();
   const memberships = await db
-    .select()
+    .select({ householdId: householdMembers.householdId })
     .from(householdMembers)
     .where(eq(householdMembers.userId, userId));
   if (memberships.length === 0) {
-    return db.select().from(households).where(eq(households.userId, userId));
+    return db
+      .select()
+      .from(households)
+      .where(eq(households.userId, userId))
+      .orderBy(desc(households.id));
   }
-  const all = await db.select().from(households).orderBy(desc(households.id));
-  const ids = new Set(memberships.map((m) => m.householdId));
-  return all.filter((h) => h.userId === userId || ids.has(h.id));
+  const memberIds = memberships.map((m) => m.householdId);
+  return db
+    .select()
+    .from(households)
+    .where(or(eq(households.userId, userId), inArray(households.id, memberIds)))
+    .orderBy(desc(households.id));
 }
 
 export async function createHouseholdForUser(input: {
@@ -87,6 +94,10 @@ export async function createHouseholdExpenseForUser(input: {
   category: string;
 }) {
   const db = getDb();
+  const allowedHouseholds = await listHouseholdsForUser(input.userId);
+  if (!allowedHouseholds.some((h) => h.id === input.householdId)) {
+    return null;
+  }
   const rows = await db.insert(householdExpenses).values(input).returning();
   return rows[0];
 }

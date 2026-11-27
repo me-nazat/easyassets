@@ -7,6 +7,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { TableSkeleton } from "@/components/ui/Skeleton";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { Table } from "@/components/ui/Table";
 
 interface AuditRow {
@@ -23,7 +25,7 @@ interface AuditRow {
 
 export default function HistoryAuditPage() {
   const { user } = useApp();
-  const { data } = useSWR<{ logs: AuditRow[] }>(user ? "/api/audit" : null);
+  const { data, isLoading, error, mutate } = useSWR<{ logs: AuditRow[] }>(user ? "/api/audit" : null);
   const logs = data?.logs ?? [];
 
   return (
@@ -36,7 +38,14 @@ export default function HistoryAuditPage() {
         />
       </PageSection>
 
-      {logs.length === 0 ? (
+      {isLoading && !data ? (
+        <TableSkeleton rows={6} />
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load audit trail"}
+          onRetry={() => void mutate()}
+        />
+      ) : logs.length === 0 ? (
         <EmptyState
           illustration="vault"
           icon={<MaterialIcon name="history" size={20} />}
@@ -44,50 +53,52 @@ export default function HistoryAuditPage() {
           description="Financial mutations and security changes are recorded automatically."
         />
       ) : (
-        <Table
-          rows={logs}
-          getRowKey={(r) => r.id}
-          columns={[
-            {
-              key: "action",
-              header: "Action",
-              render: (r) => <Badge tone="primary">{r.action}</Badge>,
-            },
-            {
-              key: "entity",
-              header: "Entity",
-              render: (r) => (
-                <span className="text-xs font-medium">
-                  {r.entityType} #{r.entityId}
-                </span>
-              ),
-            },
-            {
-              key: "hash",
-              header: "Integrity Hash",
-              render: (r) => (
-                <span className="font-mono text-[11px] text-[var(--ea-ink-muted)]">
-                  {r.afterHash.slice(0, 12)}…
-                </span>
-              ),
-            },
-            {
-              key: "ip",
-              header: "IP",
-              render: (r) => <span className="text-xs tabular-nums">{r.ipAddress}</span>,
-            },
-            {
-              key: "ts",
-              header: "Timestamp",
-              align: "right",
-              render: (r) => (
-                <span className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
-                  {r.createdAt.slice(0, 19).replace("T", " ")}
-                </span>
-              ),
-            },
-          ]}
-        />
+        <PageSection stage="table">
+          <Table
+            rows={logs}
+            getRowKey={(r) => r.id}
+            columns={[
+              {
+                key: "action",
+                header: "Action",
+                render: (r) => <Badge tone="primary">{r.action}</Badge>,
+              },
+              {
+                key: "entity",
+                header: "Entity",
+                render: (r) => (
+                  <span className="text-xs font-medium">
+                    {r.entityType} #{r.entityId}
+                  </span>
+                ),
+              },
+              {
+                key: "hash",
+                header: "Integrity Hash",
+                render: (r) => (
+                  <span className="font-mono text-[11px] text-[var(--ea-ink-muted)]">
+                    {r.afterHash.slice(0, 12)}…
+                  </span>
+                ),
+              },
+              {
+                key: "ip",
+                header: "IP",
+                render: (r) => <span className="text-xs tabular-nums">{r.ipAddress}</span>,
+              },
+              {
+                key: "ts",
+                header: "Timestamp",
+                align: "right",
+                render: (r) => (
+                  <span className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                    {r.createdAt.slice(0, 19).replace("T", " ")}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </PageSection>
       )}
     </PageIntro>
   );

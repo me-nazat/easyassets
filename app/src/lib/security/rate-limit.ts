@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api-errors";
 import { getRedisClient } from "@/lib/redis";
 
 interface MemoryWindow {
@@ -74,4 +75,24 @@ export async function checkSlidingRateLimit(
     remaining: Math.max(0, limit - entry.timestamps.length),
     retryAfterSeconds: 0,
   };
+}
+
+/**
+ * Throws a 429 ApiError (with Retry-After metadata) when the sliding-window budget is exceeded.
+ */
+export async function enforceRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  const rl = await checkSlidingRateLimit(key, limit, windowMs);
+  if (!rl.allowed) {
+    throw new ApiError(
+      429,
+      "RATE_LIMITED",
+      `Too many requests. Please wait ${rl.retryAfterSeconds}s and retry.`,
+      { retryAfterSeconds: rl.retryAfterSeconds }
+    );
+  }
+  return rl;
 }

@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import Lenis from "lenis";
+import type Lenis from "lenis";
 
 interface SmoothScrollContextValue {
   scrollTo: (target: string | number | HTMLElement, options?: { offset?: number; immediate?: boolean }) => void;
@@ -62,63 +62,58 @@ export function SmoothScroll({
     if (!isRootController) return;
     if (typeof window === "undefined") return;
 
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (mq.matches) return;
-
-    const lenis = new Lenis({
-      lerp: 0.1,
-      wheelMultiplier: 1,
-      smoothWheel: true,
-      syncTouch: false,
-    });
-    lenisRef.current = lenis;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setActive(true);
-
+    let cancelled = false;
     let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
+    let instance: Lenis | null = null;
+    let removeClick: (() => void) | null = null;
+
+    void import("lenis").then(({ default: LenisCtor }) => {
+      if (cancelled) return;
+      const lenis = new LenisCtor({
+        lerp: 0.1,
+        wheelMultiplier: 1,
+        smoothWheel: true,
+        syncTouch: false,
+      });
+      instance = lenis;
+      lenisRef.current = lenis;
+      setActive(true);
+
+      const raf = (time: number) => {
+        lenis.raf(time);
+        rafId = requestAnimationFrame(raf);
+      };
       rafId = requestAnimationFrame(raf);
-    };
-    rafId = requestAnimationFrame(raf);
 
-    const onAnchorClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      const anchor = target?.closest<HTMLAnchorElement>('a[href^="#"]');
-      if (!anchor) return;
-      const href = anchor.getAttribute("href");
-      if (!href || href.length < 2) return;
-      const dest = document.querySelector<HTMLElement>(href);
-      if (!dest) return;
-      e.preventDefault();
-      lenis.scrollTo(dest, { offset: -80 });
-      window.history.replaceState(null, "", href);
-    };
+      const onAnchorClick = (e: MouseEvent) => {
+        const target = e.target as HTMLElement | null;
+        const anchor = target?.closest<HTMLAnchorElement>('a[href^="#"]');
+        if (!anchor) return;
+        const href = anchor.getAttribute("href");
+        if (!href || href.length < 2) return;
+        const dest = document.querySelector<HTMLElement>(href);
+        if (!dest) return;
+        e.preventDefault();
+        lenis.scrollTo(dest, { offset: -80 });
+        window.history.replaceState(null, "", href);
+      };
 
-    const onReduceChange = (ev: MediaQueryListEvent) => {
-      if (ev.matches) {
-        cancelAnimationFrame(rafId);
-        lenis.destroy();
-        lenisRef.current = null;
-        setActive(false);
-      }
-    };
-
-    document.addEventListener("click", onAnchorClick);
-    mq.addEventListener("change", onReduceChange);
+      document.addEventListener("click", onAnchorClick);
+      removeClick = () => document.removeEventListener("click", onAnchorClick);
+    });
 
     return () => {
-      document.removeEventListener("click", onAnchorClick);
-      mq.removeEventListener("change", onReduceChange);
+      cancelled = true;
+      removeClick?.();
       cancelAnimationFrame(rafId);
-      lenis.destroy();
+      instance?.destroy();
       lenisRef.current = null;
       setActive(false);
     };
   }, [isRootController]);
 
   const scrollTo = useCallback<SmoothScrollContextValue["scrollTo"]>((target, options) => {
-    if (lenisRef.current) {
+    if (lenisRef.current && enabled) {
       lenisRef.current.scrollTo(target, {
         offset: options?.offset ?? -80,
         immediate: options?.immediate,
@@ -126,7 +121,10 @@ export function SmoothScroll({
       return;
     }
     if (typeof window === "undefined") return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced =
+      !enabled ||
+      document.documentElement.dataset.motion === "reduced" ||
+      document.documentElement.dataset.motion === "off";
     const behavior: ScrollBehavior = options?.immediate || reduced ? "auto" : "smooth";
     if (typeof target === "number") {
       window.scrollTo({ top: target, behavior });
@@ -136,7 +134,7 @@ export function SmoothScroll({
     if (!el) return;
     const top = el.getBoundingClientRect().top + window.scrollY + (options?.offset ?? -80);
     window.scrollTo({ top: Math.max(0, top), behavior });
-  }, []);
+  }, [enabled]);
 
   if (parentCtx !== null) {
     return <>{children}</>;

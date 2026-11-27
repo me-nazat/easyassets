@@ -75,12 +75,12 @@ export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: st
   ];
 
   const categoryBreakdown = [
-    { category: "Housing", amount: 32000, share: 34.0 },
-    { category: "Food", amount: 21400, share: 22.7 },
-    { category: "Utilities", amount: 13400, share: 14.2 },
-    { category: "Shopping", amount: 11200, share: 11.9 },
-    { category: "Transport", amount: 9600, share: 10.2 },
-    { category: "Health", amount: 6600, share: 7.0 },
+    { category: "Housing", amount: 32000, prevAmount: 32000, share: 34.0 },
+    { category: "Food", amount: 21400, prevAmount: 24200, share: 22.7 },
+    { category: "Utilities", amount: 13400, prevAmount: 11800, share: 14.2 },
+    { category: "Shopping", amount: 11200, prevAmount: 14600, share: 11.9 },
+    { category: "Transport", amount: 9600, prevAmount: 10900, share: 10.2 },
+    { category: "Health", amount: 6600, prevAmount: 8000, share: 7.0 },
   ];
 
   const liquidCash = 485000;

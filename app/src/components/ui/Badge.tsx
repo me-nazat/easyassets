@@ -16,21 +16,32 @@ const TONE_MAP: Record<BadgeTone, string> = {
     "bg-accent-rose/10 text-[var(--ea-rose-text)] border-accent-rose/25",
 };
 
-const DOT_MAP: Record<BadgeTone, string> = {
-  neutral: "bg-[var(--ea-ink-muted)]",
-  primary: "bg-primary",
-  emerald: "bg-accent-emerald",
-  amber: "bg-accent-amber",
-  rose: "bg-accent-rose",
+const INDICATOR_MAP: Record<BadgeTone, { color: string; shape: string }> = {
+  neutral: { color: "bg-[var(--ea-ink-muted)]", shape: "rounded-full" },
+  primary: { color: "bg-primary", shape: "rounded-full" },
+  emerald: { color: "bg-accent-emerald", shape: "rounded-full" },
+  amber: { color: "bg-accent-amber", shape: "rotate-45 rounded-[2px]" },
+  rose: { color: "bg-accent-rose", shape: "rounded-[2px]" },
 };
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
   dot?: boolean;
+  icon?: ReactNode;
   children: ReactNode;
 }
 
-export function Badge({ tone = "neutral", dot = false, className, children, ...rest }: BadgeProps) {
+export function Badge({
+  tone = "neutral",
+  dot,
+  icon,
+  className,
+  children,
+  ...rest
+}: BadgeProps) {
+  const showShape = !icon && (dot ?? (tone === "amber" || tone === "rose"));
+  const indicator = INDICATOR_MAP[tone];
+
   return (
     <span
       className={cn(
@@ -40,8 +51,15 @@ export function Badge({ tone = "neutral", dot = false, className, children, ...r
       )}
       {...rest}
     >
-      {dot ? (
-        <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full shrink-0", DOT_MAP[tone])} />
+      {icon ? (
+        <span aria-hidden="true" className="inline-flex shrink-0 items-center">
+          {icon}
+        </span>
+      ) : showShape ? (
+        <span
+          aria-hidden="true"
+          className={cn("h-1.5 w-1.5 shrink-0", indicator.color, indicator.shape)}
+        />
       ) : null}
       {children}
     </span>

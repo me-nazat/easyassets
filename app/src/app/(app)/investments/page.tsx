@@ -4,7 +4,6 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { formatCurrency } from "@/lib/currency";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -13,10 +12,14 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Money } from "@/components/ui/Money";
+import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface HoldingItem {
@@ -40,7 +43,7 @@ export default function InvestmentsPage() {
   const [avgCost, setAvgCost] = useState("");
   const [currentPrice, setCurrentPrice] = useState("");
 
-  const { data, mutate } = useSWR<{ holdings: HoldingItem[] }>(
+  const { data, isLoading, error, mutate } = useSWR<{ holdings: HoldingItem[] }>(
     user ? "/api/investments" : null
   );
 
@@ -125,9 +128,19 @@ export default function InvestmentsPage() {
         />
       </PageSection>
 
-      {holdings.length === 0 ? (
+      {isLoading && !data ? (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+        </div>
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load investment holdings"}
+          onRetry={() => void mutate()}
+        />
+      ) : holdings.length === 0 ? (
         <EmptyState
-          illustration="chart"
+          illustration="investments"
           icon={<MaterialIcon name="work" size={20} />}
           title="No holdings added"
           description="Record stock, ETF, bond, or crypto positions to monitor returns."
@@ -135,46 +148,48 @@ export default function InvestmentsPage() {
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {holdings.map((h) => {
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
+          {holdings.map((h, idx) => {
             const val = h.quantity * h.currentPrice;
             const pnl = val - h.quantity * h.avgCost;
             return (
-              <Card key={h.id} className="space-y-2.5">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-heading text-base font-semibold text-[var(--ea-ink)]">
-                        {h.ticker}
-                      </span>
-                      <Badge tone="primary">{h.assetType}</Badge>
+              <MotionListItem key={h.id} index={idx} stagger={0.045} layout="position">
+                <Card className="space-y-2.5 h-full">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-heading text-base font-semibold text-[var(--ea-ink)]">
+                          {h.ticker}
+                        </span>
+                        <Badge tone="primary">{h.assetType}</Badge>
+                      </div>
+                      <p className="text-xs text-[var(--ea-ink-secondary)]">{h.name}</p>
                     </div>
-                    <p className="text-xs text-[var(--ea-ink-secondary)]">{h.name}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(h.id)}
+                      aria-label="Delete holding"
+                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    >
+                      <MaterialIcon name="delete" size={20} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(h.id)}
-                    aria-label="Delete holding"
-                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
-                  >
-                    <MaterialIcon name="delete" size={20} />
-                  </button>
-                </div>
-                <div className="flex items-baseline justify-between pt-2">
-                  <span className="font-heading text-xl font-bold tabular-nums">
-                    {formatCurrency(val, h.currency)}
-                  </span>
-                  <Badge tone={pnl >= 0 ? "emerald" : "rose"}>
-                    {formatCurrency(pnl, h.currency, { showSign: true })}
-                  </Badge>
-                </div>
-                <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
-                  {h.quantity} units @ avg {formatCurrency(h.avgCost, h.currency)}
-                </p>
-              </Card>
+                  <div className="flex items-baseline justify-between pt-2">
+                    <span className="font-heading text-xl font-bold tabular-nums">
+                      <Money value={val} currency={h.currency} />
+                    </span>
+                    <Badge tone={pnl >= 0 ? "emerald" : "rose"}>
+                      <Money value={pnl} currency={h.currency} showSign />
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                    {h.quantity} units @ avg <Money value={h.avgCost} currency={h.currency} />
+                  </p>
+                </Card>
+              </MotionListItem>
             );
           })}
-        </div>
+        </MotionList>
       )}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add Investment Position">

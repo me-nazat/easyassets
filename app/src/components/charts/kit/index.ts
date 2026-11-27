@@ -1,6 +1,17 @@
 export { ChartFrame, type ChartFrameProps, type ChartDataTableFallback } from "./ChartFrame";
 export { ChartLegend, type ChartLegendItem } from "./ChartLegend";
-export { ChartTooltip, ChartTooltipCard, type ChartTooltipRow } from "./ChartTooltip";
+export {
+  ChartTooltip,
+  ChartTooltipCard,
+  FloatingChartTooltip,
+  getRechartsTooltipWrapperStyle,
+  type ChartTooltipRow,
+} from "./ChartTooltip";
+export {
+  ChartSyncProvider,
+  useChartSync,
+  type ChartHoverSyncState,
+} from "./ChartSyncContext";
 export {
   CHART_HEIGHTS,
   ChartEmptyState,

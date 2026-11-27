@@ -1,8 +1,9 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { MOTION } from "@/lib/motion";
+import { motion } from "framer-motion";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { useTactileProps } from "./motion-primitives";
 
 export interface SegmentOption<T extends string = string> {
   value: T;
@@ -25,7 +26,8 @@ export function SegmentedControl<T extends string = string>({
   layoutId = "ea-segment-pill",
   className,
 }: SegmentedControlProps<T>) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const chipMotion = useTactileProps("chip");
 
   return (
     <div
@@ -44,8 +46,8 @@ export function SegmentedControl<T extends string = string>({
             role="radio"
             disabled={opt.disabled}
             aria-checked={selected}
-            whileTap={reduced || opt.disabled ? undefined : { scale: 0.97 }}
-            transition={MOTION.springs.snappy}
+            whileTap={opt.disabled ? undefined : chipMotion.whileTap}
+            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
             onClick={() => onChange(opt.value)}
             className={cn(
               "relative whitespace-nowrap rounded-[var(--ea-radius-sm)] px-3 py-1.5 text-xs font-semibold cursor-pointer min-h-[34px] transition-colors duration-150",
@@ -58,8 +60,8 @@ export function SegmentedControl<T extends string = string>({
           >
             {selected ? (
               <motion.span
-                layoutId={reduced ? undefined : layoutId}
-                transition={MOTION.springs.snappy}
+                layoutId={enabled ? layoutId : undefined}
+                transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
                 className="absolute inset-0 rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface-2)] border border-[var(--ea-border-strong)] shadow-[var(--ea-elev-3)]"
               />
             ) : null}

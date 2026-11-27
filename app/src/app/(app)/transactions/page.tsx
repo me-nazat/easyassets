@@ -1,32 +1,37 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import useSWR from "swr";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { convertCurrencyAmount, formatCurrency } from "@/lib/currency";
+import { convertCurrencyAmount, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { getMonthBounds, getMonthDropdownOptions, toMonthKey } from "@/lib/dateUtils";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
-import { QuickAddModal, type QuickAddInitialValues } from "@/components/layout/QuickAddModal";
+import { QuickAddModal } from "@/components/layout/QuickAddModal";
 import { Badge } from "@/components/ui/Badge";
+import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { useTactileProps } from "@/components/ui/motion-primitives";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { PrivacyAmount } from "@/components/ui/PrivacyAmount";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Select } from "@/components/ui/Select";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { Table } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 
@@ -47,22 +52,81 @@ interface TxRow {
   attachments?: TxAttachment[];
 }
 
+const TX_CATEGORIES = [
+  "Food",
+  "Transport",
+  "Housing",
+  "Utilities",
+  "Shopping",
+  "Health",
+  "Entertainment",
+  "Education",
+  "Business",
+  "Travel",
+  "Salary",
+  "Freelance",
+  "Dividends",
+  "Investment",
+  "Other",
+];
+
+function StarterIllustration({ kind }: { kind: "quick" | "scan" | "csv" }) {
+  return (
+    <svg viewBox="0 0 80 52" fill="none" className="h-12 w-20" aria-hidden="true">
+      <rect x="6" y="6" width="68" height="40" rx="8" fill="var(--ea-surface-2)" stroke="var(--ea-border-strong)" strokeWidth="1.5" />
+      {kind === "quick" ? (
+        <>
+          <path d="M16 20H46M16 29H36" stroke="var(--ea-ink-muted)" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="58" cy="26" r="8" fill="var(--color-primary)" fillOpacity="0.16" stroke="var(--color-primary)" strokeWidth="1.5" />
+          <path d="M58 22V30M54 26H62" stroke="var(--color-primary)" strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      ) : kind === "scan" ? (
+        <>
+          <path d="M18 16H28M18 16V24M62 16H52M62 16V24M18 36H28M18 36V28M62 36H52M62 36V28" stroke="var(--color-primary)" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M24 26H56" stroke="var(--color-accent-emerald)" strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <path d="M18 18H62M18 26H62M18 34H46" stroke="var(--ea-ink-muted)" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M56 30L62 36M62 30L56 36" stroke="var(--color-accent-emerald)" strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function TransactionsPage() {
-  const { user, currency, rates } = useApp();
-  const reduced = useReducedMotion();
+  const router = useRouter();
+  const { user, currency, rates, t } = useApp();
+  const { enabled } = useMotionSafe();
+  const cardMotion = useTactileProps("interactiveCard");
   const currentMonth = toMonthKey();
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [scope, setScope] = useState<"full_month" | "custom">("full_month");
   const [filterType, setFilterType] = useState<"all" | "expense" | "earning">("all");
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [catMenuOpen, setCatMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [range, setRange] = useState({ start: "", end: "" });
 
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkCategory, setBulkCategory] = useState("Food");
+  const [bulkBusy, setBulkBusy] = useState(false);
+
   const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [modalInitialValues, setModalInitialValues] = useState<QuickAddInitialValues | null>(null);
+  const [editTarget, setEditTarget] = useState<TxRow | null>(null);
+  const [editType, setEditType] = useState<"expense" | "earning" | "transfer">("expense");
+  const [editAmount, setEditAmount] = useState("");
+  const [editCurrency, setEditCurrency] = useState(currency);
+  const [editCategory, setEditCategory] = useState("Food");
+  const [editDescription, setEditDescription] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+
   const [scanOpen, setScanOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanNotice, setScanNotice] = useState<string | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
 
   const attachInputRef = useRef<HTMLInputElement>(null);
   const [attachingTxId, setAttachingTxId] = useState<number | null>(null);
@@ -76,19 +140,19 @@ export default function TransactionsPage() {
       : "/api/transactions"
     : null;
 
-  const { data, isLoading, mutate } = useSWR<{ transactions: TxRow[] }>(queryKey);
+  const { data, isLoading, error, mutate } = useSWR<{ transactions: TxRow[] }>(queryKey);
 
   const baseTransactions: TxRow[] = useMemo(() => {
     if (user) return data?.transactions ?? [];
     const guest = buildGuestPreviewSummary(currency, selectedMonth);
-    return guest.periodTransactions.map((t) => ({
-      id: t.id,
-      type: t.type,
-      amountMajor: t.amount,
-      currency: t.currency,
-      category: t.category,
-      description: t.description,
-      date: t.date,
+    return guest.periodTransactions.map((tx) => ({
+      id: tx.id,
+      type: tx.type,
+      amountMajor: tx.amount,
+      currency: tx.currency,
+      category: tx.category,
+      description: tx.description,
+      date: tx.date,
       attachments: [],
     }));
   }, [user, data, currency, selectedMonth]);
@@ -97,6 +161,7 @@ export default function TransactionsPage() {
     const q = search.trim().toLowerCase();
     return baseTransactions.filter((tx) => {
       if (filterType !== "all" && tx.type !== filterType) return false;
+      if (selectedCategories.length > 0 && !selectedCategories.includes(tx.category)) return false;
       if (scope === "custom") {
         if (range.start && tx.date < range.start) return false;
         if (range.end && tx.date > range.end) return false;
@@ -110,7 +175,28 @@ export default function TransactionsPage() {
       }
       return true;
     });
-  }, [baseTransactions, filterType, scope, range, search]);
+  }, [baseTransactions, filterType, selectedCategories, scope, range, search]);
+
+  const categoryTrendMap = useMemo(() => {
+    const grouped = new Map<string, Array<{ date: string; val: number }>>();
+    for (const tx of baseTransactions) {
+      const amt = convertCurrencyAmount(tx.amountMajor, tx.currency, currency, rates);
+      const list = grouped.get(tx.category) ?? [];
+      list.push({ date: tx.date, val: amt });
+      grouped.set(tx.category, list);
+    }
+    const out = new Map<string, { values: number[]; labels: string[] }>();
+    for (const [cat, list] of grouped.entries()) {
+      if (list.length < 2) continue;
+      list.sort((a, b) => a.date.localeCompare(b.date));
+      const slice = list.slice(-10);
+      out.set(cat, {
+        values: slice.map((item) => item.val),
+        labels: slice.map((item) => item.date),
+      });
+    }
+    return out;
+  }, [baseTransactions, currency, rates]);
 
   const kpis = useMemo(() => {
     let earnings = 0;
@@ -148,6 +234,59 @@ export default function TransactionsPage() {
     };
   }, [rows, currency, rates]);
 
+  function toggleRowSelection(id: number) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleAllVisible() {
+    if (selectedIds.length === rows.length && rows.length > 0) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(rows.map((r) => r.id));
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (!user || selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await Promise.all(
+        selectedIds.map((id) => apiFetch(`/api/transactions/${id}`, { method: "DELETE" }))
+      );
+      toast.success(`Removed ${selectedIds.length} entries`);
+      setSelectedIds([]);
+      await mutate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk delete failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function handleBulkRecategorize() {
+    if (!user || selectedIds.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await Promise.all(
+        selectedIds.map((id) =>
+          apiFetch(`/api/transactions/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ category: bulkCategory }),
+          })
+        )
+      );
+      toast.success(`Updated ${selectedIds.length} entries to ${bulkCategory}`);
+      setSelectedIds([]);
+      await mutate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk recategorize failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function handleDeleteWithUndo(tx: TxRow) {
     if (!user) {
       toast.error("Sign in to delete ledger entries");
@@ -166,19 +305,30 @@ export default function TransactionsPage() {
           label: "Undo",
           onClick: () => {
             void (async () => {
-              await apiFetch("/api/transactions", {
-                method: "POST",
-                body: JSON.stringify({
-                  type: tx.type,
-                  amount: tx.amountMajor,
-                  currency: tx.currency,
-                  category: tx.category,
-                  description: tx.description,
-                  date: tx.date,
-                }),
-              });
-              toast.success("Restored transaction");
-              mutate();
+              await mutate({ transactions: snapshot }, false);
+              try {
+                await apiFetch("/api/transactions", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    type: tx.type,
+                    amount: tx.amountMajor,
+                    currency: tx.currency,
+                    category: tx.category,
+                    description: tx.description,
+                    date: tx.date,
+                  }),
+                });
+                toast.success("Restored transaction");
+                void mutate();
+              } catch (undoErr) {
+                await mutate(
+                  { transactions: snapshot.filter((item) => item.id !== tx.id) },
+                  false
+                );
+                toast.error(
+                  undoErr instanceof Error ? undoErr.message : "Could not restore transaction"
+                );
+              }
             })();
           },
         },
@@ -215,16 +365,48 @@ export default function TransactionsPage() {
   }
 
   function handleOpenEdit(tx: TxRow) {
-    setModalInitialValues({
-      editId: tx.id,
-      type: tx.type,
-      amount: tx.amountMajor,
-      currency: tx.currency,
-      category: tx.category,
-      description: tx.description,
-      date: tx.date,
-    });
-    setQuickAddOpen(true);
+    setEditTarget(tx);
+    setEditType(tx.type);
+    setEditAmount(String(tx.amountMajor));
+    setEditCurrency(tx.currency);
+    setEditCategory(tx.category);
+    setEditDescription(tx.description);
+    setEditDate(tx.date);
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    if (!user) {
+      toast.error("Sign in to save edits");
+      return;
+    }
+    const num = Number(editAmount);
+    if (!Number.isFinite(num) || num <= 0) {
+      toast.error("Amount must be greater than zero");
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await apiFetch(`/api/transactions/${editTarget.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          type: editType,
+          amount: num,
+          currency: editCurrency,
+          category: editCategory,
+          description: editDescription,
+          date: editDate,
+        }),
+      });
+      toast.success("Transaction updated");
+      setEditTarget(null);
+      await mutate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update entry");
+    } finally {
+      setEditSaving(false);
+    }
   }
 
   async function handleReceiptFile(file: File | undefined) {
@@ -258,16 +440,8 @@ export default function TransactionsPage() {
         setScanNotice(res.message || "AI receipt scanning is not configured.");
       } else if (res.extracted) {
         setScanOpen(false);
-        setModalInitialValues({
-          type: "expense",
-          amount: res.extracted.amount,
-          currency: res.extracted.currency || currency,
-          category: res.extracted.category || "Other",
-          description: res.extracted.merchant || "Scanned Receipt",
-          date: res.extracted.date,
-        });
         setQuickAddOpen(true);
-        toast.success("Receipt parsed into editable form — verify details and save.");
+        toast.success("Receipt extracted — confirm details.");
       } else {
         setScanNotice(res.message || "No structured receipt totals detected.");
       }
@@ -325,9 +499,9 @@ export default function TransactionsPage() {
 
       <PageSection stage="header">
         <PageHeader
-          eyebrow="Ledger"
+          eyebrow="Ledger Command Center"
           title="Transactions Ledger"
-          subtitle="Field-encrypted inflows and outflows with receipt attachments, Smart Scan, and instant undo."
+          subtitle="Field-encrypted inflows and outflows with receipt attachments, Smart Scan, and bulk triage."
           actions={
             <>
               <Button
@@ -341,21 +515,59 @@ export default function TransactionsPage() {
               >
                 Smart Scan
               </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setExportOpen(true)}
-                leftIcon={<MaterialIcon name="download" size={20} />}
-              >
-                Export
-              </Button>
+
+              <div className="relative">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setExportMenuOpen((o) => !o)}
+                  rightIcon={
+                    <motion.span
+                      animate={{ rotate: exportMenuOpen ? 180 : 0 }}
+                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                      className="inline-flex"
+                    >
+                      <MaterialIcon name="keyboard_arrow_down" size={20} />
+                    </motion.span>
+                  }
+                  leftIcon={<MaterialIcon name="download" size={20} />}
+                >
+                  Export
+                </Button>
+
+                <AnimatePresence>
+                  {exportMenuOpen ? (
+                    <motion.div
+                      initial={enabled ? { opacity: 0, y: 6, scale: 0.96 } : false}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={enabled ? { opacity: 0, y: 4, scale: 0.96 } : { opacity: 0 }}
+                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                      className="absolute right-0 mt-2 w-52 rounded-[var(--ea-radius-md)] ea-surface-elevated p-2 space-y-1 z-30"
+                    >
+                      {[
+                        { fmt: "csv", label: "CSV Ledger", desc: "Raw tabular rows" },
+                        { fmt: "xlsx", label: "Excel (.xlsx)", desc: "Formatted workbook" },
+                        { fmt: "pdf", label: "PDF Statement", desc: "Audit-ready report" },
+                      ].map((item) => (
+                        <a
+                          key={item.fmt}
+                          href={`/api/export?format=${item.fmt}`}
+                          onClick={() => setExportMenuOpen(false)}
+                          className="block rounded-[var(--radius-control)] px-3 py-2 text-xs hover:bg-[var(--ea-surface-hover)] transition-colors"
+                        >
+                          <p className="font-semibold text-[var(--ea-ink)]">{item.label}</p>
+                          <p className="text-[11px] text-[var(--ea-ink-muted)]">{item.desc}</p>
+                        </a>
+                      ))}
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
+
               <Button
                 size="sm"
                 sheen
-                onClick={() => {
-                  setModalInitialValues(null);
-                  setQuickAddOpen(true);
-                }}
+                onClick={() => setQuickAddOpen(true)}
                 leftIcon={<MaterialIcon name="add" size={20} />}
               >
                 Quick Add
@@ -371,67 +583,69 @@ export default function TransactionsPage() {
         </GuestGuard>
       ) : null}
 
-      {/* Asymmetric 12-Col Ledger Summary Bento */}
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Asymmetric Tiered Summary Strip: Hero Net Flow + Supporting Metrics + Sunken Top Category */}
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2 lg:grid-cols-12">
         <StatCard
-          featured
+          tier="hero"
           className="lg:col-span-4"
-          label="Net Ledger Flow"
+          label="Net Flow"
           value={kpis.net}
           currency={currency}
           delta={`${rows.length} entries`}
           deltaTone={kpis.net >= 0 ? "emerald" : "rose"}
-          hint={periodStamp}
-          icon={<MaterialIcon name="balance" size={20} />}
-          sparklineTone={kpis.net >= 0 ? "emerald" : "rose"}
+          iconTone={kpis.net >= 0 ? "primary" : "rose"}
+          icon={<MaterialIcon name="savings" size={20} />}
         />
-        <div className="lg:col-span-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <StatCard
-            label="Earnings"
-            value={kpis.earnings}
-            currency={currency}
-            delta="Inflows"
-            deltaTone="emerald"
-            icon={<MaterialIcon name="trending_up" size={20} />}
-            sparklineTone="emerald"
-          />
-          <StatCard
-            label="Expenses"
-            value={kpis.expenses}
-            currency={currency}
-            delta="Outflows"
-            deltaTone="rose"
-            icon={<MaterialIcon name="payments" size={20} />}
-            sparklineTone="rose"
-          />
-        </div>
-        <div className="lg:col-span-3 flex flex-col justify-between gap-4 ea-surface rounded-[var(--ea-radius-lg)] p-5">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
-              Largest &amp; Top Category
-            </p>
-            <p className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)] mt-2">
-              {formatCurrency(kpis.largestExpense, currency)}
-            </p>
-            <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">Single largest expense</p>
-          </div>
-          <div className="flex items-center justify-between pt-3 border-t border-[var(--ea-divider)] text-xs">
-            <span className="font-semibold text-[var(--ea-ink)]">{kpis.frequentCategory}</span>
-            <Badge tone="neutral">{kpis.frequentCount} entries</Badge>
-          </div>
+        <StatCard
+          className="lg:col-span-2"
+          label="Earnings"
+          value={kpis.earnings}
+          currency={currency}
+          delta="Inflows"
+          deltaTone="emerald"
+          iconTone="emerald"
+          icon={<MaterialIcon name="trending_up" size={20} />}
+        />
+        <StatCard
+          className="lg:col-span-2"
+          label="Expenses"
+          value={kpis.expenses}
+          currency={currency}
+          delta="Outflows"
+          deltaTone="rose"
+          iconTone="rose"
+          icon={<MaterialIcon name="credit_card" size={20} />}
+        />
+        <StatCard
+          className="lg:col-span-2"
+          label="Largest Outflow"
+          value={kpis.largestExpense}
+          currency={currency}
+          delta={periodStamp.split(" ")[0]}
+          deltaTone="amber"
+          iconTone="amber"
+        />
+        <div className="lg:col-span-2 ea-surface-sunken rounded-[var(--radius-card)] p-[var(--space-5)] flex flex-col justify-between gap-2">
+          <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+            Top Category
+          </span>
+          <p className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)] truncate">
+            {kpis.frequentCategory}
+          </p>
+          <Badge tone="neutral">{kpis.frequentCount} entries</Badge>
         </div>
       </PageSection>
 
-      {/* Filter Toolbar */}
-      <Card className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+      {/* Sticky Glass Filter Dock */}
+      <div className="sticky top-[68px] z-20 ea-glass rounded-[var(--ea-radius-lg)] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filter month"
               value={selectedMonth}
               disabled={scope === "custom"}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="h-10 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] disabled:opacity-45 focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)] cursor-pointer"
+              className="h-9 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] disabled:opacity-45 cursor-pointer"
             >
               {monthOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -460,12 +674,67 @@ export default function TransactionsPage() {
                 { value: "earning", label: "Earnings" },
               ]}
             />
+
+            {/* Category Multi-Select Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setCatMenuOpen((o) => !o)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer"
+              >
+                <MaterialIcon name="filter_list" size={20} />
+                <span>
+                  Categories {selectedCategories.length ? `(${selectedCategories.length})` : "(All)"}
+                </span>
+              </button>
+
+              {catMenuOpen ? (
+                <div className="absolute left-0 mt-2 w-64 rounded-[var(--ea-radius-md)] ea-surface-elevated p-3 space-y-2.5 z-30">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[var(--ea-ink)]">Filter Categories</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategories([])}
+                      className="text-[var(--ea-primary-text)] hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TX_CATEGORIES.map((cat) => {
+                      const active = selectedCategories.includes(cat);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() =>
+                            setSelectedCategories((prev) =>
+                              prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+                            )
+                          }
+                          className={cn(
+                            "rounded-[var(--radius-pill)] px-2.5 py-1 text-[11px] font-semibold cursor-pointer",
+                            active
+                              ? "bg-primary text-white"
+                              : "border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
+                          )}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div className="w-full sm:w-64">
+            <div className="w-full sm:w-60">
               <Input
                 value={search}
+                clearable
+                onClear={() => setSearch("")}
                 onChange={(e) => setSearch(e.target.value)}
                 leftAdornment={<MaterialIcon name="search" size={20} />}
                 placeholder="Search description or category..."
@@ -473,7 +742,7 @@ export default function TransactionsPage() {
             </div>
             <Link
               href="/bank-import"
-              className="shrink-0 text-xs font-semibold text-[var(--ea-primary-text)] hover:underline px-2"
+              className="shrink-0 text-xs font-semibold text-[var(--ea-primary-text)] hover:underline px-1"
             >
               CSV Import
             </Link>
@@ -481,35 +750,119 @@ export default function TransactionsPage() {
         </div>
 
         {scope === "custom" ? <DateRangePicker value={range} onChange={setRange} /> : null}
-      </Card>
+      </div>
 
       {isLoading ? (
         <TableSkeleton rows={6} />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          illustration="ledger"
-          icon={<MaterialIcon name="receipt_long" size={20} />}
-          title="No matching transactions"
-          description="Log a new expense or earning, or clear your active filters."
-          actionLabel="Quick Add"
-          onAction={() => {
-            setModalInitialValues(null);
-            setQuickAddOpen(true);
-          }}
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load transactions"}
+          onRetry={() => void mutate()}
         />
+      ) : rows.length === 0 ? (
+        /* Designed Empty State with 3 Starter Actions */
+        <div className="ea-surface rounded-[var(--ea-radius-lg)] p-6 sm:p-8 space-y-6">
+          <div className="space-y-1 text-center max-w-lg mx-auto">
+            <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
+              {t("transactions.emptyTitle")}
+            </h2>
+            <p className="text-xs text-[var(--ea-ink-muted)] leading-relaxed">
+              {t("transactions.emptySubtitle")}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <motion.button
+              type="button"
+              {...cardMotion}
+              onClick={() => setQuickAddOpen(true)}
+              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)] transition-colors"
+            >
+              <StarterIllustration kind="quick" />
+              <div>
+                <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
+                  {t("transactions.starterQuickAdd")}
+                </p>
+                <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
+                  {t("transactions.starterQuickAddDesc")}
+                </p>
+              </div>
+            </motion.button>
+
+            <motion.button
+              type="button"
+              {...cardMotion}
+              onClick={() => {
+                setScanNotice(null);
+                setScanOpen(true);
+              }}
+              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)] transition-colors"
+            >
+              <StarterIllustration kind="scan" />
+              <div>
+                <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
+                  {t("transactions.starterScan")}
+                </p>
+                <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
+                  {t("transactions.starterScanDesc")}
+                </p>
+              </div>
+            </motion.button>
+
+            <motion.button
+              type="button"
+              {...cardMotion}
+              onClick={() => router.push("/bank-import")}
+              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)] transition-colors"
+            >
+              <StarterIllustration kind="csv" />
+              <div>
+                <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
+                  {t("transactions.starterCsv")}
+                </p>
+                <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
+                  {t("transactions.starterCsvDesc")}
+                </p>
+              </div>
+            </motion.button>
+          </div>
+        </div>
       ) : (
         <>
           <div className="hidden md:block">
             <Table
               rows={rows}
               getRowKey={(r) => r.id}
+              isRowSelected={(r) => selectedIds.includes(r.id)}
               footer={
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>Showing {rows.length} transactions</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={toggleAllVisible}
+                      className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline cursor-pointer"
+                    >
+                      {selectedIds.length === rows.length ? "Deselect all" : "Select all"}
+                    </button>
+                    <span>Showing {rows.length} transactions</span>
+                  </div>
                   <span>Active period: {periodStamp}</span>
                 </div>
               }
               columns={[
+                {
+                  key: "select",
+                  header: "Select",
+                  render: (tx) => (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${tx.description || tx.category}`}
+                      checked={selectedIds.includes(tx.id)}
+                      onChange={() => toggleRowSelection(tx.id)}
+                      className="h-4 w-4 rounded accent-primary cursor-pointer"
+                    />
+                  ),
+                },
                 {
                   key: "transaction",
                   header: "Transaction",
@@ -526,7 +879,7 @@ export default function TransactionsPage() {
                             href={`/transactions/tx-${tx.id}/file/${tx.attachments[0].fileToken}`}
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ea-primary-text)] hover:underline mt-0.5"
                           >
-                            <MaterialIcon name="visibility" size={20} className="!text-[14px] !w-3.5 !h-3.5" />
+                            <MaterialIcon name="visibility" size={20} />
                             <span>{tx.attachments[0].fileName}</span>
                           </Link>
                         ) : null}
@@ -539,6 +892,26 @@ export default function TransactionsPage() {
                   header: "Category",
                   sortValue: (tx) => tx.category.toLowerCase(),
                   render: (tx) => <Badge tone="neutral">{tx.category}</Badge>,
+                },
+                {
+                  key: "trend",
+                  header: "Trend",
+                  render: (tx) => {
+                    const series = categoryTrendMap.get(tx.category);
+                    if (!series) return null;
+                    return (
+                      <Sparkline
+                        values={series.values}
+                        labels={series.labels}
+                        tone={tx.type === "earning" ? "emerald" : "rose"}
+                        deltaTint
+                        tooltip
+                        width={68}
+                        height={20}
+                        currency={currency}
+                      />
+                    );
+                  },
                 },
                 {
                   key: "date",
@@ -561,10 +934,10 @@ export default function TransactionsPage() {
                         className={
                           tx.type === "earning"
                             ? "font-semibold text-[var(--ea-emerald-text)] tabular-nums"
-                            : "font-semibold text-[var(--ea-ink)] tabular-nums"
+                            : "font-semibold text-[var(--ea-rose-text)] tabular-nums"
                         }
                       >
-                        {tx.type === "earning" ? "+" : "-"}
+                        {tx.type === "earning" ? "+" : "−"}
                         <PrivacyAmount amount={tx.amountMajor} currency={tx.currency || currency} />
                       </span>
                     </div>
@@ -582,7 +955,7 @@ export default function TransactionsPage() {
                         aria-label="Edit transaction"
                         title="Edit"
                         onClick={() => handleOpenEdit(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] cursor-pointer"
                       >
                         <MaterialIcon name="edit" size={20} />
                       </button>
@@ -591,7 +964,7 @@ export default function TransactionsPage() {
                         aria-label="Duplicate transaction"
                         title="Duplicate"
                         onClick={() => handleDuplicate(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-emerald-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-emerald-text)] cursor-pointer"
                       >
                         <MaterialIcon name="content_copy" size={20} />
                       </button>
@@ -607,7 +980,7 @@ export default function TransactionsPage() {
                           setAttachingTxId(tx.id);
                           attachInputRef.current?.click();
                         }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] cursor-pointer"
                       >
                         <MaterialIcon name="attach_file" size={20} />
                       </button>
@@ -616,7 +989,7 @@ export default function TransactionsPage() {
                           href={`/transactions/tx-${tx.id}/file/${tx.attachments[0].fileToken}`}
                           aria-label="View attachment"
                           title="View File"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-primary-text)] hover:bg-primary/10 focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-primary-text)] hover:bg-primary/10"
                         >
                           <MaterialIcon name="visibility" size={20} />
                         </Link>
@@ -626,7 +999,7 @@ export default function TransactionsPage() {
                         aria-label="Delete transaction"
                         title="Delete"
                         onClick={() => handleDeleteWithUndo(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] cursor-pointer"
                       >
                         <MaterialIcon name="delete" size={20} />
                       </button>
@@ -637,26 +1010,26 @@ export default function TransactionsPage() {
             />
           </div>
 
-          {/* Mobile swipe-to-delete card stream */}
+          {/* Mobile Stacked Card Stream (44px touch targets, swipe-to-delete) */}
           <div className="space-y-2.5 md:hidden">
             <AnimatePresence initial={false}>
               {rows.map((tx) => (
                 <motion.div
                   key={tx.id}
-                  layout={!reduced}
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0, transition: MOTION.springs.gentle }}
+                  layout={enabled}
+                  initial={enabled ? { opacity: 0, y: 10 } : false}
+                  animate={{ opacity: 1, y: 0, transition: enabled ? SPRINGS.gentle : INSTANT_TRANSITION }}
                   exit={
-                    reduced
+                    !enabled
                       ? { opacity: 0, transition: INSTANT_TRANSITION }
                       : {
-                        opacity: 0,
-                        scaleY: 0.85,
-                        transition: {
-                          duration: MOTION.durations.exitStandard,
-                          ease: MOTION.easings.standard,
-                        },
-                      }
+                          opacity: 0,
+                          scaleY: 0.85,
+                          transition: {
+                            duration: MOTION.durations.exitStandard,
+                            ease: MOTION.easings.standard,
+                          },
+                        }
                   }
                   className="relative overflow-hidden rounded-[var(--ea-radius-md)] bg-accent-rose/15 origin-top"
                 >
@@ -664,7 +1037,7 @@ export default function TransactionsPage() {
                     Swipe left to delete
                   </div>
                   <motion.div
-                    drag={reduced ? false : "x"}
+                    drag={enabled ? "x" : false}
                     dragConstraints={{ left: -120, right: 0 }}
                     dragElastic={0.1}
                     transition={MOTION.springs.snappy}
@@ -686,22 +1059,22 @@ export default function TransactionsPage() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <span
                         className={
                           tx.type === "earning"
                             ? "text-sm font-bold text-[var(--ea-emerald-text)] tabular-nums"
-                            : "text-sm font-bold text-[var(--ea-ink)] tabular-nums"
+                            : "text-sm font-bold text-[var(--ea-rose-text)] tabular-nums"
                         }
                       >
-                        {tx.type === "earning" ? "+" : "-"}
+                        {tx.type === "earning" ? "+" : "−"}
                         <PrivacyAmount amount={tx.amountMajor} currency={tx.currency} />
                       </span>
                       <button
                         type="button"
                         aria-label="Edit transaction"
                         onClick={() => handleOpenEdit(tx)}
-                        className="p-1.5 text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)] cursor-pointer"
+                        className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)] cursor-pointer"
                       >
                         <MaterialIcon name="edit" size={20} />
                       </button>
@@ -717,21 +1090,121 @@ export default function TransactionsPage() {
         </>
       )}
 
+      {/* Bulk-Select Action Bar sliding up from bottom */}
+      <AnimatePresence>
+        {selectedIds.length > 0 ? (
+          <motion.div
+            initial={enabled ? { y: 40, opacity: 0 } : false}
+            animate={{ y: 0, opacity: 1 }}
+            exit={enabled ? { y: 40, opacity: 0 } : { opacity: 0 }}
+            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+            className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 ea-glass rounded-[var(--ea-radius-lg)] px-4 py-3 flex flex-wrap items-center gap-3 shadow-[var(--ea-elev-4)] max-w-[95vw]"
+          >
+            <span className="text-xs font-semibold text-[var(--ea-ink)] tabular-nums">
+              {selectedIds.length} {t("transactions.bulkSelected")}
+            </span>
+            <select
+              aria-label="Bulk recategorize target"
+              value={bulkCategory}
+              onChange={(e) => setBulkCategory(e.target.value)}
+              className="h-9 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 text-xs font-medium text-[var(--ea-ink)]"
+            >
+              {TX_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" variant="secondary" loading={bulkBusy} onClick={() => void handleBulkRecategorize()}>
+              {t("transactions.bulkRecategorize")}
+            </Button>
+            <Button size="sm" variant="danger" loading={bulkBusy} onClick={() => void handleBulkDelete()}>
+              {t("transactions.bulkDelete")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
+              {t("transactions.bulkClear")}
+            </Button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
       <QuickAddModal
         open={quickAddOpen}
-        onClose={() => {
-          setQuickAddOpen(false);
-          setModalInitialValues(null);
-        }}
-        initialValues={modalInitialValues}
+        onClose={() => setQuickAddOpen(false)}
         onCreated={() => mutate()}
       />
+
+      {/* Spring BottomSheet for Quick Edit */}
+      <BottomSheet
+        open={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title="Edit Ledger Entry"
+        subtitle={editTarget ? `${editTarget.category} · ${editTarget.date}` : undefined}
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <SegmentedControl
+            layoutId="tx-edit-type"
+            value={editType}
+            onChange={setEditType}
+            options={[
+              { value: "expense", label: "Expense" },
+              { value: "earning", label: "Earning" },
+              { value: "transfer", label: "Transfer" },
+            ]}
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label="Amount"
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              value={editAmount}
+              onChange={(e) => setEditAmount(e.target.value)}
+            />
+            <Select
+              label="Currency"
+              value={editCurrency}
+              onChange={(e) => setEditCurrency(e.target.value)}
+              options={SUPPORTED_CURRENCIES.map((c) => ({ value: c, label: c }))}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Select
+              label="Category"
+              value={editCategory}
+              onChange={(e) => setEditCategory(e.target.value)}
+              options={TX_CATEGORIES.map((c) => ({ value: c, label: c }))}
+            />
+            <Input
+              label="Date"
+              type="date"
+              required
+              value={editDate}
+              onChange={(e) => setEditDate(e.target.value)}
+            />
+          </div>
+          <Input
+            label="Description"
+            value={editDescription}
+            onChange={(e) => setEditDescription(e.target.value)}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setEditTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={editSaving} sheen>
+              Save Changes
+            </Button>
+          </div>
+        </form>
+      </BottomSheet>
 
       <Modal
         open={scanOpen}
         onClose={() => setScanOpen(false)}
         title="Smart Receipt Scanner"
-        description={`Upload or photograph a receipt to pre-fill an editable ${formatCurrency(0, currency).slice(0, 1)} ledger entry via Gemini Vision.`}
+        description={`Upload or photograph a receipt to extract an editable ${formatCurrency(0, currency).slice(0, 1)} entry via Gemini Vision.`}
       >
         <div className="space-y-4">
           <input
@@ -752,31 +1225,6 @@ export default function TransactionsPage() {
               {scanNotice}
             </p>
           ) : null}
-        </div>
-      </Modal>
-
-      <Modal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        title="Export Financial Ledger"
-        description="Download audit-logged statements in CSV, Excel, or PDF."
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            { fmt: "csv", label: "CSV Ledger", desc: "Spreadsheet & tax tools" },
-            { fmt: "xlsx", label: "Excel (.xlsx)", desc: "Multi-tab workbook" },
-            { fmt: "pdf", label: "PDF Statement", desc: "Formatted summary" },
-          ].map((item) => (
-            <a
-              key={item.fmt}
-              href={`/api/export?format=${item.fmt}`}
-              onClick={() => setExportOpen(false)}
-              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 text-center hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] transition-colors"
-            >
-              <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">{item.label}</p>
-              <p className="text-[11px] text-[var(--ea-ink-muted)] mt-0.5">{item.desc}</p>
-            </a>
-          ))}
         </div>
       </Modal>
     </PageIntro>

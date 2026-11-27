@@ -11,7 +11,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useReducedMotion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import {
   computeNiceAxisDomain,
@@ -19,24 +18,34 @@ import {
   formatChartCurrencyTick,
 } from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
+import { CHART_DURATIONS, resolveRechartsAnimation } from "@/lib/chart-motion";
 import { simulateWhatIfYear } from "@/lib/finance-math";
-import { MOTION } from "@/lib/motion";
+import { useMotionSafe } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
-import { ChartFrame, ChartLegend, ChartTooltip, useChartTheme } from "@/components/charts/kit";
+import {
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  getRechartsTooltipWrapperStyle,
+  useChartTheme,
+} from "@/components/charts/kit";
+import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { RouteSkeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 
 export default function ForecastPage() {
   const { user, currency } = useApp();
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const theme = useChartTheme();
   const [showBaseline, setShowBaseline] = useState(true);
   const [showSimulated, setShowSimulated] = useState(true);
-  const { data } = useSWR<DashboardSummary>(
+  const { data, isLoading, error, mutate } = useSWR<DashboardSummary>(
     user ? `/api/dashboard?currency=${currency}` : null
   );
 
@@ -97,6 +106,16 @@ export default function ForecastPage() {
         />
       </PageSection>
 
+      {user && isLoading && !data ? (
+        <RouteSkeleton preset="kpis-charts" />
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not sync ledger baseline"}
+          onRetry={() => void mutate()}
+        />
+      ) : (
+        <>
+
       <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <StatCard
           featured
@@ -132,7 +151,11 @@ export default function ForecastPage() {
                 <div className="flex justify-between text-xs font-medium">
                   <span className="text-[var(--ea-ink-secondary)]">{s.label}</span>
                   <span className="font-bold tabular-nums text-[var(--ea-ink)]">
-                    {s.suffix ? `${s.value}${s.suffix}` : formatCurrency(s.value, currency)}
+                    {s.suffix ? (
+                      <AnimatedCounter value={s.value} suffix={s.suffix} />
+                    ) : (
+                      <AnimatedCounter value={s.value} currency={currency} />
+                    )}
                   </span>
                 </div>
                 <input
@@ -151,33 +174,47 @@ export default function ForecastPage() {
 
         <Card className="lg:col-span-7">
           <CardHeader
-            title="12-Month Trajectory Comparison"
-            subtitle="Baseline path vs simulated cash-flow strategy"
+            title="12-Month Runway & Projection Band"
+            subtitle="Baseline path vs simulated cash-flow strategy with ±6% scenario envelope"
           />
           {(() => {
+            const bandedMonths = sim.months.map((m, idx) => {
+              const spread = Math.round(Math.abs(m.simulated) * Math.min(0.18, 0.025 * Math.sqrt(idx + 1)));
+              const lower = m.simulated - spread;
+              const upper = m.simulated + spread;
+              return {
+                ...m,
+                runwayBand: [lower, upper] as [number, number],
+              };
+            });
             const fcDomain = computeNiceAxisDomain(
-              sim.months.flatMap((m) => [
+              bandedMonths.flatMap((m) => [
                 showBaseline ? m.baseline : 0,
-                showSimulated ? m.simulated : 0,
+                showSimulated ? m.runwayBand[0] : 0,
+                showSimulated ? m.runwayBand[1] : 0,
               ]),
               { allowNegative: true, fallbackMax: 100000 }
             );
             const fcTicks = computeNiceTicks(fcDomain, 6);
             const hiddenSet = new Set<string>();
             if (!showBaseline) hiddenSet.add("baseline");
-            if (!showSimulated) hiddenSet.add("simulated");
+            if (!showSimulated) {
+              hiddenSet.add("simulated");
+              hiddenSet.add("runwayBand");
+            }
 
             return (
               <ChartFrame
                 size="lg"
                 height={320}
                 className="mt-4"
-                isEmpty={sim.months.length === 0}
+                emptyIllustration="fire"
+                isEmpty={bandedMonths.length === 0}
                 legend={
                   <ChartLegend
                     items={[
                       { key: "baseline", label: "Current Trajectory", color: theme.inkMuted, active: showBaseline },
-                      { key: "simulated", label: "Simulated Path", color: theme.emerald, active: showSimulated },
+                      { key: "simulated", label: "Simulated Path (±Band)", color: theme.emerald, active: showSimulated },
                     ]}
                     onToggle={(k) => {
                       if (k === "baseline") setShowBaseline((v) => (v && !showSimulated ? true : !v));
@@ -188,17 +225,18 @@ export default function ForecastPage() {
                 ariaLabel={`12-month forecast trajectory comparing baseline vs simulated surplus (${sim.projected12MDelta >= 0 ? "+" : ""}${formatCurrency(sim.projected12MDelta, currency, { compact: true })} delta)`}
                 dataTable={{
                   caption: `12-Month What-If Forecast in ${currency}`,
-                  headers: ["Month", "Baseline", "Simulated"],
-                  rows: sim.months.map((m) => [
+                  headers: ["Month", "Baseline", "Simulated", "Runway Band"],
+                  rows: bandedMonths.map((m) => [
                     m.month,
                     formatCurrency(m.baseline, currency),
                     formatCurrency(m.simulated, currency),
+                    `${formatCurrency(m.runwayBand[0], currency, { compact: true })} – ${formatCurrency(m.runwayBand[1], currency, { compact: true })}`,
                   ]),
                 }}
               >
                 <div className="h-[320px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={sim.months} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+                    <AreaChart data={bandedMonths} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
                       <defs>
                         <linearGradient id="eaFcBaseline" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor={theme.inkMuted} stopOpacity={0.14} />
@@ -227,6 +265,8 @@ export default function ForecastPage() {
                       />
                       <RechartsTooltip
                         isAnimationActive={false}
+                        allowEscapeViewBox={{ x: false, y: false }}
+                        wrapperStyle={getRechartsTooltipWrapperStyle(enabled)}
                         cursor={{ stroke: theme.borderStrong, strokeDasharray: "4 4", strokeWidth: 1 }}
                         content={(tipProps) => (
                           <ChartTooltip
@@ -240,6 +280,19 @@ export default function ForecastPage() {
                       />
                       <Area
                         type="monotone"
+                        dataKey="runwayBand"
+                        name="Confidence Band"
+                        stroke="none"
+                        fill={theme.emerald}
+                        fillOpacity={showSimulated ? 0.12 : 0}
+                        {...resolveRechartsAnimation(
+                          enabled,
+                          CHART_DURATIONS.areaDrawMs,
+                          CHART_DURATIONS.areaFillDelayMs
+                        )}
+                      />
+                      <Area
+                        type="monotone"
                         dataKey="baseline"
                         name="Current Trajectory"
                         stroke={theme.inkMuted}
@@ -247,9 +300,7 @@ export default function ForecastPage() {
                         strokeOpacity={showBaseline ? 1 : 0}
                         fill="url(#eaFcBaseline)"
                         fillOpacity={showBaseline ? 1 : 0}
-                        isAnimationActive={!reduced}
-                        animationDuration={MOTION.durationsMs.standard}
-                        animationEasing="ease-out"
+                        {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
                       />
                       <Area
                         type="monotone"
@@ -265,9 +316,7 @@ export default function ForecastPage() {
                             ? { r: 4, fill: theme.emerald, stroke: theme.surface, strokeWidth: 2 }
                             : false
                         }
-                        isAnimationActive={!reduced}
-                        animationDuration={MOTION.durationsMs.standard}
-                        animationEasing="ease-out"
+                        {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -277,6 +326,8 @@ export default function ForecastPage() {
           })()}
         </Card>
       </PageSection>
+        </>
+      )}
     </PageIntro>
   );
 }

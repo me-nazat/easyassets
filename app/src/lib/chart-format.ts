@@ -181,7 +181,8 @@ export function computeNiceTicks(domain: readonly [number, number], maxTicks = 6
   return ticks.length >= 2 ? ticks : [Math.round(min), Math.round(max)];
 }
 
-function niceStep(span: number): number {
+export function niceStep(span: number): number {
+  if (!Number.isFinite(span)) return 1;
   const abs = Math.max(5, Math.abs(span));
   const exp = Math.pow(10, Math.floor(Math.log10(abs)));
   const fraction = abs / exp;

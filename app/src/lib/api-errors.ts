@@ -40,7 +40,13 @@ export function apiError(
 
 export function handleRouteError(err: unknown): NextResponse {
   if (err instanceof ApiError) {
-    return apiError(err.status, err.code, err.message, err.details);
+    const headers: HeadersInit | undefined =
+      err.code === "RATE_LIMITED" &&
+      err.details &&
+      typeof (err.details as { retryAfterSeconds?: unknown }).retryAfterSeconds === "number"
+        ? { "Retry-After": String((err.details as { retryAfterSeconds: number }).retryAfterSeconds) }
+        : undefined;
+    return apiError(err.status, err.code, err.message, err.details, headers);
   }
   const message = err instanceof Error ? err.message : "An unexpected error occurred.";
   return apiError(500, "INTERNAL_ERROR", message);

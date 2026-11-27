@@ -20,6 +20,7 @@ const settingsPatchSchema = z.object({
   demographicAgeTier: z.string().max(24).nullable().optional(),
   demographicRegion: z.string().max(32).nullable().optional(),
   dashboardLayout: z.string().max(4000).nullable().optional(),
+  motionPreference: z.enum(["full", "reduced", "off"]).optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -69,7 +70,15 @@ export async function PATCH(req: NextRequest) {
       userAgent: meta.userAgent,
     });
 
-    return apiSuccess({ user: toPublicUser(updated!) });
+    const res = apiSuccess({ user: toPublicUser(updated!) });
+    if (body.motionPreference) {
+      res.cookies.set("ea-motion", body.motionPreference, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+      });
+    }
+    return res;
   } catch (err) {
     return handleRouteError(err);
   }

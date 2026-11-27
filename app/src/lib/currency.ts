@@ -80,6 +80,61 @@ export interface FormatCurrencyOptions {
   compact?: boolean;
   showSign?: boolean;
   decimals?: number;
+  numerals?: "latin" | "bengali";
+}
+
+export interface CurrencyParts {
+  symbol: string;
+  digits: string;
+  sign: string;
+  code: string;
+  full: string;
+}
+
+const BENGALI_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"] as const;
+
+export function toBengaliDigits(value: string): string {
+  return value.replace(/\d/g, (d) => BENGALI_DIGITS[Number(d)] ?? d);
+}
+
+/**
+ * Separates currency sign, glyph symbol, and tabular numerals so UI components
+ * (`<Money>`) can render U+09F3 (৳) in Noto Sans Bengali at optical baseline parity
+ * while keeping numeric formatting single-sourced across the product.
+ */
+export function formatCurrencyParts(
+  amount: number,
+  currencyCode: string = "BDT",
+  options: FormatCurrencyOptions = {}
+): CurrencyParts {
+  const code = currencyCode.toUpperCase();
+  const meta = isSupportedCurrency(code) ? CURRENCY_CATALOG[code] : undefined;
+  const symbol = meta?.symbol ?? code;
+  const symbolPadding = meta ? "" : " ";
+  const decimals = options.decimals ?? meta?.decimals ?? 2;
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const abs = Math.abs(safe);
+  const sign = safe < 0 ? "-" : options.showSign && safe > 0 ? "+" : "";
+
+  const rawDigits =
+    options.compact && abs >= 1000
+      ? new Intl.NumberFormat(meta?.locale ?? "en-US", {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(abs)
+      : new Intl.NumberFormat(meta?.locale ?? "en-US", {
+          minimumFractionDigits: Number.isInteger(abs) && decimals > 0 ? 0 : decimals,
+          maximumFractionDigits: decimals,
+        }).format(abs);
+
+  const digits = options.numerals === "bengali" ? toBengaliDigits(rawDigits) : rawDigits;
+  return {
+    sign,
+    symbol,
+    digits,
+    code,
+    full: `${sign}${symbol}${symbolPadding}${digits}`,
+  };
 }
 
 /**
@@ -90,28 +145,7 @@ export function formatCurrency(
   currencyCode: string = "BDT",
   options: FormatCurrencyOptions = {}
 ): string {
-  const code = currencyCode.toUpperCase();
-  const meta = isSupportedCurrency(code) ? CURRENCY_CATALOG[code] : undefined;
-  const symbol = meta?.symbol ?? `${code} `;
-  const decimals = options.decimals ?? meta?.decimals ?? 2;
-  const safe = Number.isFinite(amount) ? amount : 0;
-  const abs = Math.abs(safe);
-  const sign = safe < 0 ? "-" : options.showSign && safe > 0 ? "+" : "";
-
-  if (options.compact && abs >= 1000) {
-    const formatted = new Intl.NumberFormat(meta?.locale ?? "en-US", {
-      notation: "compact",
-      maximumFractionDigits: 1,
-    }).format(abs);
-    return `${sign}${symbol}${formatted}`;
-  }
-
-  const formattedNumber = new Intl.NumberFormat(meta?.locale ?? "en-US", {
-    minimumFractionDigits: Number.isInteger(abs) && decimals > 0 ? 0 : decimals,
-    maximumFractionDigits: decimals,
-  }).format(abs);
-
-  return `${sign}${symbol}${formattedNumber}`;
+  return formatCurrencyParts(amount, currencyCode, options).full;
 }
 
 /** Integer minor-unit helpers (1 BDT = 100 poisha, 1 USD = 100 cents). */

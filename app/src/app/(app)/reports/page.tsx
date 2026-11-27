@@ -1,24 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { AnimatePresence, motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { formatCurrency } from "@/lib/currency";
 import { addDaysIso, toIsoDate } from "@/lib/dateUtils";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import type { BuiltReportPayload, ReportTopic } from "@/services/reports.service";
-import { CategoryAllocationDonut } from "@/components/charts/WealthCharts";
 import { GuestGuard } from "@/components/layout/GuestGuard";
-import { SnapshotCardGenerator } from "@/components/reports/SnapshotCardGenerator";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
-import { MaterialIcon } from "@/components/ui/Icon";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { AppIcon } from "@/components/ui/Icon";
+import { Money } from "@/components/ui/Money";
+import { useTactileProps } from "@/components/ui/motion-primitives";
+import { MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
-import { TableSkeleton } from "@/components/ui/Skeleton";
+import { ChartCardSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
+
+const CategoryAllocationDonut = dynamic(
+  () => import("@/components/charts/WealthCharts").then((m) => m.CategoryAllocationDonut),
+  { ssr: false, loading: () => <ChartCardSkeleton /> }
+);
+const SnapshotCardGenerator = dynamic(
+  () => import("@/components/reports/SnapshotCardGenerator").then((m) => m.SnapshotCardGenerator),
+  { ssr: false, loading: () => <ChartCardSkeleton /> }
+);
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { Table } from "@/components/ui/Table";
 import { Tabs } from "@/components/ui/Tabs";
 import { toast } from "@/components/ui/Toast";
@@ -60,6 +74,8 @@ async function fetchAndDownloadReport(url: string, fallbackName: string) {
 }
 
 export default function ReportsPage() {
+  const { enabled } = useMotionSafe();
+  const chipMotion = useTactileProps("chip");
   const { user, currency } = useApp();
   const todayIso = toIsoDate();
 
@@ -74,7 +90,21 @@ export default function ReportsPage() {
   const [outputFormat, setOutputFormat] = useState<OutputFormat>("live");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
+  const [morphingPreview, setMorphingPreview] = useState(false);
   const [liveReport, setLiveReport] = useState<BuiltReportPayload | null>(null);
+  const didMountRef = useRef(false);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!enabled) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMorphingPreview(true);
+    const id = window.setTimeout(() => setMorphingPreview(false), 180);
+    return () => window.clearTimeout(id);
+  }, [outputFormat, topic, preset, selectedCategories, enabled]);
 
   function resolveDates(): { startDate: string; endDate: string } {
     if (preset === "7d") return { startDate: addDaysIso(todayIso, -6), endDate: todayIso };
@@ -169,35 +199,44 @@ export default function ReportsPage() {
     }
   }
 
+  const activeWindow = resolveDates();
+
   return (
     <PageIntro>
       <PageSection stage="header">
         <PageHeader
-        eyebrow="Intelligence"
-        title="Reports & Exports Studio"
-        subtitle="Configure Live Reports, branded PDFs, multi-sheet Excel workbooks, or 2x Snapshot cards."
-        actions={
-          <Tabs
-            layoutId="reports-studio-tab"
-            value={studioTab}
-            onChange={setStudioTab}
-            items={[
-              {
-                id: "reports",
-                label: "Statement Builder",
-                icon: <MaterialIcon name="analytics" size={20} className="!text-[16px] !w-4 !h-4" />,
-              },
-              {
-                id: "snapshot",
-                label: "Snapshot Card",
-                icon: <MaterialIcon name="photo_library" size={20} className="!text-[16px] !w-4 !h-4" />,
-              },
-            ]}
-          />
-        }
-      />
+          eyebrow="Intelligence"
+          title="Reports & Exports Studio"
+          subtitle="Configure Live Reports, branded PDFs, multi-sheet Excel workbooks, or 2x Snapshot cards."
+          actions={
+            <Tabs
+              layoutId="reports-studio-tab"
+              value={studioTab}
+              onChange={setStudioTab}
+              items={[
+                {
+                  id: "reports",
+                  label: "Statement Builder",
+                  icon: <AppIcon name="analytics" size={20} />,
+                },
+                {
+                  id: "snapshot",
+                  label: "Snapshot Card",
+                  icon: <AppIcon name="photo_library" size={20} />,
+                },
+              ]}
+            />
+          }
+        />
       </PageSection>
 
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {loadingReport
+          ? "Generating report..."
+          : liveReport
+          ? `Report ready with ${liveReport.kpis.transactionCount} matching entries.`
+          : ""}
+      </div>
       {!user ? (
         <GuestGuard actionLabel="Sign in to generate live reports, PDFs, and Excel workbooks">
           <></>
@@ -207,8 +246,8 @@ export default function ReportsPage() {
       {studioTab === "snapshot" ? (
         <SnapshotCardGenerator />
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <Card className="lg:col-span-4 space-y-5 h-fit">
+        <div className="grid grid-cols-1 gap-[var(--space-6)] lg:grid-cols-12">
+          <Card tier="sunken" className="lg:col-span-4 space-y-5 h-fit">
             <CardHeader
               title="Configure View"
               subtitle="Customize scope, categories, and output"
@@ -262,9 +301,10 @@ export default function ReportsPage() {
                 {REPORT_CATEGORIES.map((cat) => {
                   const active = selectedCategories.includes(cat);
                   return (
-                    <button
+                    <motion.button
                       key={cat}
                       type="button"
+                      {...chipMotion}
                       onClick={() => toggleCategory(cat)}
                       className={
                         active
@@ -273,7 +313,7 @@ export default function ReportsPage() {
                       }
                     >
                       {cat}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -286,32 +326,47 @@ export default function ReportsPage() {
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
-                    { id: "live", label: "Live View" },
-                    { id: "pdf", label: "PDF Export" },
-                    { id: "xlsx", label: "Excel Export" },
-                    { id: "both", label: "PDF & Excel" },
+                    { id: "live", label: "Live View", icon: "monitoring" },
+                    { id: "pdf", label: "PDF Export", icon: "summarize" },
+                    { id: "xlsx", label: "Excel Export", icon: "bar_chart" },
+                    { id: "both", label: "PDF & Excel", icon: "download" },
                   ] as const
-                ).map((fmt) => (
-                  <button
-                    key={fmt.id}
-                    type="button"
-                    onClick={() => setOutputFormat(fmt.id)}
-                    className={
-                      outputFormat === fmt.id
-                        ? "rounded-[var(--radius-control)] border border-primary bg-primary/12 px-3 py-2.5 text-xs font-semibold text-[var(--ea-primary-text)] cursor-pointer"
-                        : "rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 px-3 py-2.5 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
-                    }
-                  >
-                    {fmt.label}
-                  </button>
-                ))}
+                ).map((fmt) => {
+                  const active = outputFormat === fmt.id;
+                  return (
+                    <motion.button
+                      key={fmt.id}
+                      type="button"
+                      {...chipMotion}
+                      onClick={() => setOutputFormat(fmt.id)}
+                      className={
+                        active
+                          ? "relative flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-3 py-2.5 text-xs font-semibold text-[var(--ea-primary-text)] cursor-pointer"
+                          : "relative flex items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 px-3 py-2.5 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
+                      }
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId={enabled ? "reports-format-pill" : undefined}
+                          transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                          className="absolute inset-0 rounded-[var(--radius-control)] border border-primary bg-primary/12"
+                        />
+                      ) : null}
+                      <AppIcon name={fmt.icon} size={20} className="relative z-10 !w-4 !h-4" />
+                      <span className="relative z-10">{fmt.label}</span>
+                    </motion.button>
+                  );
+                })}
               </div>
             </div>
 
             {validationError ? (
-              <p role="alert" className="rounded-[var(--radius-control)] bg-accent-rose/10 px-3 py-2 text-xs text-[var(--ea-rose-text)]">
-                {validationError}
-              </p>
+              <SurfaceErrorState
+                title="Report Request Error"
+                message={validationError}
+                onRetry={() => void handleRunReport()}
+                className="p-4 text-left"
+              />
             ) : null}
 
             <Button
@@ -320,7 +375,7 @@ export default function ReportsPage() {
               loading={loadingReport}
               onClick={() => void handleRunReport()}
               leftIcon={
-                <MaterialIcon name={outputFormat === "live" ? "play_arrow" : "download"} size={20} />
+                <AppIcon name={outputFormat === "live" ? "play_arrow" : "download"} size={20} />
               }
             >
               {outputFormat === "live"
@@ -334,143 +389,240 @@ export default function ReportsPage() {
           </Card>
 
           <div className="lg:col-span-8 space-y-6">
-            {loadingReport ? (
-              <TableSkeleton rows={6} />
-            ) : !liveReport ? (
-              <Card className="p-10 text-center space-y-3">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]">
-                  <MaterialIcon name="analytics" size={24} />
-                </div>
-                <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
-                  Ready to render your report
-                </h2>
-                <p className="text-xs text-[var(--ea-ink-muted)] max-w-md mx-auto">
-                  Select a topic, period, and categories on the left, then click{" "}
-                  <strong>View Live Report</strong> or download PDF / Excel.
-                </p>
-              </Card>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge tone="primary">{liveReport.topic.toUpperCase()}</Badge>
-                    <Badge tone="neutral">
-                      {liveReport.startDate} → {liveReport.endDate}
-                    </Badge>
+            {loadingReport || morphingPreview ? (
+              <div className="space-y-5">
+                <ChartCardSkeleton />
+                <TableSkeleton rows={5} />
+              </div>
+            ) : liveReport && outputFormat === "live" ? (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key="live-result"
+                  initial={enabled ? { opacity: 0, y: 8 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
+                  className="space-y-6"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge tone="primary">{liveReport.topic.toUpperCase()}</Badge>
+                      <Badge tone="neutral">
+                        {liveReport.startDate} → {liveReport.endDate}
+                      </Badge>
+                    </div>
+                    <span className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                      {liveReport.kpis.transactionCount} entries · {liveReport.currency}
+                    </span>
                   </div>
-                  <span className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
-                    {liveReport.kpis.transactionCount} entries · {liveReport.currency}
-                  </span>
-                </div>
 
-                {/* Asymmetric 6 / 3 / 3 Report Summary */}
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                  <StatCard
-                    featured
-                    className="lg:col-span-6"
-                    label="Net Cash Flow"
-                    value={liveReport.kpis.netCashFlow}
-                    currency={liveReport.currency}
-                    delta={`${liveReport.kpis.savingsRate}% saved`}
-                    deltaTone={liveReport.kpis.netCashFlow >= 0 ? "emerald" : "rose"}
-                    icon={<MaterialIcon name="savings" size={20} />}
-                  />
-                  <StatCard
-                    className="lg:col-span-3"
-                    label="Income"
-                    value={liveReport.kpis.totalIncome}
-                    currency={liveReport.currency}
-                    deltaTone="emerald"
-                    icon={<MaterialIcon name="trending_up" size={20} />}
-                  />
-                  <StatCard
-                    className="lg:col-span-3"
-                    label="Expenses"
-                    value={liveReport.kpis.totalExpense}
-                    currency={liveReport.currency}
-                    deltaTone="rose"
-                    icon={<MaterialIcon name="credit_card" size={20} />}
-                  />
-                </div>
+                  {/* Asymmetric 6 / 3 / 3 Report Summary */}
+                  <div className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
+                    <StatCard
+                      tier="hero"
+                      className="lg:col-span-6"
+                      label="Net Cash Flow"
+                      value={liveReport.kpis.netCashFlow}
+                      currency={liveReport.currency}
+                      delta={`${liveReport.kpis.savingsRate}% saved`}
+                      deltaTone={liveReport.kpis.netCashFlow >= 0 ? "emerald" : "rose"}
+                      iconTone="primary"
+                      icon={<AppIcon name="savings" size={20} />}
+                    />
+                    <StatCard
+                      className="lg:col-span-3"
+                      label="Income"
+                      value={liveReport.kpis.totalIncome}
+                      currency={liveReport.currency}
+                      deltaTone="emerald"
+                      iconTone="emerald"
+                      icon={<AppIcon name="trending_up" size={20} />}
+                    />
+                    <StatCard
+                      className="lg:col-span-3"
+                      label="Expenses"
+                      value={liveReport.kpis.totalExpense}
+                      currency={liveReport.currency}
+                      deltaTone="rose"
+                      iconTone="rose"
+                      icon={<AppIcon name="credit_card" size={20} />}
+                    />
+                  </div>
 
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
-                  <Card className="md:col-span-7">
-                    <CardHeader title="Category Distribution" />
-                    <div className="mt-3">
-                      <CategoryAllocationDonut
-                        data={liveReport.categories.map((c) => ({
-                          category: c.category,
-                          amount: c.amount,
-                          share: c.sharePct,
-                        }))}
-                        currency={liveReport.currency}
+                  <div className="grid grid-cols-1 gap-[var(--space-4)] md:grid-cols-12">
+                    <Card tier="standard" className="md:col-span-7">
+                      <CardHeader title="Category Distribution" />
+                      <div className="mt-3">
+                        <CategoryAllocationDonut
+                          data={liveReport.categories.map((c) => ({
+                            category: c.category,
+                            amount: c.amount,
+                            share: c.sharePct,
+                          }))}
+                          currency={liveReport.currency}
+                        />
+                      </div>
+                    </Card>
+
+                    <Card tier="sunken" className="md:col-span-5">
+                      <CardHeader title="Category Summary" />
+                      <div className="mt-3 divide-y divide-[var(--ea-divider)]">
+                        {liveReport.categories.length === 0 ? (
+                          <p className="py-6 text-xs text-[var(--ea-ink-muted)]">
+                            No category activity in selected period.
+                          </p>
+                        ) : (
+                          liveReport.categories.map((c, idx) => (
+                            <MotionListItem key={c.category} index={idx} stagger={0.04}>
+                              <div className="flex justify-between py-2.5 text-xs">
+                                <span className="font-medium text-[var(--ea-ink)]">{c.category}</span>
+                                <span className="font-semibold tabular-nums text-[var(--ea-ink-secondary)]">
+                                  <Money value={c.amount} currency={liveReport.currency} /> ({c.sharePct}%)
+                                </span>
+                              </div>
+                            </MotionListItem>
+                          ))
+                        )}
+                      </div>
+                    </Card>
+                  </div>
+
+                  {liveReport.transactions.length === 0 ? (
+                    <EmptyState
+                      illustration="search"
+                      title="No matching rows in report window"
+                      description="Expand your date range or clear category filters to include more entries."
+                    />
+                  ) : (
+                    <Table
+                      rows={liveReport.transactions.slice(0, 50)}
+                      getRowKey={(r, i) => `${r.date}-${i}`}
+                      footer={
+                        <span>
+                          Showing {Math.min(50, liveReport.transactions.length)} of{" "}
+                          {liveReport.transactions.length} matching entries
+                        </span>
+                      }
+                      columns={[
+                        {
+                          key: "date",
+                          header: "Date",
+                          sortValue: (tx) => tx.date,
+                          render: (tx) => <span className="text-xs tabular-nums">{tx.date}</span>,
+                        },
+                        {
+                          key: "desc",
+                          header: "Description",
+                          render: (tx) => <span className="font-medium">{tx.description}</span>,
+                        },
+                        {
+                          key: "cat",
+                          header: "Category",
+                          render: (tx) => <Badge tone="neutral">{tx.category}</Badge>,
+                        },
+                        {
+                          key: "amt",
+                          header: "Amount",
+                          align: "right",
+                          sortValue: (tx) => tx.amount,
+                          render: (tx) => (
+                            <span
+                              className={
+                                tx.type === "earning"
+                                  ? "font-semibold text-[var(--ea-emerald-text)] tabular-nums"
+                                  : "font-semibold text-[var(--ea-rose-text)] tabular-nums"
+                              }
+                            >
+                              {tx.type === "earning" ? "+" : "−"}
+                              <Money value={tx.amount} currency={liveReport.currency} />
+                            </span>
+                          ),
+                        },
+                      ]}
+                    />
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            ) : (
+              /* Live Format Blueprint Preview Morphing immediately on format/filter changes */
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${outputFormat}-${topic}-${preset}`}
+                  initial={enabled ? { opacity: 0, y: 8 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
+                >
+                  <Card elevated className="p-6 sm:p-8 space-y-6">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ea-divider)] pb-4">
+                      <div>
+                        <Badge tone="primary">
+                          {outputFormat === "pdf"
+                            ? "Branded PDF Preview"
+                            : outputFormat === "xlsx"
+                            ? "Excel Workbook Preview"
+                            : outputFormat === "both"
+                            ? "Dual PDF + Excel Package"
+                            : "Live Statement Blueprint"}
+                        </Badge>
+                        <h2 className="font-heading text-xl font-semibold text-[var(--ea-ink)] mt-2">
+                          EasyAssets {topic.charAt(0).toUpperCase() + topic.slice(1)} Statement
+                        </h2>
+                        <p className="text-xs text-[var(--ea-ink-muted)] mt-1 tabular-nums">
+                          Window: {activeWindow.startDate} → {activeWindow.endDate} · Base Currency: {currency} · Categories:{" "}
+                          {selectedCategories.length ? selectedCategories.join(", ") : "All"}
+                        </p>
+                      </div>
+                      <AppIcon
+                        name={
+                          outputFormat === "pdf"
+                            ? "picture_as_pdf"
+                            : outputFormat === "xlsx"
+                            ? "table_view"
+                            : "analytics"
+                        }
+                        size={24}
+                        className="text-[var(--ea-primary-text)]"
                       />
                     </div>
-                  </Card>
 
-                  <Card className="md:col-span-5">
-                    <CardHeader title="Category Summary" />
-                    <div className="mt-3 divide-y divide-[var(--ea-divider)]">
-                      {liveReport.categories.length === 0 ? (
-                        <p className="py-6 text-xs text-[var(--ea-ink-muted)]">
-                          No category activity in selected period.
-                        </p>
-                      ) : (
-                        liveReport.categories.map((c) => (
-                          <div key={c.category} className="flex justify-between py-2.5 text-xs">
-                            <span className="font-medium text-[var(--ea-ink)]">{c.category}</span>
-                            <span className="font-semibold tabular-nums text-[var(--ea-ink-secondary)]">
-                              {formatCurrency(c.amount, liveReport.currency)} ({c.sharePct}%)
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </Card>
-                </div>
-
-                <Table
-                  rows={liveReport.transactions.slice(0, 50)}
-                  getRowKey={(r, i) => `${r.date}-${i}`}
-                  footer={<span>Showing {Math.min(50, liveReport.transactions.length)} of {liveReport.transactions.length} matching entries</span>}
-                  columns={[
-                    {
-                      key: "date",
-                      header: "Date",
-                      sortValue: (t) => t.date,
-                      render: (t) => <span className="text-xs tabular-nums">{t.date}</span>,
-                    },
-                    {
-                      key: "desc",
-                      header: "Description",
-                      render: (t) => <span className="font-medium">{t.description}</span>,
-                    },
-                    {
-                      key: "cat",
-                      header: "Category",
-                      render: (t) => <Badge tone="neutral">{t.category}</Badge>,
-                    },
-                    {
-                      key: "amt",
-                      header: "Amount",
-                      align: "right",
-                      sortValue: (t) => t.amount,
-                      render: (t) => (
-                        <span
-                          className={
-                            t.type === "earning"
-                              ? "font-semibold text-[var(--ea-emerald-text)] tabular-nums"
-                              : "font-semibold tabular-nums"
-                          }
-                        >
-                          {t.type === "earning" ? "+" : "-"}
-                          {formatCurrency(t.amount, liveReport.currency)}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+                          Included Sections
                         </span>
-                      ),
-                    },
-                  ]}
-                />
-              </>
+                        <p className="text-xs font-semibold text-[var(--ea-ink)] mt-1.5">
+                          {outputFormat === "xlsx"
+                            ? "3 Worksheets (Summary, Ledger, Categories)"
+                            : outputFormat === "pdf"
+                            ? "Cover KPIs + Vector Charts + Audit Table"
+                            : outputFormat === "both"
+                            ? "Full PDF + Multi-Sheet Excel Bundle"
+                            : "Interactive KPIs + Donut + Ledger Table"}
+                        </p>
+                      </div>
+                      <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+                          FX Fidelity
+                        </span>
+                        <p className="text-xs font-semibold text-[var(--ea-ink)] mt-1.5">
+                          Normalized to {currency} with original currency preserved
+                        </p>
+                      </div>
+                      <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+                          Audit Trail
+                        </span>
+                        <p className="text-xs font-semibold text-[var(--ea-ink)] mt-1.5">
+                          Timestamped &amp; logged to Activity History
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-[var(--ea-ink-muted)]">
+                      Click <strong>{outputFormat === "live" ? "View Live Report" : "Download"}</strong> on the left to compile and render live vault records for this exact configuration.
+                    </p>
+                  </Card>
+                </motion.div>
+              </AnimatePresence>
             )}
           </div>
         </div>

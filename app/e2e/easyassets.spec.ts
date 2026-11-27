@@ -33,6 +33,7 @@ test.describe("EasyAssets core quality gate", () => {
   test("full auth, transaction ledger, dashboard, reports PDF, and coach journey", async ({
     page,
   }) => {
+    test.setTimeout(90000);
     const email = `e2e-${Date.now()}@easyassets.app`;
     const password = "VaultPassword!2026";
 
@@ -66,6 +67,46 @@ test.describe("EasyAssets core quality gate", () => {
 
     await page.goto("/transactions", { waitUntil: "networkidle" });
     await expect(page.getByRole("table").getByText("E2E Unimart Grocery")).toBeVisible();
+
+    // Filter transaction -> Edit -> Delete with Undo -> Restore
+    const searchInput = page.getByPlaceholder(/Search description or category/i);
+    await searchInput.fill("Unimart");
+    await expect(page.getByRole("table").getByText("E2E Unimart Grocery")).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit transaction" }).first().click();
+    await page.getByLabel("Description").fill("E2E Unimart Grocery Updated");
+    await page.getByRole("button", { name: /Save Changes/i }).click();
+    await expect(page.getByRole("table").getByText("E2E Unimart Grocery Updated")).toBeVisible();
+
+    await page.getByRole("button", { name: "Delete transaction" }).first().click();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("table").getByText("E2E Unimart Grocery Updated")).toBeVisible();
+    await searchInput.fill("");
+
+    // Switch Theme -> Switch Currency -> Switch Locale to বাংলা and back
+    await page.getByRole("button", { name: "Toggle color theme" }).first().click();
+    await page.getByLabel("Base currency").selectOption("USD");
+    await expect(page.getByLabel("Base currency")).toHaveValue("USD");
+    await page.getByLabel("Base currency").selectOption("BDT");
+    await page.locator("button[aria-label='Account menu']").click();
+    const bnSave = page.waitForResponse(
+      (res) => res.url().includes("/api/settings") && res.request().method() === "PATCH"
+    );
+    await page.locator("button:has-text('English → বাং')").click();
+    await bnSave;
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe("bn");
+    const enSave = page.waitForResponse(
+      (res) => res.url().includes("/api/settings") && res.request().method() === "PATCH"
+    );
+    await page.locator("button:has-text('বাংলা → EN')").click();
+    await enSave;
+    await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe("en");
+    await page.keyboard.press("Escape");
+
+    // Verify new entry rolls onto Dashboard KPIs/Recent ledger
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    await expect(page.getByText("E2E Unimart Grocery Updated").first()).toBeVisible();
 
     // Reports Live View, Excel & PDF export endpoint check
     await page.goto("/reports", { waitUntil: "networkidle" });

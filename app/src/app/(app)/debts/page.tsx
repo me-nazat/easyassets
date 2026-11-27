@@ -4,7 +4,6 @@ import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { formatCurrency } from "@/lib/currency";
 import { simulateDebtPayoff } from "@/lib/finance-math";
 import { fireMilestoneConfetti } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
@@ -17,11 +16,16 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Money } from "@/components/ui/Money";
+import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { ProgressBar } from "@/components/ui/ProgressBar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface DebtItem {
@@ -175,7 +179,7 @@ export default function DebtsPage() {
             className="flex-1 accent-primary cursor-pointer"
           />
           <span className="font-semibold tabular-nums text-sm">
-            {formatCurrency(extraMonthly, currency)}/mo
+            <Money value={extraMonthly} currency={currency} />/mo
           </span>
         </div>
       </Card>
@@ -201,8 +205,19 @@ export default function DebtsPage() {
         </Card>
       </PageSection>
 
-      {debts.length === 0 ? (
+      {isLoading && !data ? (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+        </div>
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load debt accounts"}
+          onRetry={() => void mutate()}
+        />
+      ) : debts.length === 0 ? (
         <EmptyState
+          illustration="debts"
           icon={<MaterialIcon name="calculate" size={20} />}
           title="No active debt accounts"
           description="Add credit cards or loans to model your debt-free date."
@@ -210,44 +225,57 @@ export default function DebtsPage() {
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {debts.map((d) => (
-            <Card key={d.id} className="space-y-2.5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{d.name}</h3>
-                  <Badge tone="amber" className="mt-1">
-                    {d.aprPct}% APR · {d.debtType.replace("_", " ")}
-                  </Badge>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(d.id)}
-                  aria-label="Delete"
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
-                >
-                  <MaterialIcon name="delete" size={20} />
-                </button>
-              </div>
-              <p className="font-heading text-2xl font-bold tabular-nums">
-                <AnimatedCounter value={d.balance} currency={d.currency} />
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)]">
-                <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
-                  Min payment: {formatCurrency(d.minimumPayment, d.currency)}/mo
-                </p>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={(e) => void handlePayoffDebt(d, e.currentTarget)}
-                  leftIcon={<MaterialIcon name="check_circle" size={20} />}
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.05} layout="position">
+          {debts.map((d, idx) => {
+            const paidOff = Math.max(0, (d.initialBalance || d.balance) - d.balance);
+            const totalStart = Math.max(1, d.initialBalance || d.balance);
+            return (
+              <MotionListItem key={d.id} index={idx} stagger={0.05} layout="position">
+                <Card className="space-y-3 h-full">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{d.name}</h3>
+                      <Badge tone="amber" className="mt-1">
+                        {d.aprPct}% APR · {d.debtType.replace("_", " ")}
+                      </Badge>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(d.id)}
+                      aria-label="Delete"
+                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    >
+                      <MaterialIcon name="delete" size={20} />
+                    </button>
+                  </div>
+                  <p className="font-heading text-2xl font-bold tabular-nums">
+                    <AnimatedCounter value={d.balance} currency={d.currency} />
+                  </p>
+                  <ProgressBar
+                    value={paidOff}
+                    max={totalStart}
+                    tone="emerald"
+                    showLabel
+                    staggerDelay={Math.min(idx, 12) * 0.05}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)]">
+                    <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                      Min payment: <Money value={d.minimumPayment} currency={d.currency} />/mo
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={(e) => void handlePayoffDebt(d, e.currentTarget)}
+                      leftIcon={<MaterialIcon name="check_circle" size={20} />}
                 >
                   Mark Paid Off
                 </Button>
               </div>
             </Card>
-          ))}
-        </div>
+              </MotionListItem>
+            );
+          })}
+        </MotionList>
       )}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add Debt Account">

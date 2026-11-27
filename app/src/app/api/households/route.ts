@@ -71,6 +71,9 @@ export async function POST(req: NextRequest) {
       currency: body.currency,
       category: body.category,
     });
+    if (!expense) {
+      return apiError(404, "NOT_FOUND", "Household not found.");
+    }
     return apiSuccess({ expense }, 201);
   } catch (err) {
     return handleRouteError(err);

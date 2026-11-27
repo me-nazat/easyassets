@@ -26,7 +26,7 @@ const STAT_CHOICES: Array<{ key: StatOption; label: string }> = [
 ];
 
 export function SnapshotCardGenerator() {
-  const { user, currency } = useApp();
+  const { user, currency, t } = useApp();
   const monthKey = toMonthKey();
   const [maskNumbers, setMaskNumbers] = useState(false);
   const [selectedStats, setSelectedStats] = useState<StatOption[]>([
@@ -89,14 +89,14 @@ export function SnapshotCardGenerator() {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
-    ctx.font = "bold 26px sans-serif";
+    ctx.font = 'bold 26px "Outfit", "Noto Sans Bengali", sans-serif';
     ctx.fillText("EA", 86, 110);
 
     ctx.fillStyle = tkTextMain;
-    ctx.font = "bold 38px sans-serif";
+    ctx.font = 'bold 38px "Outfit", "Noto Sans Bengali", sans-serif';
     ctx.fillText("EasyAssets Snapshot", 156, 104);
     ctx.fillStyle = tkTextSec;
-    ctx.font = "22px sans-serif";
+    ctx.font = '22px "Geist", "Noto Sans Bengali", sans-serif';
     ctx.fillText(
       `Period: ${monthKey}  ·  ${maskNumbers ? "Privacy Mode (Relative Metrics)" : `Base Currency: ${summary.currency}`}`,
       156,
@@ -287,8 +287,8 @@ export function SnapshotCardGenerator() {
   return (
     <Card className="space-y-5">
       <CardHeader
-        title="Shareable Snapshot Studio"
-        subtitle="Export a 2x (1600×900) branded PNG card or generate an expiring 30-day link"
+        title={t("reports.snapshotTitle")}
+        subtitle={t("reports.snapshotSubtitle")}
         action={
           <div className="flex flex-wrap gap-2">
             <Button

@@ -1,7 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
+import {
+  EmptyIllustration,
+  type EmptyIllustrationKind,
+} from "@/components/illustrations";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -14,7 +19,9 @@ export type ChartSkeletonKind =
   | "heatmap"
   | "sankey"
   | "waterfall"
-  | "radar";
+  | "radar"
+  | "polar"
+  | "grid";
 
 export const CHART_HEIGHTS: Record<ChartSize, number> = {
   sm: 180,
@@ -25,16 +32,20 @@ export const CHART_HEIGHTS: Record<ChartSize, number> = {
 export function ChartEmptyState({
   title,
   hint,
+  illustration = "networth",
   action,
   actionLabel,
+  actionHref,
   onAction,
   size = "md",
   className,
 }: {
   title: string;
   hint: string;
+  illustration?: EmptyIllustrationKind;
   action?: ReactNode;
   actionLabel?: string;
+  actionHref?: string;
   onAction?: () => void;
   size?: ChartSize;
   className?: string;
@@ -44,27 +55,12 @@ export function ChartEmptyState({
       data-chart-state="empty"
       style={{ minHeight: CHART_HEIGHTS[size] }}
       className={cn(
-        "flex w-full flex-col items-center justify-center rounded-[var(--ea-radius-md)] border border-dashed border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)]/30 px-6 py-6 text-center",
+        "flex w-full flex-col items-center justify-center rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/30 px-6 py-6 text-center",
         className
       )}
     >
-      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-primary-text)] shadow-[var(--ea-elev-2)]">
-        <svg viewBox="0 0 28 28" className="h-6 w-6" fill="none" aria-hidden="true">
-          <path
-            d="M4 21H24"
-            stroke="var(--ea-border-strong)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M5 17L10 12.5L15 15L22.5 7.5"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx="22.5" cy="7.5" r="2" fill="var(--color-accent-emerald)" />
-        </svg>
+      <div className="mb-2 flex items-center justify-center">
+        <EmptyIllustration kind={illustration} size="sm" />
       </div>
       <p className="text-sm font-semibold text-[var(--ea-ink)]">{title}</p>
       <p className="mt-1 max-w-xs text-xs leading-relaxed text-[var(--ea-ink-muted)] text-pretty">
@@ -80,6 +76,13 @@ export function ChartEmptyState({
         >
           {actionLabel}
         </button>
+      ) : actionLabel && actionHref ? (
+        <Link
+          href={actionHref}
+          className="mt-3.5 inline-flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] hover:border-primary/40 hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors"
+        >
+          {actionLabel}
+        </Link>
       ) : null}
     </div>
   );
@@ -138,7 +141,7 @@ export function ChartSkeleton({
 }) {
   const height = CHART_HEIGHTS[size];
 
-  if (kind === "donut") {
+  if (kind === "donut" || kind === "polar") {
     return (
       <div
         data-chart-state="loading"

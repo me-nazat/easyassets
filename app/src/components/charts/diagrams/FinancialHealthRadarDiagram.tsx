@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { deriveHealthRadarPillars } from "@/lib/diagram-data";
+import { CHART_SPRING } from "@/lib/chart-motion";
 import type { HealthScoreBreakdown } from "@/lib/finance-math";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
 import { ChartFrame, ChartTooltipCard, useChartTheme } from "@/components/charts/kit";
 
 export function FinancialHealthRadarDiagram({
@@ -18,7 +19,7 @@ export function FinancialHealthRadarDiagram({
   error?: string;
   onRetry?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const theme = useChartTheme();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
@@ -119,7 +120,7 @@ export function FinancialHealthRadarDiagram({
           <motion.polygon
             initial={false}
             animate={{ points: polygonPoints }}
-            transition={reduced ? INSTANT_TRANSITION : MOTION.springs.gentle}
+            transition={enabled ? CHART_SPRING : INSTANT_TRANSITION}
             fill={theme.primary}
             fillOpacity={0.22}
             stroke={theme.primary}
@@ -162,7 +163,7 @@ export function FinancialHealthRadarDiagram({
                 <motion.g
                   initial={false}
                   animate={{ x: pt.x, y: pt.y }}
-                  transition={reduced ? INSTANT_TRANSITION : MOTION.springs.gentle}
+                  transition={enabled ? CHART_SPRING : INSTANT_TRANSITION}
                 >
                   <circle
                     cx={0}

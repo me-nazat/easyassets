@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { formatCurrency } from "@/lib/currency";
+import { CHART_DURATIONS, CHART_EASE } from "@/lib/chart-motion";
 import { deriveCashFlowSankeyData, type SankeyLink, type SankeyNode } from "@/lib/diagram-data";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
+import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ChartFrame, ChartTooltipCard, useChartTheme } from "@/components/charts/kit";
@@ -38,7 +39,7 @@ export function CashFlowSankeyDiagram({
   error?: string;
   onRetry?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
   const theme = useChartTheme();
   const [activeId, setActiveId] = useState<string | null>(null);
 
@@ -228,8 +229,11 @@ export function CashFlowSankeyDiagram({
       isEmpty={flow.isEmpty}
       onRetry={onRetry}
       skeletonKind="sankey"
+      emptyIllustration="transactions"
       emptyTitle="No cash flow routing data yet"
       emptyHint="Record earnings and categorized expenses to visualize how money flows into categories and savings."
+      emptyActionLabel="Add a transaction"
+      emptyActionHref="/transactions"
       ariaLabel={flow.summaryText}
       dataTable={dataTable}
     >
@@ -264,17 +268,17 @@ export function CashFlowSankeyDiagram({
                   stroke={link.color}
                   strokeWidth={link.strokeWidth}
                   strokeOpacity={baseOpacity}
-                  initial={reduced ? false : { pathLength: 0 }}
+                  initial={enabled ? { pathLength: 0 } : false}
                   whileInView={{ pathLength: 1 }}
                   viewport={{ once: true, amount: 0.15 }}
                   transition={
-                    reduced
-                      ? INSTANT_TRANSITION
-                      : {
-                          duration: MOTION.durations.draw,
-                          delay: idx * MOTION.stagger.fast,
-                          ease: MOTION.easings.emphasized,
+                    enabled
+                      ? {
+                          duration: CHART_DURATIONS.areaDrawSec,
+                          delay: idx * 0.032,
+                          ease: CHART_EASE,
                         }
+                      : INSTANT_TRANSITION
                   }
                   tabIndex={0}
                   role="button"

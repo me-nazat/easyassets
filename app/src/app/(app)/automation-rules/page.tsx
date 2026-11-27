@@ -12,8 +12,11 @@ import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 
@@ -34,7 +37,7 @@ export default function AutomationRulesPage() {
   const [triggerValue, setTriggerValue] = useState("");
   const [actionValue, setActionValue] = useState("Food");
 
-  const { data, mutate } = useSWR<{ rules: RuleRow[] }>(
+  const { data, isLoading, error, mutate } = useSWR<{ rules: RuleRow[] }>(
     user ? "/api/automation-rules" : null
   );
   const rules = data?.rules ?? [];
@@ -97,8 +100,19 @@ export default function AutomationRulesPage() {
         </GuestGuard>
       ) : null}
 
-      {rules.length === 0 ? (
+      {isLoading && !data ? (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+        </div>
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load automation rules"}
+          onRetry={() => void mutate()}
+        />
+      ) : rules.length === 0 ? (
         <EmptyState
+          illustration="rules"
           icon={<MaterialIcon name="tune" size={20} />}
           title="No automation rules active"
           description='Match merchants like "Shwapno" or "Pathao" to auto-assign categories.'
@@ -106,29 +120,31 @@ export default function AutomationRulesPage() {
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {rules.map((r) => (
-            <Card key={r.id} className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{r.name}</h3>
-                  <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
-                    If description contains &ldquo;{r.triggerValue}&rdquo; → {r.actionValue}
-                  </p>
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
+          {rules.map((r, idx) => (
+            <MotionListItem key={r.id} index={idx} stagger={0.045} layout="position">
+              <Card className="space-y-4 h-full">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{r.name}</h3>
+                    <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
+                      If description contains &ldquo;{r.triggerValue}&rdquo; → {r.actionValue}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(r.id)}
+                    aria-label="Delete rule"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                  >
+                    <MaterialIcon name="delete" size={20} />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(r.id)}
-                  aria-label="Delete rule"
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
-                >
-                  <MaterialIcon name="delete" size={20} />
-                </button>
-              </div>
-              <Toggle checked={r.active} onChange={() => handleToggle(r)} label="Rule active" />
-            </Card>
+                <Toggle checked={r.active} onChange={() => handleToggle(r)} label="Rule active" />
+              </Card>
+            </MotionListItem>
           ))}
-        </div>
+        </MotionList>
       )}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Create Categorization Rule">

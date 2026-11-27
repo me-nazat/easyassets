@@ -1,14 +1,16 @@
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { INSTANT_TRANSITION, SPRINGS, useHydrated, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { INSTANT_TRANSITION, MOTION } from "@/lib/motion";
 
 export interface ProgressBarProps {
   value: number;
   max?: number;
   tone?: "auto" | "primary" | "emerald" | "amber" | "rose";
   showLabel?: boolean;
+  staggerDelay?: number;
+  pulseNearLimit?: boolean;
   className?: string;
 }
 
@@ -17,9 +19,12 @@ export function ProgressBar({
   max = 100,
   tone = "auto",
   showLabel = false,
+  staggerDelay = 0,
+  pulseNearLimit = false,
   className,
 }: ProgressBarProps) {
-  const reduced = useReducedMotion();
+  const { enabled } = useMotionSafe();
+  const mounted = useHydrated();
   const ratio = max > 0 ? Math.min(Math.max(value / max, 0), 1) : 0;
   const pct = Math.round(ratio * 100);
 
@@ -28,7 +33,7 @@ export function ProgressBar({
       ? tone
       : ratio >= 1
         ? "rose"
-        : ratio >= 0.85
+        : ratio >= 0.75
           ? "amber"
           : "emerald";
 
@@ -39,6 +44,9 @@ export function ProgressBar({
     rose: "bg-accent-rose",
   }[resolvedTone];
 
+  const isWarning = pulseNearLimit && ratio >= 0.75;
+  const isOver = pulseNearLimit && ratio >= 1;
+
   return (
     <div className={cn("space-y-1.5", className)}>
       <div
@@ -46,19 +54,29 @@ export function ProgressBar({
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="h-2 w-full overflow-hidden rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]"
+        className="relative h-2 w-full overflow-hidden rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]"
       >
         <motion.div
-          initial={reduced ? false : { scaleX: 0 }}
+          initial={enabled ? { scaleX: 0 } : false}
           animate={{ scaleX: ratio }}
           transition={
-            reduced
-              ? INSTANT_TRANSITION
-              : { duration: MOTION.durations.large, ease: MOTION.easings.emphasized }
+            enabled
+              ? { ...SPRINGS.smooth, delay: staggerDelay }
+              : INSTANT_TRANSITION
           }
           style={{ transformOrigin: "left center" }}
           className={cn("h-full w-full rounded-[var(--radius-pill)]", barFill)}
         />
+        {mounted && enabled && isWarning ? (
+          <motion.span
+            aria-hidden="true"
+            initial={{ opacity: 0.15 }}
+            animate={{ opacity: isOver ? [0.15, 0.55, 0.15] : [0.1, 0.38, 0.1] }}
+            transition={{ duration: isOver ? 1.5 : 2.1, repeat: Infinity, ease: "easeInOut" }}
+            style={{ transform: `scaleX(${ratio})`, transformOrigin: "left center" }}
+            className="pointer-events-none absolute inset-0 rounded-[var(--radius-pill)] bg-white/40"
+          />
+        ) : null}
       </div>
       {showLabel ? (
         <div className="flex justify-end text-[11px] font-medium text-[var(--ea-ink-muted)] tabular-nums">

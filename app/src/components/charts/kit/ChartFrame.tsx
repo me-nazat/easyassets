@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import type { EmptyIllustrationKind } from "@/components/illustrations";
 import { MaterialIcon } from "@/components/ui/Icon";
 import {
   CHART_HEIGHTS,
@@ -30,9 +31,13 @@ export interface ChartFrameProps {
   isEmpty?: boolean;
   onRetry?: () => void;
   skeletonKind?: ChartSkeletonKind;
+  emptyIllustration?: EmptyIllustrationKind;
   emptyTitle?: string;
   emptyHint?: string;
   emptyAction?: ReactNode;
+  emptyActionLabel?: string;
+  emptyActionHref?: string;
+  onEmptyAction?: () => void;
   ariaLabel?: string;
   dataTable?: ChartDataTableFallback;
   children: ReactNode;
@@ -56,9 +61,13 @@ export function ChartFrame({
   isEmpty = false,
   onRetry,
   skeletonKind = "area",
+  emptyIllustration = "networth",
   emptyTitle = "No chart telemetry yet",
   emptyHint = "Record activity in the selected window to populate this visualization.",
   emptyAction,
+  emptyActionLabel,
+  emptyActionHref,
+  onEmptyAction,
   ariaLabel,
   dataTable,
   children,
@@ -120,9 +129,13 @@ export function ChartFrame({
         <ChartErrorState message={error} onRetry={onRetry} size={size} />
       ) : status === "empty" ? (
         <ChartEmptyState
+          illustration={emptyIllustration}
           title={emptyTitle}
           hint={emptyHint}
           action={emptyAction}
+          actionLabel={emptyActionLabel}
+          actionHref={emptyActionHref}
+          onAction={onEmptyAction}
           size={size}
         />
       ) : showTable && dataTable ? (

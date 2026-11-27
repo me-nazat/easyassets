@@ -1,23 +1,28 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   AnimatePresence,
   motion,
   useDragControls,
   useMotionValue,
-  useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { bottomSheetVariants, INSTANT_TRANSITION, MOTION, resolveMotionVariant } from "@/lib/motion";
+import { bottomSheetVariants, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
+import { useTactileProps } from "./motion-primitives";
+
+const SHEET_FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
   title?: string;
   subtitle?: string;
+  contentLayoutId?: string;
   children: ReactNode;
   className?: string;
 }
@@ -27,58 +32,128 @@ export function BottomSheet({
   onClose,
   title,
   subtitle,
+  contentLayoutId,
   children,
   className,
 }: BottomSheetProps) {
-  const reduced = useReducedMotion();
+  const { enabled, variants } = useMotionSafe();
+  const closeButtonMotion = useTactileProps("iconButton");
   const dragControls = useDragControls();
   const y = useMotionValue(0);
-  const scrimOpacity = useTransform(y, [0, 260], [1, 0.25]);
+  const scrimOpacity = useTransform(y, [0, 260], [1, 0.2]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     y.set(0);
+    triggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const hiddenEls: Array<{ el: Element; prevHidden: string | null }> = [];
+    for (const child of Array.from(document.body.children)) {
+      if (
+        child.contains(containerRef.current) ||
+        child.hasAttribute("data-ea-overlay") ||
+        child.hasAttribute("data-sonner-toaster")
+      ) {
+        continue;
+      }
+      hiddenEls.push({ el: child, prevHidden: child.getAttribute("aria-hidden") });
+      child.setAttribute("aria-hidden", "true");
+    }
+
+    const focusTimer = setTimeout(() => {
+      const focusables = panelRef.current?.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE_SELECTOR);
+      if (focusables && focusables.length > 0) {
+        focusables[0].focus();
+      } else {
+        panelRef.current?.focus();
+      }
+    }, 10);
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE_SELECTOR)
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKey);
+      for (const { el, prevHidden } of hiddenEls) {
+        if (prevHidden === null) el.removeAttribute("aria-hidden");
+        else el.setAttribute("aria-hidden", prevHidden);
+      }
+      triggerRef.current?.focus();
+    };
   }, [open, onClose, y]);
 
-  return (
+  const content = (
     <AnimatePresence>
       {open ? (
         <div
+          ref={containerRef}
+          data-ea-overlay="true"
           className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={title ?? "Sheet"}
         >
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={enabled ? { opacity: 0 } : false}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            style={reduced ? undefined : { opacity: scrimOpacity }}
+            exit={enabled ? { opacity: 0 } : undefined}
+            style={enabled ? { opacity: scrimOpacity } : undefined}
             transition={
-              reduced
-                ? INSTANT_TRANSITION
-                : { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+              enabled
+                ? { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+                : INSTANT_TRANSITION
             }
             onClick={onClose}
             className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
           />
 
           <motion.div
-            variants={resolveMotionVariant(bottomSheetVariants, reduced, "opacity")}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            style={reduced ? undefined : { y }}
-            drag={reduced ? false : "y"}
+            ref={panelRef}
+            tabIndex={-1}
+            layoutId={enabled && contentLayoutId ? contentLayoutId : undefined}
+            variants={variants(bottomSheetVariants)}
+            initial={enabled ? "hidden" : false}
+            animate={enabled ? "visible" : { opacity: 1, y: 0, scale: 1 }}
+            exit={enabled ? "exit" : undefined}
+            style={enabled ? { y } : undefined}
+            drag={enabled ? "y" : false}
             dragControls={dragControls}
             dragListener={false}
             dragConstraints={MOTION.drag.sheetConstraints}
             dragElastic={MOTION.drag.sheetElastic}
+            dragTransition={{ bounceStiffness: 360, bounceDamping: 28 }}
+            transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
             onDragEnd={(_, info) => {
               if (
                 info.offset.y > MOTION.drag.dismissOffset ||
@@ -94,15 +169,23 @@ export function BottomSheet({
           >
             <div
               onPointerDown={(e) => {
-                if (!reduced) dragControls.start(e);
+                if (enabled) dragControls.start(e);
               }}
-              className="mx-auto mb-3 flex w-full cursor-grab items-center justify-center py-1 active:cursor-grabbing sm:hidden"
+              aria-label="Drag handle to dismiss"
+              className="mx-auto mb-3 flex w-full touch-none select-none cursor-grab items-center justify-center py-1.5 active:cursor-grabbing"
             >
               <span className="h-1 w-10 rounded-[var(--radius-pill)] bg-[var(--ea-border-strong)]" />
             </div>
 
             {(title || subtitle) && (
-              <div className="flex items-start justify-between gap-4 pb-3 border-b border-[var(--ea-divider)]">
+              <div
+                onPointerDown={(e) => {
+                  if (enabled && !(e.target as HTMLElement).closest("button")) {
+                    dragControls.start(e);
+                  }
+                }}
+                className="flex items-start justify-between gap-4 pb-3 border-b border-[var(--ea-divider)] touch-none"
+              >
                 <div className="space-y-0.5">
                   {title ? (
                     <h2 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{title}</h2>
@@ -111,14 +194,15 @@ export function BottomSheet({
                     <p className="text-xs text-[var(--ea-ink-muted)]">{subtitle}</p>
                   ) : null}
                 </div>
-                <button
+                <motion.button
                   type="button"
                   onClick={onClose}
                   aria-label="Close panel"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+                  {...closeButtonMotion}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
                 >
                   <MaterialIcon name="close" size={20} />
-                </button>
+                </motion.button>
               </div>
             )}
             <div className="flex-1 overflow-y-auto pt-4">{children}</div>
@@ -127,4 +211,9 @@ export function BottomSheet({
       ) : null}
     </AnimatePresence>
   );
+
+  if (!mounted || typeof document === "undefined") {
+    return content;
+  }
+  return createPortal(content, document.body);
 }

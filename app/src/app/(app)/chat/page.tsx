@@ -4,30 +4,25 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { useVoiceRecognition } from "@/hooks/useVoiceRecognition";
 import { apiFetch } from "@/lib/client-api";
 import { toMonthKey } from "@/lib/dateUtils";
-import {
-  fadeIn,
-  listItem,
-  MOTION,
-  resolveMotionVariant,
-  scaleIn,
-  slideInRight,
-  staggerFast,
-} from "@/lib/motion";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { GuestGuard } from "@/components/layout/GuestGuard";
-import { Badge } from "@/components/ui/Badge";
+import { EmptyIllustration } from "@/components/illustrations";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { useTactileProps } from "@/components/ui/motion-primitives";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface ChatMessageItem {
@@ -42,21 +37,47 @@ interface ProposedAction {
   payload: Record<string, unknown>;
 }
 
-const PRESET_PROMPTS: Array<{ label: string; prompt: string }> = [
+const STARTER_TONE_CLASSES: Record<BadgeTone, string> = {
+  primary: "border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]",
+  emerald: "border-accent-emerald/25 bg-accent-emerald/10 text-[var(--ea-emerald-text)]",
+  rose: "border-accent-rose/25 bg-accent-rose/10 text-[var(--ea-rose-text)]",
+  amber: "border-accent-amber/25 bg-accent-amber/10 text-[var(--ea-amber-text)]",
+  neutral: "border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)]",
+};
+
+const CAPABILITY_STARTERS: Array<{
+  label: string;
+  title: string;
+  icon: string;
+  tone: BadgeTone;
+  prompt: string;
+}> = [
   {
     label: "Summary",
+    title: "Monthly cash-flow summary",
+    icon: "monitoring",
+    tone: "emerald",
     prompt: "Give me an executive summary of my current month cash flow, savings rate, and Health Score.",
   },
   {
-    label: "Expense",
+    label: "Where money goes",
+    title: "Category burn breakdown",
+    icon: "pie_chart",
+    tone: "rose",
     prompt: "Analyze my top expense categories this month and propose concrete adjustments.",
   },
   {
-    label: "Rating",
+    label: "Budget check",
+    title: "Health Score & budget pacing",
+    icon: "verified",
+    tone: "amber",
     prompt: "Break down my 5 Financial Health Score pillars and identify the fastest way to improve my score.",
   },
   {
-    label: "Report",
+    label: "Monthly report",
+    title: "Draft full wealth brief",
+    icon: "summarize",
+    tone: "primary",
     prompt: "Draft a concise monthly wealth report covering net worth, goals, recurring commitments, and FIRE progress.",
   },
 ];
@@ -79,9 +100,20 @@ function extractProposedAction(rawContent: string): {
   return { cleanText, proposal: null };
 }
 
+function deriveGroundedChips(text: string): string[] {
+  const chips: string[] = [];
+  if (/budget|cap|limit/i.test(text)) chips.push("Budgets Cited");
+  if (/transaction|spend|expense|inflow|৳|bdt|usd/i.test(text)) chips.push("Ledger Figures");
+  if (/health|score|runway|pillar/i.test(text)) chips.push("Health Score");
+  if (/fire|retirement|compounding/i.test(text)) chips.push("FIRE Trajectory");
+  return chips;
+}
+
 export default function ChatCoachPage() {
-  const reduced = useReducedMotion();
-  const { user, currency, locale } = useApp();
+  const { enabled } = useMotionSafe();
+  const chipMotion = useTactileProps("chip");
+  const { user, currency, locale, t } = useApp();
+  const [composerFocused, setComposerFocused] = useState(false);
   const [input, setInput] = useState("");
   const [mode, setMode] = useState<"interactive" | "silent">("interactive");
   const [streamingReply, setStreamingReply] = useState("");
@@ -96,8 +128,9 @@ export default function ChatCoachPage() {
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollBottomRef = useRef<HTMLDivElement>(null);
+  const optimisticIdRef = useRef(-1);
 
-  const { data, mutate } = useSWR<{ messages: ChatMessageItem[]; aiConfigured: boolean }>(
+  const { data, isLoading, error, mutate } = useSWR<{ messages: ChatMessageItem[]; aiConfigured: boolean }>(
     user ? "/api/chat/history?sessionId=default" : null
   );
 
@@ -110,12 +143,12 @@ export default function ChatCoachPage() {
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
       scrollBottomRef.current?.scrollIntoView({
-        behavior: reduced ? "auto" : "smooth",
+        behavior: enabled ? "smooth" : "auto",
         block: "end",
       });
     });
     return () => window.cancelAnimationFrame(id);
-  }, [messages.length, streamingReply, pendingSilentProposal, reduced]);
+  }, [messages.length, streamingReply, pendingSilentProposal, enabled]);
 
   function stopStreaming() {
     abortRef.current?.abort();
@@ -197,8 +230,8 @@ export default function ChatCoachPage() {
     const controller = new AbortController();
     abortRef.current = controller;
 
-    // eslint-disable-next-line react-hooks/purity
-    const userMsg: ChatMessageItem = { id: Date.now(), role: "user", content: promptText };
+    const nextId = optimisticIdRef.current--;
+    const userMsg: ChatMessageItem = { id: nextId, role: "user", content: promptText };
     await mutate(
       (prev) => ({
         aiConfigured: prev?.aiConfigured ?? true,
@@ -305,43 +338,38 @@ export default function ChatCoachPage() {
 
       <PageSection stage="header">
         <PageHeader
-        eyebrow="Intelligence"
-        title="EasyAssets AI Coach"
-        badge={
-          <div className="flex flex-wrap items-center gap-2">
+          eyebrow="Intelligence"
+          title="EasyAssets AI Coach"
+          badge={
             <Badge tone={data?.aiConfigured === false ? "amber" : "emerald"} dot>
               {data?.aiConfigured === false ? "AI Not Configured" : "Live Streaming"}
             </Badge>
-            <Badge tone={mode === "silent" ? "amber" : "primary"}>
-              {mode === "silent" ? "Mode: Silent (Storage Only)" : "Mode: Coach (Interactive)"}
-            </Badge>
-          </div>
-        }
-        subtitle="Grounded in your behavioral ledger, category budgets, goals, and FIRE profile."
-        actions={
-          <>
-            <SegmentedControl
-              layoutId="chat-mode"
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: "interactive", label: "Interactive" },
-                { value: "silent", label: "Silent Storage" },
-              ]}
-            />
-            {user && messages.length > 0 ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={handleClear}
-                leftIcon={<MaterialIcon name="delete" size={20} />}
-              >
-                Clear thread
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+          }
+          subtitle="Grounded in your behavioral ledger, category budgets, goals, and FIRE profile."
+          actions={
+            <>
+              <SegmentedControl
+                layoutId="chat-mode"
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: "interactive", label: "Interactive" },
+                  { value: "silent", label: "Silent Storage" },
+                ]}
+              />
+              {user && messages.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={handleClear}
+                  leftIcon={<MaterialIcon name="delete" size={20} />}
+                >
+                  Clear thread
+                </Button>
+              ) : null}
+            </>
+          }
+        />
       </PageSection>
 
       {!user ? (
@@ -350,284 +378,381 @@ export default function ChatCoachPage() {
         </GuestGuard>
       ) : null}
 
-      <motion.div
-        variants={resolveMotionVariant(staggerFast, reduced, "opacity")}
-        initial="hidden"
-        animate="visible"
-        className="flex flex-wrap items-center gap-2"
-      >
-        {PRESET_PROMPTS.map((preset) => (
-          <motion.button
-            key={preset.label}
-            variants={resolveMotionVariant(listItem, reduced, "opacity")}
-            whileTap={reduced || !user || sending ? undefined : { scale: 0.96 }}
-            transition={MOTION.springs.snappy}
-            type="button"
-            disabled={!user || sending}
-            onClick={() => {
-              setMode("interactive");
-              void sendPrompt(preset.prompt);
-            }}
-            className="h-9 rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3.5 text-xs font-semibold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer disabled:opacity-45 transition-colors"
-          >
-            {preset.label}
-          </motion.button>
-        ))}
-      </motion.div>
-
-      <Card className="flex-1 flex flex-col justify-between gap-4">
-        <div className="space-y-4 overflow-y-auto max-h-[54dvh] pr-1">
-          {messages.length === 0 && !streamingReply ? (
-            <div className="py-10 text-center space-y-5">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]">
-                <MaterialIcon name="auto_awesome" size={24} />
-              </div>
-              <div className="space-y-1">
-                <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
-                  Ask EasyAssets Coach anything
-                </h2>
-                <p className="text-xs text-[var(--ea-ink-muted)]">
-                  Switch to Silent Storage mode to quickly parse and confirm transactions without commentary.
-                </p>
-              </div>
-              <motion.div
-                variants={resolveMotionVariant(staggerFast, reduced, "opacity")}
-                initial="hidden"
-                animate="visible"
-                className="flex flex-wrap justify-center gap-2.5 max-w-2xl mx-auto"
-              >
-                {PRESET_PROMPTS.map((q) => (
-                  <motion.button
-                    key={q.label}
-                    variants={resolveMotionVariant(listItem, reduced, "opacity")}
-                    whileTap={reduced || !user || sending ? undefined : { scale: 0.98 }}
-                    transition={MOTION.springs.snappy}
-                    type="button"
-                    disabled={!user || sending}
-                    onClick={() => void sendPrompt(q.prompt)}
-                    className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-3.5 py-2.5 text-xs font-medium text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer disabled:opacity-50 transition-colors"
-                  >
-                    {q.prompt}
-                  </motion.button>
-                ))}
-              </motion.div>
+      {/* Three-Zone Layout: Suggestions Rail (4) + Thread & Dock (8) */}
+      <div className="flex-1 grid grid-cols-1 gap-5 lg:grid-cols-12 items-stretch">
+        {/* Zone 1: Suggestions Rail */}
+        <aside className="lg:col-span-4 space-y-3">
+          <Card className="h-full space-y-4">
+            <div className="space-y-1">
+              <span className="ea-type-caption font-semibold text-[var(--ea-primary-text)]">
+                Suggested Prompts
+              </span>
+              <p className="text-xs text-[var(--ea-ink-muted)]">
+                Run context-grounded telemetry queries or switch to Silent mode to parse entries.
+              </p>
             </div>
-          ) : (
-            <>
-              {messages.map((m) => {
-                const { cleanText, proposal } =
-                  m.role === "assistant"
-                    ? extractProposedAction(m.content)
-                    : { cleanText: m.content, proposal: null };
-                const alreadyHandled = handledMessageIds.has(m.id);
 
-                return (
-                  <div key={m.id} className="space-y-2">
-                    <motion.div
-                      variants={resolveMotionVariant(
-                        m.role === "user" ? slideInRight : fadeIn,
-                        reduced,
-                        "opacity"
-                      )}
-                      initial="hidden"
-                      animate="visible"
-                      className={
-                        m.role === "user"
-                          ? "ml-auto max-w-[82%] rounded-[var(--ea-radius-md)] bg-primary px-4 py-3 text-sm text-white"
-                          : "mr-auto max-w-[86%] rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] prose prose-sm dark:prose-invert"
-                      }
-                    >
-                      {m.role === "user" ? (
-                        <span>{cleanText}</span>
-                      ) : (
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{cleanText}</ReactMarkdown>
-                      )}
-                    </motion.div>
-
-                    {proposal && !alreadyHandled ? (
-                      <motion.div
-                        variants={resolveMotionVariant(scaleIn, reduced, "opacity")}
-                        initial="hidden"
-                        animate="visible"
-                        transition={MOTION.springs.gentle}
-                        className="mr-auto max-w-[86%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-primary/8 p-3.5 flex flex-wrap items-center justify-between gap-3"
-                      >
-                        <div className="text-xs">
-                          <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-primary-text)] block">
-                            Proposed Action · Requires Confirmation
-                          </span>
-                          <span className="font-semibold text-[var(--ea-ink)]">{proposal.label}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setHandledMessageIds((prev) => new Set(prev).add(m.id))
-                            }
-                          >
-                            Dismiss
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => void handleConfirmProposal(proposal, m.id)}
-                            leftIcon={<MaterialIcon name="check_circle" size={20} />}
-                          >
-                            Confirm &amp; Write
-                          </Button>
-                        </div>
-                      </motion.div>
-                    ) : null}
-                  </div>
-                );
-              })}
-
-              {streamingReply ? (
-                <motion.div
-                  variants={resolveMotionVariant(fadeIn, reduced, "opacity")}
-                  initial="hidden"
-                  animate="visible"
-                  className="mr-auto max-w-[86%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] prose prose-sm dark:prose-invert"
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
+              {CAPABILITY_STARTERS.map((preset, idx) => (
+                <motion.button
+                  key={preset.label}
+                  initial={enabled ? { opacity: 0, y: 10 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileHover={!enabled || !user || sending ? undefined : chipMotion.whileHover}
+                  whileTap={!enabled || !user || sending ? undefined : chipMotion.whileTap}
+                  transition={enabled ? { ...SPRINGS.snappy, delay: idx * 0.04 } : INSTANT_TRANSITION}
+                  type="button"
+                  disabled={!user || sending}
+                  onClick={() => {
+                    setMode("interactive");
+                    void sendPrompt(preset.prompt);
+                  }}
+                  className="flex items-start gap-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-left hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer disabled:opacity-45 transition-colors"
                 >
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {extractProposedAction(streamingReply).cleanText}
-                  </ReactMarkdown>
-                  {sending && !reduced ? (
-                    <span
-                      aria-hidden="true"
-                      className="inline-block ml-1 h-4 w-0.5 align-middle bg-primary animate-pulse"
-                    />
-                  ) : null}
-                </motion.div>
-              ) : sending ? (
-                <div className="mr-auto inline-flex items-center gap-1.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3">
-                  <span className="h-2 w-2 rounded-full bg-primary animate-bounce" />
-                  <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:120ms]" />
-                  <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:240ms]" />
+                  <span
+                    className={cn(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border",
+                      STARTER_TONE_CLASSES[preset.tone]
+                    )}
+                  >
+                    <MaterialIcon name={preset.icon} size={20} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--ea-ink)]">{preset.label}</p>
+                    <p className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5">
+                      {preset.title}
+                    </p>
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </Card>
+        </aside>
+
+        {/* Zone 2 & 3: Streaming Thread + Input Dock */}
+        <Card className="lg:col-span-8 flex flex-col justify-between gap-4 min-h-[460px]">
+          <div
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+            aria-label="AI coach conversation"
+            className="space-y-4 overflow-y-auto max-h-[54dvh] pr-1 flex-1"
+          >
+            {error ? (
+              <SurfaceErrorState
+                message={error instanceof Error ? error.message : "Could not load conversation thread"}
+                onRetry={() => void mutate()}
+              />
+            ) : isLoading && !data ? (
+              <div className="space-y-3 py-6">
+                <div className="ea-skeleton h-12 w-2/3 ml-auto rounded-[var(--ea-radius-md)]" />
+                <div className="ea-skeleton h-20 w-4/5 rounded-[var(--ea-radius-md)]" />
+                <div className="ea-skeleton h-14 w-3/4 rounded-[var(--ea-radius-md)]" />
+              </div>
+            ) : messages.length === 0 && !streamingReply ? (
+              <div className="py-8 text-center space-y-5">
+                <div className="flex justify-center">
+                  <EmptyIllustration kind="chat" size="md" breathe />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
+                    Ask EasyAssets Coach anything
+                  </h2>
+                  <p className="text-xs text-[var(--ea-ink-muted)] max-w-md mx-auto">
+                    Select a capability card below or switch to Silent Storage to parse entries directly.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-left">
+                  {CAPABILITY_STARTERS.map((q) => (
+                    <button
+                      key={q.label}
+                      type="button"
+                      disabled={!user || sending}
+                      onClick={() => void sendPrompt(q.prompt)}
+                      className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-3.5 py-3 text-xs font-medium text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      <span className="font-semibold block">{q.label}</span>
+                      <span className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5">
+                        {q.prompt}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                {messages.map((m) => {
+                  const { cleanText, proposal } =
+                    m.role === "assistant"
+                      ? extractProposedAction(m.content)
+                      : { cleanText: m.content, proposal: null };
+                  const alreadyHandled = handledMessageIds.has(m.id);
+                  const groundedChips =
+                    m.role === "assistant" ? deriveGroundedChips(cleanText) : [];
+
+                  return (
+                    <div key={m.id} className="space-y-2">
+                      <motion.div
+                        initial={
+                          enabled
+                            ? m.role === "user"
+                              ? { opacity: 0, x: 16, scale: 0.98 }
+                              : { opacity: 0, x: -10, y: 4 }
+                            : false
+                        }
+                        animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                        transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                        className={
+                          m.role === "user"
+                            ? "ml-auto max-w-[84%] rounded-[var(--ea-radius-md)] bg-primary px-4 py-3 text-sm text-white"
+                            : "mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] space-y-2"
+                        }
+                      >
+                        {groundedChips.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 pb-1">
+                            {groundedChips.map((chip) => (
+                              <span
+                                key={chip}
+                                className="rounded-[var(--radius-pill)] border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-primary-text)]"
+                              >
+                                {chip}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {m.role === "user" ? (
+                          <span>{cleanText}</span>
+                        ) : (
+                          <div className="prose prose-sm dark:prose-invert max-w-none [&_table]:w-full [&_table]:text-xs [&_th]:border-b [&_th]:border-[var(--ea-divider)] [&_th]:py-1.5 [&_td]:py-1.5 [&_pre]:rounded-[var(--radius-control)] [&_pre]:bg-[var(--ea-surface)] [&_pre]:p-3 [&_pre]:border [&_pre]:border-[var(--ea-border)]">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{cleanText}</ReactMarkdown>
+                          </div>
+                        )}
+                      </motion.div>
+
+                      {proposal && !alreadyHandled ? (
+                        <motion.div
+                          initial={enabled ? { opacity: 0, scale: 0.96 } : false}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
+                          className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-primary/8 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <div className="text-xs">
+                            <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-primary-text)] block">
+                              Proposed Action · Requires Confirmation
+                            </span>
+                            <span className="font-semibold text-[var(--ea-ink)]">{proposal.label}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                setHandledMessageIds((prev) => new Set(prev).add(m.id))
+                              }
+                            >
+                              Dismiss
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => void handleConfirmProposal(proposal, m.id)}
+                              leftIcon={<MaterialIcon name="check_circle" size={20} />}
+                            >
+                              Confirm &amp; Write
+                            </Button>
+                          </div>
+                        </motion.div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+
+                {streamingReply ? (
+                  <motion.div
+                    initial={enabled ? { opacity: 0 } : false}
+                    animate={{ opacity: 1 }}
+                    transition={enabled ? { duration: 0.16 } : INSTANT_TRANSITION}
+                    className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] prose prose-sm dark:prose-invert max-w-none"
+                  >
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {extractProposedAction(streamingReply).cleanText}
+                    </ReactMarkdown>
+                    {sending && enabled ? (
+                      <span
+                        aria-hidden="true"
+                        className="inline-block ml-1 h-4 w-0.5 align-middle bg-primary animate-pulse"
+                      />
+                    ) : null}
+                  </motion.div>
+                ) : sending ? (
+                  <div className="mr-auto inline-flex items-center gap-1.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3">
+                    <span className="h-2 w-2 rounded-full bg-primary animate-bounce" />
+                    <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:120ms]" />
+                    <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:240ms]" />
+                  </div>
+                ) : null}
+              </>
+            )}
+
+            {pendingSilentProposal ? (
+              <motion.div
+                initial={enabled ? { opacity: 0, scale: 0.96 } : false}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
+                className="rounded-[var(--ea-radius-md)] border border-accent-emerald/35 bg-accent-emerald/10 p-3.5 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="text-xs">
+                  <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-emerald-text)] block">
+                    Silent Capture Ready
+                  </span>
+                  <span className="font-semibold text-[var(--ea-ink)]">
+                    {pendingSilentProposal.label}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => setPendingSilentProposal(null)}>
+                    Discard
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => void handleConfirmProposal(pendingSilentProposal)}
+                    leftIcon={<MaterialIcon name="check_circle" size={20} />}
+                  >
+                    Confirm &amp; Store
+                  </Button>
+                </div>
+              </motion.div>
+            ) : null}
+            <div ref={scrollBottomRef} aria-hidden="true" />
+          </div>
+
+          {/* Zone 3: Input Dock with Mode Pill & Morphing Send -> Stop Button */}
+          <div className="space-y-2.5 pt-3 border-t border-[var(--ea-divider)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ea-ink-secondary)]">
+                <span className={cn("h-1.5 w-1.5 rounded-full", mode === "silent" ? "bg-accent-amber" : "bg-accent-emerald")} />
+                {mode === "silent" ? t("chat.modeSilent") : t("chat.modeCoach")}
+              </span>
+              {attachmentContext ? (
+                <div className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-primary/30 bg-primary/10 px-3 py-1 text-xs text-[var(--ea-ink)]">
+                  <MaterialIcon name="attach_file" size={20} className="text-[var(--ea-primary-text)]" />
+                  <span>{attachmentContext.name}</span>
+                  <button
+                    type="button"
+                    aria-label="Remove attachment"
+                    onClick={() => setAttachmentContext(null)}
+                    className="text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] cursor-pointer"
+                  >
+                    <MaterialIcon name="close" size={20} />
+                  </button>
                 </div>
               ) : null}
-            </>
-          )}
-
-          {pendingSilentProposal ? (
-            <motion.div
-              variants={resolveMotionVariant(scaleIn, reduced, "opacity")}
-              initial="hidden"
-              animate="visible"
-              transition={MOTION.springs.gentle}
-              className="rounded-[var(--ea-radius-md)] border border-accent-emerald/35 bg-accent-emerald/10 p-3.5 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="text-xs">
-                <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-emerald-text)] block">
-                  Silent Capture Ready
-                </span>
-                <span className="font-semibold text-[var(--ea-ink)]">
-                  {pendingSilentProposal.label}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="ghost" onClick={() => setPendingSilentProposal(null)}>
-                  Discard
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => void handleConfirmProposal(pendingSilentProposal)}
-                  leftIcon={<MaterialIcon name="check_circle" size={20} />}
-                >
-                  Confirm &amp; Store
-                </Button>
-              </div>
-            </motion.div>
-          ) : null}
-          <div ref={scrollBottomRef} aria-hidden="true" />
-        </div>
-
-        <div className="space-y-2.5 pt-3 border-t border-[var(--ea-divider)]">
-          {attachmentContext ? (
-            <div className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-primary/30 bg-primary/10 px-3 py-1 text-xs text-[var(--ea-ink)]">
-              <MaterialIcon name="attach_file" size={20} className="!text-[16px] !w-4 !h-4 text-[var(--ea-primary-text)]" />
-              <span>{attachmentContext.name}</span>
-              <button
-                type="button"
-                aria-label="Remove attachment"
-                onClick={() => setAttachmentContext(null)}
-                className="text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] cursor-pointer"
-              >
-                <MaterialIcon name="close" size={20} className="!text-[16px] !w-4 !h-4" />
-              </button>
             </div>
-          ) : null}
 
-          <form onSubmit={handleSubmit} className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!user || sending}
-              onClick={() => fileInputRef.current?.click()}
-              aria-label="Attach receipt or CSV"
-              title="Attach receipt image or CSV"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer disabled:opacity-45"
-            >
-              <MaterialIcon name="attach_file" size={20} />
-            </button>
-
-            <button
-              type="button"
-              disabled={!user || !voice.supported || sending}
-              onClick={() =>
-                voice.listening
-                  ? voice.stop()
-                  : voice.start(locale === "bn" ? "bn-BD" : "en-US")
-              }
-              aria-label={voice.listening ? "Stop voice input" : "Start voice input"}
-              title={voice.supported ? "Voice input" : "Voice recognition unsupported in this browser"}
+            <motion.form
+              onSubmit={handleSubmit}
+              onFocus={() => setComposerFocused(true)}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setComposerFocused(false);
+                }
+              }}
+              animate={enabled ? { y: composerFocused ? -2 : 0 } : undefined}
+              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
               className={cn(
-                "flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--radius-control)] border active:scale-[0.97] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer disabled:opacity-45",
-                voice.listening
-                  ? "border-accent-rose bg-accent-rose/15 text-[var(--ea-rose-text)] animate-pulse"
-                  : "border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)]"
+                "flex items-center gap-2 rounded-[var(--ea-radius-md)] p-1.5 border transition-colors duration-150",
+                composerFocused
+                  ? "border-primary/45 bg-[var(--ea-surface-2)]/55"
+                  : "border-transparent"
               )}
             >
-              <MaterialIcon name="mic" size={20} />
-            </button>
-
-            <Input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={!user || sending}
-              placeholder={
-                !user
-                  ? "Sign in to chat with Coach"
-                  : mode === "silent"
-                    ? 'Silent mode: e.g. "Spent 650 on lunch today"'
-                    : "Ask about budgets, FIRE timelines, or cash flow..."
-              }
-            />
-
-            {sending ? (
-              <Button
+              <button
                 type="button"
-                variant="danger"
-                size="md"
-                className="h-12"
-                onClick={stopStreaming}
-                leftIcon={<MaterialIcon name="stop_circle" size={20} />}
+                disabled={!user || sending}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Attach receipt or CSV"
+                title="Attach receipt image or CSV"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] active:scale-[0.97] cursor-pointer disabled:opacity-45"
               >
-                Stop
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                size="md"
-                className="h-12"
-                disabled={!user || !input.trim()}
-                leftIcon={<MaterialIcon name="send" size={20} />}
+                <MaterialIcon name="attach_file" size={20} />
+              </button>
+
+              <button
+                type="button"
+                disabled={!user || !voice.supported || sending}
+                onClick={() =>
+                  voice.listening
+                    ? voice.stop()
+                    : voice.start(locale === "bn" ? "bn-BD" : "en-US")
+                }
+                aria-label={voice.listening ? "Stop voice input" : "Start voice input"}
+                title={voice.supported ? "Voice input" : "Voice recognition unsupported in this browser"}
+                className={cn(
+                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border active:scale-[0.97] cursor-pointer disabled:opacity-45",
+                  voice.listening
+                    ? "border-accent-rose bg-accent-rose/15 text-[var(--ea-rose-text)] animate-pulse"
+                    : "border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)]"
+                )}
               >
-                Send
-              </Button>
-            )}
-          </form>
-        </div>
-      </Card>
+                <MaterialIcon name="mic" size={20} />
+              </button>
+
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={!user || sending}
+                placeholder={
+                  !user
+                    ? "Sign in to chat with Coach"
+                    : mode === "silent"
+                    ? "Silent Storage: e.g. 'Spent 450 on coffee yesterday'"
+                    : "Ask EasyAssets Coach about spending, budgets, or FIRE..."
+                }
+              />
+
+              {/* Morphing Send -> Stop Button */}
+              <motion.div layout={enabled ? "position" : false} transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION} className="shrink-0">
+                <AnimatePresence mode="wait" initial={false}>
+                  {sending ? (
+                    <motion.div
+                      key="stop-btn"
+                      initial={enabled ? { opacity: 0, scale: 0.92 } : false}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={enabled ? { opacity: 0, scale: 0.92 } : { opacity: 0 }}
+                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                    >
+                      <Button
+                        type="button"
+                        variant="danger"
+                        onClick={stopStreaming}
+                        leftIcon={<MaterialIcon name="stop_circle" size={20} />}
+                      >
+                        {t("chat.stopStreaming")}
+                      </Button>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="send-btn"
+                      initial={enabled ? { opacity: 0, scale: 0.92 } : false}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={enabled ? { opacity: 0, scale: 0.92 } : { opacity: 0 }}
+                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                    >
+                      <Button
+                        type="submit"
+                        disabled={!user || !input.trim()}
+                        leftIcon={<MaterialIcon name="send" size={20} />}
+                      >
+                        {t("chat.sendMessage")}
+                      </Button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.div>
+            </motion.form>
+          </div>
+        </Card>
+      </div>
     </PageIntro>
   );
 }

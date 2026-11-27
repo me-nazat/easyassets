@@ -3,16 +3,39 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: var(--font-geist), "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-heading: var(--font-outfit), "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Core typefaces — Noto Sans Bengali is explicitly bound via --font-bengali
+     for Bangla copy, Bengali numerals (০১২৩), and the U+09F3 Taka glyph (৳). */
+  --font-sans: var(--font-geist), "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", var(--font-bengali), "Noto Sans Bengali", sans-serif;
+  --font-heading: var(--font-outfit), "Outfit", -apple-system, BlinkMacSystemFont, var(--font-bengali), "Noto Sans Bengali", sans-serif;
+  --font-bengali: var(--font-bengali), "Noto Sans Bengali", sans-serif;
   --font-playfair: var(--font-playfair), "Playfair Display", Georgia, serif;
+
+  /* Modular Typographic Scale Tokens */
+  --text-display: 3.75rem;    --text-display--line-height: 1.05;   --text-display--letter-spacing: -0.03em;
+  --text-title:   2rem;       --text-title--line-height: 1.15;     --text-title--letter-spacing: -0.02em;
+  --text-heading: 1.25rem;    --text-heading--line-height: 1.3;    --text-heading--letter-spacing: -0.01em;
+  --text-subheading: 1rem;    --text-subheading--line-height: 1.45;
+  --text-body:    0.9375rem;  --text-body--line-height: 1.6;
+  --text-small:   0.8125rem;  --text-small--line-height: 1.5;
+  --text-micro:   0.6875rem;  --text-micro--line-height: 1.4;    --text-micro--letter-spacing: 0.06em;
+
+  /* 4px-Base Spacing Ramp */
+  --space-1:  0.25rem;
+  --space-2:  0.5rem;
+  --space-3:  0.75rem;
+  --space-4:  1rem;
+  --space-5:  1.25rem;
+  --space-6:  1.5rem;
+  --space-8:  2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
 
   /* Dark Surface & Ink Tokens (3-step ramp) */
   --color-bg-dark: #0A0E1B;
   --color-surface-dark: #10162A;
   --color-surface-dark-2: #171F38;
   --color-surface-hover: #1E2846;
-  --color-surface-border: rgba(255, 255, 255, 0.08);
+  --color-surface-border: rgba(255, 255, 255, 0.06);
 
   --color-text-main: #F5F7FB;
   --color-text-muted: #8E98AC;
@@ -36,14 +59,16 @@
   --color-gradient-end: #10b981;
 
   /* Radii & Motion Tokens */
+  --ea-radius-hero: 1.5rem;
   --ea-radius-lg: 1.25rem;
   --ea-radius-md: 1rem;
   --ea-radius-sm: 0.625rem;
   --radius-card: var(--ea-radius-lg);
   --radius-control: 0.75rem;
   --radius-pill: 9999px;
+  --border-focus: rgba(19, 109, 236, 0.72);
 
-  --shadow-soft: 0 1px 2px rgba(10, 14, 27, 0.04), 0 10px 26px -12px rgba(10, 14, 27, 0.08);
+  --shadow-soft: 0 1px 2px rgba(10, 14, 27, 0.03);
   --shadow-elevated: 0 18px 44px -16px rgba(10, 14, 27, 0.18), 0 2px 6px rgba(10, 14, 27, 0.05);
   --duration-fast: 120ms;
   --duration-small: 200ms;
@@ -53,14 +78,14 @@
 }
 
 :root {
-  /* Light Theme Surface Ramp */
+  /* Light Theme Surface Ramp (first-class contrast & near-invisible hairline borders) */
   --ea-bg: var(--color-bg-light);
   --ea-surface: var(--color-surface-light);
   --ea-surface-2: #EEF2F8;
   --ea-surface-hover: #E4EAF3;
-  --ea-border: rgba(11, 18, 33, 0.09);
-  --ea-border-strong: rgba(11, 18, 33, 0.16);
-  --ea-divider: rgba(11, 18, 33, 0.09);
+  --ea-border: rgba(11, 18, 33, 0.065);
+  --ea-border-strong: rgba(11, 18, 33, 0.13);
+  --ea-divider: rgba(11, 18, 33, 0.06);
   --ea-border-interactive: rgba(19, 109, 236, 0.35);
 
   /* Light Theme Typography Inks (WCAG AA verified >= 4.5:1 across all surfaces) */
@@ -79,30 +104,31 @@
   --ea-primary-glow: 0 6px 20px -6px rgba(19, 109, 236, 0.55);
   --ea-rose-glow: 0 6px 20px -6px rgba(255, 42, 95, 0.42);
   --ea-scrim: rgba(6, 10, 20, 0.55);
-  --ea-glass: rgba(255, 255, 255, 0.80);
+  --ea-glass: rgba(255, 255, 255, 0.84);
+  --ea-hero-wash: linear-gradient(135deg, rgba(19, 109, 236, 0.065) 0%, rgba(16, 185, 129, 0.035) 55%, transparent 100%);
 
-  /* 4-Level Elevation System */
+  /* Elevation Discipline: shadows reserved strictly for hero cards & overlays */
   --ea-elev-1: none;
-  --ea-elev-2: 0 1px 2px rgba(10, 14, 27, 0.04), 0 10px 26px -12px rgba(10, 14, 27, 0.08);
-  --ea-elev-3: 0 18px 44px -16px rgba(10, 14, 27, 0.16), 0 2px 6px rgba(10, 14, 27, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --ea-elev-2: none;
+  --ea-elev-3: 0 18px 44px -16px rgba(10, 14, 27, 0.14), 0 2px 6px rgba(10, 14, 27, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --ea-elev-4: 0 24px 56px -18px rgba(10, 14, 27, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.90);
-  --ea-card-shadow: var(--ea-elev-2);
+  --ea-card-shadow: none;
   --ea-elevated-shadow: var(--ea-elev-3);
-  --ea-focus-ring: 0 0 0 2px var(--ea-bg), 0 0 0 4px rgba(19, 109, 236, 0.55);
+  --ea-focus-ring: 0 0 0 2px var(--ea-bg), 0 0 0 4px var(--border-focus);
 
   /* Spacing & Layout Rhythm Tokens */
   --ea-section-y: clamp(3.5rem, 8vw, 6rem);
-  --ea-card-pad: 1.5rem;
-  --ea-grid-gap: 1.25rem;
-  --ea-section-gap: 2rem;
+  --ea-card-pad: var(--space-6);
+  --ea-grid-gap: var(--space-4);
+  --ea-section-gap: var(--space-8);
 
-  /* Modular Type Scale Tokens */
-  --ea-text-display: clamp(2.75rem, 6vw, 4.25rem);
-  --ea-text-h1: clamp(2rem, 4vw, 2.75rem);
-  --ea-text-h2: 1.5rem;
-  --ea-text-h3: 1.125rem;
-  --ea-text-body: 0.9375rem;
-  --ea-text-caption: 0.75rem;
+  /* Aliases preserved for existing utility classes */
+  --ea-text-display: var(--text-display);
+  --ea-text-h1: var(--text-title);
+  --ea-text-h2: var(--text-heading);
+  --ea-text-h3: var(--text-subheading);
+  --ea-text-body: var(--text-body);
+  --ea-text-caption: var(--text-micro);
 
   /* Data & Chart Tokens (10-Color Perceptually Ordered OKLCH Palette >= 3:1 both modes) */
   --ea-grid-line: rgba(11, 18, 33, 0.08);
@@ -125,14 +151,14 @@
 }
 
 html.dark {
-  /* Dark Theme 3-Step Surface Ramp */
+  /* Dark Theme 3-Step Surface Ramp (6% white hairline veil borders) */
   --ea-bg: var(--color-bg-dark);
   --ea-surface: var(--color-surface-dark);
   --ea-surface-2: var(--color-surface-dark-2);
   --ea-surface-hover: var(--color-surface-hover);
-  --ea-border: rgba(255, 255, 255, 0.08);
-  --ea-border-strong: rgba(255, 255, 255, 0.16);
-  --ea-divider: rgba(255, 255, 255, 0.07);
+  --ea-border: rgba(255, 255, 255, 0.06);
+  --ea-border-strong: rgba(255, 255, 255, 0.14);
+  --ea-divider: rgba(255, 255, 255, 0.06);
   --ea-border-interactive: rgba(19, 109, 236, 0.35);
 
   /* Dark Theme Typography Inks (WCAG AA verified >= 4.5:1 across all surfaces) */
@@ -146,16 +172,17 @@ html.dark {
   --ea-amber-text: #FBBF24;
   --ea-rose-text: #FF6B8E;
 
-  --ea-glass: rgba(16, 22, 42, 0.76);
+  --ea-glass: rgba(16, 22, 42, 0.78);
+  --ea-hero-wash: linear-gradient(135deg, rgba(19, 109, 236, 0.12) 0%, rgba(16, 185, 129, 0.05) 55%, transparent 100%);
 
-  /* 4-Level Elevation System (Dark) */
+  /* Elevation Discipline (Dark) */
   --ea-elev-1: none;
-  --ea-elev-2: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 32px -14px rgba(0, 0, 0, 0.65);
+  --ea-elev-2: none;
   --ea-elev-3: 0 24px 54px -16px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --ea-elev-4: 0 32px 68px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --ea-card-shadow: var(--ea-elev-2);
+  --ea-card-shadow: none;
   --ea-elevated-shadow: var(--ea-elev-3);
-  --ea-focus-ring: 0 0 0 2px var(--ea-bg), 0 0 0 4px rgba(19, 109, 236, 0.55);
+  --ea-focus-ring: 0 0 0 2px var(--ea-bg), 0 0 0 4px var(--border-focus);
 
   --ea-grid-line: rgba(255, 255, 255, 0.08);
   --ea-graph-start: var(--ea-chart-2);
@@ -178,7 +205,7 @@ html.dark {
     min-height: 100dvh;
     background-color: var(--ea-bg);
     color: var(--ea-ink);
-    font-size: var(--ea-text-body);
+    font-size: var(--text-body);
     line-height: 1.6;
     overflow-x: hidden;
   }
@@ -194,21 +221,21 @@ html.dark {
   }
 
   h1 {
-    font-size: var(--ea-text-h1);
-    line-height: 1.12;
-    letter-spacing: -0.025em;
-  }
-
-  h2 {
-    font-size: var(--ea-text-h2);
-    line-height: 1.25;
+    font-size: var(--text-title);
+    line-height: 1.15;
     letter-spacing: -0.02em;
   }
 
+  h2 {
+    font-size: var(--text-heading);
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
   h3 {
-    font-size: var(--ea-text-h3);
-    line-height: 1.35;
-    letter-spacing: -0.015em;
+    font-size: var(--text-subheading);
+    line-height: 1.45;
+    letter-spacing: -0.01em;
   }
 
   p {
@@ -230,12 +257,44 @@ html.dark {
     color: inherit;
   }
 
-  .material-symbols-rounded {
-    font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-    line-height: 1;
-    user-select: none;
-    vertical-align: middle;
+  /* ৳ Bengali Taka currency glyph & Bangla optical baseline alignment */
+  .ea-currency-symbol,
+  [data-currency-symbol] {
+    font-family: var(--font-bengali), var(--font-geist), "Geist", -apple-system, sans-serif;
+    margin-inline-end: 0.06em;
   }
+
+  .ea-taka-glyph {
+    font-size: 0.94em;
+    line-height: 1;
+    position: relative;
+    top: 0.02em;
+  }
+}
+
+/* First-class Bangla Typography (expanded line height, native Bengali script metrics, zero broken tracking) */
+html[lang="bn"],
+html[lang="bn"] body {
+  font-family: var(--font-bengali), var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.8;
+}
+
+html[lang="bn"] h1,
+html[lang="bn"] h2,
+html[lang="bn"] h3,
+html[lang="bn"] h4 {
+  font-family: var(--font-bengali), var(--font-heading);
+  line-height: 1.38;
+  letter-spacing: 0;
+}
+
+html[lang="bn"] .uppercase,
+html[lang="bn"] .ea-type-caption,
+html[lang="bn"] .ea-eyebrow,
+html[lang="bn"] [class*="tracking-"] {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
 }
 
 .tabular-nums {
@@ -247,39 +306,52 @@ html.dark {
 }
 
 .ea-type-display {
-  font-size: var(--ea-text-display);
+  font-size: clamp(2.5rem, 5.2vw, var(--text-display));
   line-height: 1.05;
   letter-spacing: -0.03em;
 }
 
-.ea-type-caption {
-  font-size: var(--ea-text-caption);
-  letter-spacing: 0.14em;
+.ea-type-caption,
+.ea-eyebrow {
+  font-size: var(--text-micro);
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  font-weight: 700;
   text-transform: uppercase;
 }
 
-/* L0: Flat Surface */
-.ea-level-0 {
-  background-color: var(--ea-bg);
+/* Sunken / Quiet Tier (secondary panels, tables, inline detail — no outer shadow) */
+.ea-level-0,
+.ea-surface-sunken {
+  background-color: var(--ea-surface-2);
   border: 1px solid var(--ea-border);
-  box-shadow: var(--ea-elev-1);
+  box-shadow: none;
 }
 
-/* L1: Standard Card */
+/* Standard Tier (ordinary content cards — crisp 1px border, zero ambient shadow clutter) */
 .ea-surface {
   background-color: var(--ea-surface);
   border: 1px solid var(--ea-border);
-  box-shadow: var(--ea-elev-2);
+  box-shadow: none;
 }
 
-/* L2: Elevated Panel */
+/* Hero Tier (page focus metric — larger radius, gradient wash, elevated shadow) */
+.ea-surface-hero {
+  background-color: var(--ea-surface);
+  background-image: var(--ea-hero-wash);
+  border: 1px solid var(--ea-border-strong);
+  border-radius: var(--ea-radius-hero);
+  box-shadow: var(--shadow-elevated);
+}
+
+/* Overlay / Elevated Panel Tier */
 .ea-surface-elevated {
   background-color: var(--ea-surface-2);
   border: 1px solid var(--ea-border-strong);
   box-shadow: var(--ea-elev-3);
 }
 
-/* L3: Glass Surface */
+/* Glass Surface */
 .ea-glass {
   background-color: var(--ea-glass);
   backdrop-filter: blur(24px) saturate(1.4);
@@ -292,22 +364,15 @@ html.dark {
   border-color: var(--ea-divider);
 }
 
+/* Subtle border/background responsiveness reserved for structural interactive controls; tactile spring physics lives in motion-primitives. */
 .ea-interactive {
   transition:
-    transform 200ms cubic-bezier(0.2, 0, 0, 1),
-    border-color 200ms cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 200ms cubic-bezier(0.2, 0, 0, 1),
-    background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+    border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .ea-interactive:hover {
-  transform: translateY(-2px);
   border-color: var(--ea-border-interactive);
-  box-shadow: var(--ea-elev-3);
-}
-
-.ea-interactive:active {
-  transform: translateY(1px);
 }
 
 .ea-text-gradient {
@@ -432,6 +497,40 @@ html:not(.dark) .ea-skeleton::after {
     opacity 200ms cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
+@keyframes ea-heatmap-cell-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ea-heatmap-ripple {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ea-heatmap-cell-enter {
+  animation: ea-heatmap-cell-in 260ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.ea-heatmap-cell-ripple {
+  animation: ea-heatmap-ripple 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .ea-aurora,
@@ -443,6 +542,11 @@ html:not(.dark) .ea-skeleton::after {
     display: none !important;
   }
 
+  .ea-heatmap-cell-enter,
+  .ea-heatmap-cell-ripple {
+    animation: none !important;
+  }
+
   *,
   *::before,
   *::after {
@@ -451,4 +555,32 @@ html:not(.dark) .ea-skeleton::after {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+html[data-motion="reduced"] .ea-aurora,
+html[data-motion="reduced"] .ea-skeleton::after,
+html[data-motion="off"] .ea-aurora,
+html[data-motion="off"] .ea-skeleton::after {
+  animation: none !important;
+}
+
+html[data-motion="reduced"] .ea-btn-sheen::after,
+html[data-motion="off"] .ea-btn-sheen::after {
+  display: none !important;
+}
+
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-motion="reduced"] .ea-heatmap-cell-enter,
+html[data-motion="reduced"] .ea-heatmap-cell-ripple,
+html[data-motion="off"] .ea-heatmap-cell-enter,
+html[data-motion="off"] .ea-heatmap-cell-ripple {
+  animation: none !important;
 }

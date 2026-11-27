@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { convertCurrencyAmount, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { convertCurrencyAmount, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
+import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -14,11 +15,15 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Money } from "@/components/ui/Money";
+import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 
@@ -68,11 +73,51 @@ export default function RecurringSubscriptionsPage() {
   const [itemCurrency, setItemCurrency] = useState(currency);
   const [frequency, setFrequency] = useState<"weekly" | "monthly" | "yearly">("monthly");
   const [nextDate, setNextDate] = useState(toIsoDate());
+  const [mountedNow, setMountedNow] = useState<number | null>(null);
 
-  const { data, mutate } = useSWR<{
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMountedNow(Date.now());
+  }, []);
+
+  const { data, isLoading, error, mutate } = useSWR<{
     items: RecurringItem[];
     analysis?: RecurringAnalysis;
   }>(user ? "/api/recurring" : null);
+  const { data: txData } = useSWR<{
+    transactions: Array<{
+      id: number;
+      type: "expense" | "earning" | "transfer";
+      amountMajor: number;
+      currency: string;
+      category: string;
+      description: string;
+      date: string;
+    }>;
+  }>(user ? "/api/transactions" : null);
+
+  const subHistoryMap = useMemo(() => {
+    const map = new Map<number, { values: number[]; labels: string[] }>();
+    const allTx = txData?.transactions ?? [];
+    for (const item of data?.items ?? []) {
+      const needle = item.name.trim().toLowerCase();
+      const matching = allTx
+        .filter((tx) => {
+          if (tx.type !== item.type) return false;
+          const desc = (tx.description || "").toLowerCase();
+          return (needle && desc.includes(needle)) || tx.category === item.category;
+        })
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-10);
+      if (matching.length >= 2) {
+        map.set(item.id, {
+          values: matching.map((m) => convertCurrencyAmount(m.amountMajor, m.currency, item.currency, rates)),
+          labels: matching.map((m) => m.date),
+        });
+      }
+    }
+    return map;
+  }, [data?.items, txData?.transactions, rates]);
 
   const allItems = useMemo(() => data?.items ?? [], [data]);
   const activeItems = useMemo(() => allItems.filter((i) => i.active), [allItems]);
@@ -225,7 +270,7 @@ export default function RecurringSubscriptionsPage() {
             subtitle="Detects unused plans (60-day scan) and overlapping service categories"
             action={
               <Badge dot tone="amber">
-                Est. Save {formatCurrency(analysis.estimatedMonthlySavings, currency)}/mo
+                Est. Save <Money value={analysis.estimatedMonthlySavings} currency={currency} />/mo
               </Badge>
             }
           />
@@ -257,7 +302,7 @@ export default function RecurringSubscriptionsPage() {
                   </p>
                   <p className="text-[var(--ea-ink-secondary)] mt-0.5">
                     {cluster.names.join(" + ")} — consolidating saves ~
-                    {formatCurrency(cluster.savingsEstimate, currency)}/mo.
+                    <Money value={cluster.savingsEstimate} currency={currency} />/mo.
                   </p>
                 </div>
               </div>
@@ -286,9 +331,19 @@ export default function RecurringSubscriptionsPage() {
         </div>
       </div>
 
-      {filteredItems.length === 0 ? (
+      {isLoading && !data ? (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+        </div>
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load recurring subscriptions"}
+          onRetry={() => void mutate()}
+        />
+      ) : filteredItems.length === 0 ? (
         <EmptyState
-          illustration="calendar"
+          illustration="subscriptions"
           icon={<MaterialIcon name="autorenew" size={24} />}
           title="No matching subscriptions"
           description="Track streaming, cloud software, gym memberships, or monthly bills."
@@ -296,57 +351,78 @@ export default function RecurringSubscriptionsPage() {
           onAction={() => setOpen(true)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {filteredItems.map((item) => {
-            const daysUntil = Math.ceil(
-              // eslint-disable-next-line react-hooks/purity
-              (new Date(`${item.nextDate}T00:00:00Z`).getTime() - Date.now()) / 86_400_000
-            );
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
+          {filteredItems.map((item, idx) => {
+            const subSeries = subHistoryMap.get(item.id);
+            const daysUntil =
+              mountedNow === null
+                ? null
+                : Math.ceil(
+                    (new Date(`${item.nextDate}T00:00:00Z`).getTime() - mountedNow) / 86_400_000
+                  );
             return (
-              <Card key={item.id} className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ServiceGlyph name={item.name} />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate font-heading text-base font-semibold text-[var(--ea-ink)]">
-                          {item.name}
-                        </h3>
-                        <Badge tone={daysUntil <= 3 ? "rose" : "neutral"}>
-                          {daysUntil <= 0 ? "Due now" : `In ${daysUntil}d`}
-                        </Badge>
-                        {item.potentiallyUnused ? (
-                          <Badge tone="amber">60d Idle</Badge>
-                        ) : null}
+              <MotionListItem key={item.id} index={idx} stagger={0.045} layout="position">
+                <Card className="space-y-3 h-full">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ServiceGlyph name={item.name} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate font-heading text-base font-semibold text-[var(--ea-ink)]">
+                            {item.name}
+                          </h3>
+                          {daysUntil !== null ? (
+                            <Badge tone={daysUntil <= 3 ? "rose" : "neutral"}>
+                              {daysUntil <= 0 ? "Due now" : `In ${daysUntil}d`}
+                            </Badge>
+                          ) : null}
+                          {item.potentiallyUnused ? (
+                            <Badge tone="amber">60d Idle</Badge>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
+                          {item.category} · {item.frequency} · Next {item.nextDate}
+                        </p>
                       </div>
-                      <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
-                        {item.category} · {item.frequency} · Next {item.nextDate}
-                      </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(item)}
+                      aria-label="Delete"
+                      className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
+                    >
+                      <MaterialIcon name="delete" size={20} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(item)}
-                    aria-label="Delete"
-                    className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
-                  >
-                    <MaterialIcon name="delete" size={20} />
-                  </button>
-                </div>
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--ea-divider)]">
-                  <span className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)]">
-                    {formatCurrency(item.amount, item.currency)}
-                  </span>
-                  <Toggle
-                    checked={item.active}
-                    onChange={() => void handleToggle(item)}
-                    label={item.active ? "Active" : "Paused"}
-                  />
-                </div>
-              </Card>
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--ea-divider)]">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)]">
+                        <Money value={item.amount} currency={item.currency} />
+                      </span>
+                      {subSeries ? (
+                        <Sparkline
+                          values={subSeries.values}
+                          labels={subSeries.labels}
+                          tone="amber"
+                          deltaTint
+                          tooltip
+                          width={76}
+                          height={22}
+                          currency={item.currency}
+                        />
+                      ) : null}
+                    </div>
+                    <Toggle
+                      checked={item.active}
+                      onChange={() => void handleToggle(item)}
+                      label={item.active ? "Active" : "Paused"}
+                    />
+                  </div>
+                </Card>
+              </MotionListItem>
             );
           })}
-        </div>
+        </MotionList>
       )}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Track Recurring Item">

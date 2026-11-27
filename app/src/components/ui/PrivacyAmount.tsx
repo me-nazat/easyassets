@@ -1,8 +1,7 @@
 "use client";
 
-import { useApp } from "@/contexts/AppContext";
-import { formatCurrency, type FormatCurrencyOptions } from "@/lib/currency";
-import { cn } from "@/lib/utils";
+import { type FormatCurrencyOptions } from "@/lib/currency";
+import { Money } from "./Money";
 
 interface PrivacyAmountProps {
   amount: number;
@@ -17,18 +16,13 @@ export function PrivacyAmount({
   options,
   className,
 }: PrivacyAmountProps) {
-  const { privacyMode, currency: baseCurrency } = useApp();
-  const formatted = formatCurrency(amount, currency ?? baseCurrency, options);
-
   return (
-    <span
-      className={cn(
-        "tabular-nums transition-[filter,opacity] duration-150",
-        privacyMode ? "blur-[7px] select-none opacity-80" : "",
-        className
-      )}
-    >
-      {formatted}
-    </span>
+    <Money
+      value={amount}
+      currency={currency}
+      options={options}
+      maskPrivacy
+      className={className}
+    />
   );
 }

@@ -3,19 +3,24 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useParams } from "next/navigation";
 import useSWR from "swr";
+import { motion } from "framer-motion";
 import { apiFetch } from "@/lib/client-api";
-import { formatCurrency } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
+import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { CategoryAllocationDonut } from "@/components/charts/WealthCharts";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { Money } from "@/components/ui/Money";
+import { MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Select } from "@/components/ui/Select";
+import { RouteSkeleton } from "@/components/ui/Skeleton";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { Tabs } from "@/components/ui/Tabs";
 import { toast } from "@/components/ui/Toast";
 
@@ -51,10 +56,11 @@ function ActivityTypeIcon({ type }: { type: string }) {
 
 export default function TourDetailPage() {
   const params = useParams<{ id: string }>();
+  const { enabled } = useMotionSafe();
   const tourId = params.id;
   const [tab, setTab] = useState<"expenses" | "itinerary" | "checklist" | "settlements">("expenses");
 
-  const { data, mutate } = useSWR<TourDetailPayload>(`/api/tours/${tourId}`);
+  const { data, isLoading, error, mutate } = useSWR<TourDetailPayload>(`/api/tours/${tourId}`);
 
   // Real-time SSE Sync
   useEffect(() => {
@@ -92,8 +98,17 @@ export default function TourDetailPage() {
   const [chkName, setChkName] = useState("");
   const [chkCat, setChkCat] = useState("Documents");
 
-  if (!data) {
-    return <Card className="p-8 text-sm text-[var(--ea-ink-muted)]">Loading trip workspace...</Card>;
+  if (error) {
+    return (
+      <SurfaceErrorState
+        message={error instanceof Error ? error.message : "Could not load trip workspace"}
+        onRetry={() => void mutate()}
+      />
+    );
+  }
+
+  if (isLoading || !data) {
+    return <RouteSkeleton preset="kpis-table" />;
   }
 
   const { tour, participants, spendings, itinerary, checklist, balances, settlements } = data;
@@ -228,8 +243,8 @@ export default function TourDetailPage() {
           badge={<Badge dot tone="emerald">Live SSE Sync</Badge>}
           subtitle={
             <span>
-              {tour.destination} · Spent {formatCurrency(totalSpent, tour.currency)} /{" "}
-              {formatCurrency(tour.budget, tour.currency)} · Invite:{" "}
+              {tour.destination} · Spent <Money value={totalSpent} currency={tour.currency} /> /{" "}
+              <Money value={tour.budget} currency={tour.currency} /> · Invite:{" "}
               <span className="font-mono font-semibold text-[var(--ea-ink)]">{tour.inviteCode}</span>
             </span>
           }
@@ -282,11 +297,13 @@ export default function TourDetailPage() {
             <CardHeader title="Category Distribution" />
             <CategoryAllocationDonut data={byCategory} currency={tour.currency} />
             <div className="divide-y divide-[var(--ea-border)]">
-              {spendings.map((s) => (
-                <div key={s.id} className="flex justify-between py-2.5 text-sm">
-                  <span>{s.description || s.category}</span>
-                  <span className="font-bold tabular-nums">{formatCurrency(s.amount, tour.currency)}</span>
-                </div>
+              {spendings.map((s, idx) => (
+                <MotionListItem key={s.id} index={idx} stagger={0.04} layout="position">
+                  <div className="flex justify-between py-2.5 text-sm">
+                    <span>{s.description || s.category}</span>
+                    <span className="font-bold tabular-nums"><Money value={s.amount} currency={tour.currency} /></span>
+                  </div>
+                </MotionListItem>
               ))}
             </div>
           </Card>
@@ -347,8 +364,17 @@ export default function TourDetailPage() {
                       subtitle={`${grp.items.length} scheduled stop(s)`}
                       action={<Badge tone="primary">{grp.groupTitle}</Badge>}
                     />
-                    <div className="space-y-2.5">
-                      {visible.map((item) =>
+                    <div className="relative pl-4 space-y-2.5">
+                      <motion.span
+                        aria-hidden="true"
+                        initial={enabled ? { scaleY: 0 } : false}
+                        whileInView={{ scaleY: 1 }}
+                        viewport={{ once: true }}
+                        transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
+                        style={{ transformOrigin: "top center" }}
+                        className="absolute left-1 top-2 bottom-2 w-0.5 rounded-full bg-primary/35"
+                      />
+                      {visible.map((item, idx) =>
                         editItem?.id === item.id ? (
                             <form key={item.id} onSubmit={saveEditedItinerary} className="rounded-[var(--ea-radius-md)] border border-primary/40 bg-[var(--ea-surface-2)]/60 p-3 space-y-2">
                             <div className="grid grid-cols-2 gap-2">
@@ -366,22 +392,23 @@ export default function TourDetailPage() {
                             </div>
                           </form>
                         ) : (
-                          <div key={item.id} className="flex items-center justify-between rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-3 text-sm">
-                            <div className="flex items-center gap-3">
-                              <span className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)]">
-                                <ActivityTypeIcon type={item.type} />
-                              </span>
-                              <div>
-                                <p className="font-semibold text-[var(--ea-ink)]">{item.title}</p>
-                                <p className="text-xs text-[var(--ea-ink-muted)]">
-                                  {item.timeEnd ? `${item.time} – ${item.timeEnd}` : item.time}
-                                </p>
+                          <MotionListItem key={item.id} index={idx} stagger={0.04} variant="slideLeft">
+                            <div className="flex items-center justify-between rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-3 text-sm">
+                              <div className="flex items-center gap-3">
+                                <span className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)]">
+                                  <ActivityTypeIcon type={item.type} />
+                                </span>
+                                <div>
+                                  <p className="font-semibold text-[var(--ea-ink)]">{item.title}</p>
+                                  <p className="text-xs text-[var(--ea-ink-muted)]">
+                                    {item.timeEnd ? `${item.time} – ${item.timeEnd}` : item.time}
+                                  </p>
+                                </div>
                               </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              {item.costDisplay ? (
-                                <Badge tone="emerald">Est. {item.costDisplay}</Badge>
-                              ) : null}
+                              <div className="flex items-center gap-2">
+                                {item.costDisplay ? (
+                                  <Badge tone="emerald">Est. {item.costDisplay}</Badge>
+                                ) : null}
                               <button
                                 type="button"
                                 aria-label={`Edit ${item.title}`}
@@ -392,6 +419,7 @@ export default function TourDetailPage() {
                               </button>
                             </div>
                           </div>
+                          </MotionListItem>
                         )
                       )}
                     </div>
@@ -431,21 +459,27 @@ export default function TourDetailPage() {
             <Button type="submit">Add Item</Button>
           </form>
           <div className="divide-y divide-[var(--ea-border)]">
-            {checklist.map((item) => (
-              <label key={item.id} className="flex items-center justify-between py-2.5 text-sm cursor-pointer">
-                <span className="flex items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={item.completed}
-                    onChange={(e) => toggleChecklist(item.id, e.target.checked)}
-                    className="h-4 w-4 accent-primary"
-                  />
-                  <span className={item.completed ? "line-through text-[var(--ea-ink-muted)]" : ""}>
-                    {item.name}
+            {checklist.map((item, idx) => (
+              <MotionListItem key={item.id} index={idx} stagger={0.03} layout="position">
+                <motion.label
+                  animate={{ opacity: item.completed ? 0.72 : 1 }}
+                  transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                  className="flex items-center justify-between py-2.5 text-sm cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={item.completed}
+                      onChange={(e) => toggleChecklist(item.id, e.target.checked)}
+                      className="h-4 w-4 accent-primary"
+                    />
+                    <span className={item.completed ? "line-through text-[var(--ea-ink-muted)]" : ""}>
+                      {item.name}
+                    </span>
                   </span>
-                </span>
-                <Badge tone="neutral">{item.category}</Badge>
-              </label>
+                  <Badge tone="neutral">{item.category}</Badge>
+                </motion.label>
+              </MotionListItem>
             ))}
           </div>
         </Card>
@@ -455,13 +489,15 @@ export default function TourDetailPage() {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <Card className="space-y-3">
             <CardHeader title="Participant Balances" />
-            {balances.map((b) => (
-              <div key={b.participantId} className="flex justify-between py-2 text-sm border-b border-[var(--ea-border)]">
-                <span>{b.name}</span>
-                <span className={b.netPaid >= 0 ? "text-accent-emerald font-bold tabular-nums" : "text-accent-rose font-bold tabular-nums"}>
-                  {formatCurrency(b.netPaid, tour.currency, { showSign: true })}
-                </span>
-              </div>
+            {balances.map((b, idx) => (
+              <MotionListItem key={b.participantId} index={idx} stagger={0.04}>
+                <div className="flex justify-between py-2 text-sm border-b border-[var(--ea-border)]">
+                  <span>{b.name}</span>
+                  <span className={b.netPaid >= 0 ? "text-accent-emerald font-bold tabular-nums" : "text-accent-rose font-bold tabular-nums"}>
+                    <Money value={b.netPaid} currency={tour.currency} showSign />
+                  </span>
+                </div>
+              </MotionListItem>
             ))}
           </Card>
           <Card className="space-y-3">
@@ -470,14 +506,16 @@ export default function TourDetailPage() {
               <p className="text-xs text-[var(--ea-ink-muted)]">All balances are settled.</p>
             ) : (
               settlements.map((s, i) => (
-                <div key={i} className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] p-3 text-sm">
-                  <span>
-                    <strong>{s.from}</strong> → <strong>{s.to}</strong>
-                  </span>
-                  <span className="font-bold tabular-nums text-primary">
-                    {formatCurrency(s.amount, tour.currency)}
-                  </span>
-                </div>
+                <MotionListItem key={`${s.from}-${s.to}-${i}`} index={i} stagger={0.045} variant="scaleIn">
+                  <div className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] p-3 text-sm">
+                    <span>
+                      <strong>{s.from}</strong> → <strong>{s.to}</strong>
+                    </span>
+                    <span className="font-bold tabular-nums text-primary">
+                      <Money value={s.amount} currency={tour.currency} />
+                    </span>
+                  </div>
+                </MotionListItem>
               ))
             )}
           </Card>

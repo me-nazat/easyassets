@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { convertCurrencyAmount, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { convertCurrencyAmount, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import type { DashboardSummary } from "@/lib/types";
@@ -14,13 +14,17 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { MaterialIcon } from "@/components/ui/Icon";
+import { AppIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Money } from "@/components/ui/Money";
+import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
+import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface NetWorthEntry {
@@ -45,7 +49,7 @@ export default function NetWorthPage() {
   const [note, setNote] = useState("");
   const [recordedDate, setRecordedDate] = useState(toIsoDate());
 
-  const { data, mutate } = useSWR<{ items: NetWorthEntry[] }>(user ? "/api/networth" : null);
+  const { data, isLoading, error, mutate } = useSWR<{ items: NetWorthEntry[] }>(user ? "/api/networth" : null);
   const { data: dash, mutate: mutateDash } = useSWR<DashboardSummary>(
     user ? `/api/dashboard?currency=${currency}` : null
   );
@@ -147,7 +151,9 @@ export default function NetWorthPage() {
               <div className="w-48">
                 <Input
                   value={search}
-                  leftAdornment={<MaterialIcon name="search" size={20} />}
+                  clearable
+                  onClear={() => setSearch("")}
+                  leftAdornment={<AppIcon name="search" size={20} />}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Filter assets..."
                 />
@@ -156,7 +162,7 @@ export default function NetWorthPage() {
                 size="sm"
                 sheen
                 onClick={openCreate}
-                leftIcon={<MaterialIcon name="add" size={20} />}
+                leftIcon={<AppIcon name="add" size={20} />}
               >
                 Add Asset / Liability
               </Button>
@@ -172,27 +178,30 @@ export default function NetWorthPage() {
       ) : null}
 
       {/* Asymmetric 5 / 7 Net Worth Bento */}
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
         <StatCard
-          featured
+          tier="hero"
           className="lg:col-span-5"
           label="Total Net Worth"
           value={Math.round((dash?.netWorth ?? assets - liabilities) * 100) / 100}
           currency={currency}
           delta={`${momDeltaPct >= 0 ? "+" : ""}${momDeltaPct}% MoM`}
           deltaTone={momDeltaPct >= 0 ? "emerald" : "rose"}
+          iconTone="primary"
           hint="Liquid accounts + assets − liabilities"
-          icon={<MaterialIcon name="account_balance" size={20} />}
+          icon={<AppIcon name="account_balance" size={20} />}
           sparkline={dash?.sparklines.netWorth}
           sparklineTone="primary"
         />
-        <div className="lg:col-span-7 grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="lg:col-span-7 grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2">
           <StatCard
             label="Total Assets"
             value={Math.round(assets * 100) / 100}
             currency={currency}
             delta="Valuations"
             deltaTone="emerald"
+            iconTone="emerald"
+            icon={<AppIcon name="trending_up" size={20} />}
             sparklineTone="emerald"
           />
           <StatCard
@@ -201,6 +210,8 @@ export default function NetWorthPage() {
             currency={currency}
             delta="Obligations"
             deltaTone="rose"
+            iconTone="rose"
+            icon={<AppIcon name="credit_card" size={20} />}
             sparklineTone="rose"
           />
         </div>
@@ -210,7 +221,7 @@ export default function NetWorthPage() {
         <Card>
           <CardHeader
             title="Historical Net Worth & 6-Month AI Forecast"
-            subtitle="Solid curve tracks actual valuations; dashed green overlay projects 6 months forward"
+            subtitle="Solid curve tracks valuations paired with a ±8% confidence runway envelope"
             action={<Badge tone="emerald">{currency}</Badge>}
           />
           <div className="mt-4">
@@ -219,52 +230,64 @@ export default function NetWorthPage() {
         </Card>
       </PageSection>
 
-      {items.length === 0 ? (
+      {isLoading && !data ? (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <Skeleton className="h-24 w-full rounded-[var(--ea-radius-lg)]" />
+          <Skeleton className="h-24 w-full rounded-[var(--ea-radius-lg)]" />
+        </div>
+      ) : error ? (
+        <SurfaceErrorState
+          message={error instanceof Error ? error.message : "Could not load balance sheet items"}
+          onRetry={() => void mutate()}
+        />
+      ) : items.length === 0 ? (
         <EmptyState
-          illustration="chart"
-          icon={<MaterialIcon name="account_balance" size={20} />}
+          illustration="networth"
+          icon={<AppIcon name="account_balance" size={20} />}
           title="No assets or liabilities logged"
           description="Record property, savings bonds, loans, or equity positions."
           actionLabel="Add First Item"
           onAction={openCreate}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {items.map((item) => (
-            <Card key={item.id} className="flex items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-[var(--ea-ink)]">{item.label}</span>
-                  <Badge tone={item.kind === "liability" ? "rose" : "emerald"}>{item.kind}</Badge>
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
+          {items.map((item, idx) => (
+            <MotionListItem key={item.id} index={idx} stagger={0.045} layout="position">
+              <Card tier="sunken" className="flex items-center justify-between gap-4 h-full">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-[var(--ea-ink)]">{item.label}</span>
+                    <Badge tone={item.kind === "liability" ? "rose" : "emerald"}>{item.kind}</Badge>
+                  </div>
+                  <p className="text-xs text-[var(--ea-ink-muted)] mt-1 tabular-nums">
+                    {item.recordedDate} {item.note ? `· ${item.note}` : ""}
+                  </p>
                 </div>
-                <p className="text-xs text-[var(--ea-ink-muted)] mt-1 tabular-nums">
-                  {item.recordedDate} {item.note ? `· ${item.note}` : ""}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-heading text-base font-bold tabular-nums mr-1">
-                  {formatCurrency(item.amount, item.currency)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openEdit(item)}
-                  aria-label="Edit entry"
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
-                >
-                  <MaterialIcon name="edit" size={20} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(item)}
-                  aria-label="Delete"
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
-                >
-                  <MaterialIcon name="delete" size={20} />
-                </button>
-              </div>
-            </Card>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-heading text-base font-bold tabular-nums mr-1">
+                    <Money value={item.amount} currency={item.currency} />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(item)}
+                    aria-label="Edit entry"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                  >
+                    <AppIcon name="edit" size={20} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(item)}
+                    aria-label="Delete"
+                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                  >
+                    <AppIcon name="delete" size={20} />
+                  </button>
+                </div>
+              </Card>
+            </MotionListItem>
           ))}
-        </div>
+        </MotionList>
       )}
 
       <Modal
