@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useApp } from "@/contexts/AppContext";
+import { useAppCore } from "@/contexts/AppContext";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/Icon";
 
@@ -13,15 +13,15 @@ export function GuestGuard({
   children: ReactNode;
   actionLabel?: string;
 }) {
-  const { user, guestMode } = useApp();
+  const { user, guestMode } = useAppCore();
 
   if (user) return <>{children}</>;
 
   return (
     <div className="ea-surface rounded-[var(--ea-radius-lg)] p-5 flex flex-wrap items-center justify-between gap-4 border-primary/25 bg-primary/5">
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]">
-          <MaterialIcon name="lock" size={20} />
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]">
+          <MaterialIcon name="lock" size={16} />
         </span>
         <div>
           <p className="text-sm font-semibold text-[var(--ea-ink)]">

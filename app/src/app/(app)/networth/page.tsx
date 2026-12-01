@@ -6,14 +6,15 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
+import { deltaSemantics } from "@/lib/finance-math";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
+import { MOTION } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
 import { NetWorthForecastChart } from "@/components/charts/WealthCharts";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { AppIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -24,7 +25,7 @@ import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface NetWorthEntry {
@@ -48,6 +49,8 @@ export default function NetWorthPage() {
   const [itemCurrency, setItemCurrency] = useState(currency);
   const [note, setNote] = useState("");
   const [recordedDate, setRecordedDate] = useState(toIsoDate());
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const { data, isLoading, error, mutate } = useSWR<{ items: NetWorthEntry[] }>(user ? "/api/networth" : null);
   const { data: dash, mutate: mutateDash } = useSWR<DashboardSummary>(
@@ -97,46 +100,56 @@ export default function NetWorthPage() {
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (!user) return;
-    if (editingId) {
-      await apiFetch("/api/networth", {
-        method: "PATCH",
-        body: JSON.stringify({
-          id: editingId,
-          label,
-          kind,
-          amount: Number(amount),
-          currency: itemCurrency,
-          note,
-          recordedDate,
-        }),
-      });
-      toast.success("Net worth entry updated");
-    } else {
-      await apiFetch("/api/networth", {
-        method: "POST",
-        body: JSON.stringify({
-          label,
-          kind,
-          amount: Number(amount),
-          currency: itemCurrency,
-          note,
-          recordedDate,
-        }),
-      });
-      toast.success("Net worth ledger updated");
+    if (!user || saving) return;
+    setSaving(true);
+    try {
+      if (editingId) {
+        await apiFetch("/api/networth", {
+          method: "PATCH",
+          body: JSON.stringify({
+            id: editingId,
+            label,
+            kind,
+            amount: Number(amount),
+            currency: itemCurrency,
+            note,
+            recordedDate,
+          }),
+        });
+        toast.success("Net worth entry updated");
+      } else {
+        await apiFetch("/api/networth", {
+          method: "POST",
+          body: JSON.stringify({
+            label,
+            kind,
+            amount: Number(amount),
+            currency: itemCurrency,
+            note,
+            recordedDate,
+          }),
+        });
+        toast.success("Net worth ledger updated");
+      }
+      setOpen(false);
+      await Promise.all([mutate(), mutateDash()]);
+    } finally {
+      setSaving(false);
     }
-    setOpen(false);
-    await Promise.all([mutate(), mutateDash()]);
   }
 
   async function handleDelete(item: NetWorthEntry) {
-    if (!confirm(`Remove "${item.label}" from Net Worth ledger?`)) return;
-    const prev = data?.items ?? [];
-    await mutate({ items: prev.filter((i) => i.id !== item.id) }, false);
-    await apiFetch(`/api/networth?id=${item.id}`, { method: "DELETE" });
-    toast.success("Entry removed");
-    await Promise.all([mutate(), mutateDash()]);
+    if (deletingId !== null || !confirm(`Remove "${item.label}" from Net Worth ledger?`)) return;
+    setDeletingId(item.id);
+    try {
+      const prev = data?.items ?? [];
+      await mutate({ items: prev.filter((i) => i.id !== item.id) }, false);
+      await apiFetch(`/api/networth?id=${item.id}`, { method: "DELETE" });
+      toast.success("Entry removed");
+      await Promise.all([mutate(), mutateDash()]);
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -145,11 +158,12 @@ export default function NetWorthPage() {
         <PageHeader
           eyebrow="Wealth & Balance Sheet"
           title="Net Worth & Balance Sheet"
-          subtitle="Real-time Assets − Liabilities computation paired with 6-month projected trajectory."
+          subtitle="Track assets, liabilities, and net worth trajectory across six months."
           actions={
             <>
               <div className="w-48">
                 <Input
+                  compact
                   value={search}
                   clearable
                   onClear={() => setSearch("")}
@@ -178,44 +192,52 @@ export default function NetWorthPage() {
       ) : null}
 
       {/* Asymmetric 5 / 7 Net Worth Bento */}
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-        <StatCard
-          tier="hero"
-          className="lg:col-span-5"
-          label="Total Net Worth"
-          value={Math.round((dash?.netWorth ?? assets - liabilities) * 100) / 100}
-          currency={currency}
-          delta={`${momDeltaPct >= 0 ? "+" : ""}${momDeltaPct}% MoM`}
-          deltaTone={momDeltaPct >= 0 ? "emerald" : "rose"}
-          iconTone="primary"
-          hint="Liquid accounts + assets − liabilities"
-          icon={<AppIcon name="account_balance" size={20} />}
-          sparkline={dash?.sparklines.netWorth}
-          sparklineTone="primary"
-        />
-        <div className="lg:col-span-7 grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2">
-          <StatCard
-            label="Total Assets"
-            value={Math.round(assets * 100) / 100}
-            currency={currency}
-            delta="Valuations"
-            deltaTone="emerald"
-            iconTone="emerald"
-            icon={<AppIcon name="trending_up" size={20} />}
-            sparklineTone="emerald"
-          />
-          <StatCard
-            label="Total Liabilities"
-            value={Math.round(liabilities * 100) / 100}
-            currency={currency}
-            delta="Obligations"
-            deltaTone="rose"
-            iconTone="rose"
-            icon={<AppIcon name="credit_card" size={20} />}
-            sparklineTone="rose"
-          />
-        </div>
-      </PageSection>
+      {(() => {
+        const nwSem = deltaSemantics("networth", momDeltaPct, "previous month");
+        return (
+          <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
+            <StatCard
+              tier="hero"
+              className="lg:col-span-5"
+              label="Total Net Worth"
+              value={Math.round((dash?.netWorth ?? assets - liabilities) * 100) / 100}
+              currency={currency}
+              delta={`${nwSem.formattedPct} MoM`}
+              deltaTone={nwSem.tone}
+              deltaArrow={nwSem.arrow}
+              deltaTitle={nwSem.title}
+              iconTone="primary"
+              hint="Liquid accounts + assets − liabilities"
+              icon={<AppIcon name="account_balance" size={20} />}
+              sparkline={dash?.sparklines.netWorth}
+              sparklineLabels={dash?.monthlyTrends.map((m) => m.month)}
+              sparklineTone="primary"
+            />
+            <div className="lg:col-span-7 grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2">
+              <StatCard
+                label="Total Assets"
+                value={Math.round(assets * 100) / 100}
+                currency={currency}
+                delta="Valuations"
+                deltaTone="neutral"
+                iconTone="emerald"
+                icon={<AppIcon name="trending_up" size={20} />}
+                sparklineTone="emerald"
+              />
+              <StatCard
+                label="Total Liabilities"
+                value={Math.round(liabilities * 100) / 100}
+                currency={currency}
+                delta="Obligations"
+                deltaTone="neutral"
+                iconTone="rose"
+                icon={<AppIcon name="credit_card" size={20} />}
+                sparklineTone="rose"
+              />
+            </div>
+          </PageSection>
+        );
+      })()}
 
       <PageSection stage="chart">
         <Card>
@@ -230,30 +252,32 @@ export default function NetWorthPage() {
         </Card>
       </PageSection>
 
-      {isLoading && !data ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Skeleton className="h-24 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-24 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load balance sheet items"}
-          onRetry={() => void mutate()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          illustration="networth"
-          icon={<AppIcon name="account_balance" size={20} />}
-          title="No assets or liabilities logged"
-          description="Record property, savings bonds, loans, or equity positions."
-          actionLabel="Add First Item"
-          onAction={openCreate}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
-          {items.map((item, idx) => (
-            <MotionListItem key={item.id} index={idx} stagger={0.045} layout="position">
-              <Card tier="sunken" className="flex items-center justify-between gap-4 h-full">
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={items.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Skeleton className="h-24 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-24 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "networth",
+          icon: <AppIcon name="account_balance" size={20} />,
+          title: "No assets or liabilities logged",
+          description: "Record property, savings bonds, loans, or equity positions.",
+          actionLabel: "Add First Item",
+          onAction: openCreate,
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
+          {items.map((item, idx) => {
+            const span = idx === 0 && items.length > 1 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
+            return (
+              <MotionListItem key={item.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
+                <Card tier={idx === 0 ? "hero" : "sunken"} className="flex items-center justify-between gap-4 h-full">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-[var(--ea-ink)]">{item.label}</span>
@@ -267,28 +291,28 @@ export default function NetWorthPage() {
                   <span className="font-heading text-base font-bold tabular-nums mr-1">
                     <Money value={item.amount} currency={item.currency} />
                   </span>
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Edit entry"
                     onClick={() => openEdit(item)}
-                    aria-label="Edit entry"
-                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    className="h-8 w-8 text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)]"
                   >
                     <AppIcon name="edit" size={20} />
-                  </button>
-                  <button
-                    type="button"
+                  </IconButton>
+                  <IconButton
+                    label="Delete"
+                    loading={deletingId === item.id}
                     onClick={() => void handleDelete(item)}
-                    aria-label="Delete"
-                    className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                   >
                     <AppIcon name="delete" size={20} />
-                  </button>
+                  </IconButton>
                 </div>
               </Card>
             </MotionListItem>
-          ))}
+            );
+          })}
         </MotionList>
-      )}
+      </SurfaceState>
 
       <Modal
         open={open}
@@ -343,7 +367,7 @@ export default function NetWorthPage() {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">{editingId ? "Save Changes" : "Save Entry"}</Button>
+            <Button type="submit" loading={saving}>{editingId ? "Save Changes" : "Save Entry"}</Button>
           </div>
         </form>
       </Modal>

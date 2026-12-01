@@ -5,13 +5,15 @@ import { motion } from "framer-motion";
 import {
   computeNiceAxisDomain,
   formatChartCurrencyTick,
+  formatChartTimeSeriesLabels,
   formatChartTimeTick,
+  prepareCategoryDonutSeries,
 } from "@/lib/chart-format";
 import { CHART_EASE, CHART_SPRING } from "@/lib/chart-motion";
 import { formatCurrency } from "@/lib/currency";
-import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { ChartFrame, FloatingChartTooltip, useChartTheme } from "@/components/charts/kit";
+import { CHART_FONT_FAMILY, ChartFrame, ChartLegend, ChartSvgText, FloatingChartTooltip, useChartTheme } from "@/components/charts/kit";
 
 function polarSectorPath(
   cx: number,
@@ -73,14 +75,20 @@ export function CategoryPolarAreaChart({
   const [cursorPt, setCursorPt] = useState({ x: 160, y: 40, w: 320, h: 240 });
 
   const positive = useMemo(
-    () => data.filter((d) => d.amount > 0).slice(0, 8),
+    () => prepareCategoryDonutSeries(data, 5),
     [data]
   );
   const total = useMemo(() => positive.reduce((s, d) => s + d.amount, 0), [positive]);
-  const colorMap = useMemo(
-    () => theme.assignCategories(positive.map((d) => d.category)),
-    [theme, positive]
-  );
+  const colorMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of positive) {
+      map.set(
+        d.category,
+        d.category === "Other" ? theme.inkMuted : theme.resolveCategoryColor(d.category)
+      );
+    }
+    return map;
+  }, [theme, positive]);
 
   const maxAmount = useMemo(
     () => Math.max(1, ...positive.map((d) => d.amount)),
@@ -168,7 +176,7 @@ export function CategoryPolarAreaChart({
         <div className="flex flex-col items-center">
           <svg
             viewBox="0 0 230 230"
-            className="h-[218px] w-[218px] overflow-visible"
+            className="ea-chart-svg h-[218px] w-[218px] overflow-visible"
             role="img"
             aria-label="Category radial polar area breakdown"
           >
@@ -186,16 +194,17 @@ export function CategoryPolarAreaChart({
                     strokeWidth="1"
                   />
                   {rIdx === 2 ? (
-                    <text
+                    <ChartSvgText
                       x={cx}
                       y={cy - r - 4}
                       textAnchor="middle"
                       fill={theme.inkMuted}
                       fontSize="9"
+                      fontFamily={CHART_FONT_FAMILY}
                       className="tabular-nums"
                     >
                       {formatChartCurrencyTick(tickVal, currency)}
-                    </text>
+                    </ChartSvgText>
                   ) : null}
                 </g>
               );
@@ -224,11 +233,11 @@ export function CategoryPolarAreaChart({
                   transition={
                     enabled
                       ? {
-                          scale: { ...CHART_SPRING, delay: w.idx * 0.045 },
-                          opacity: CHART_SPRING,
-                          x: CHART_SPRING,
-                          y: CHART_SPRING,
-                        }
+                        scale: { ...CHART_SPRING, delay: w.idx * MOTION.stagger.illustration },
+                        opacity: CHART_SPRING,
+                        x: CHART_SPRING,
+                        y: CHART_SPRING,
+                      }
                       : INSTANT_TRANSITION
                   }
                   style={{ transformOrigin: `${cx}px ${cy}px` }}
@@ -259,17 +268,18 @@ export function CategoryPolarAreaChart({
               stroke={theme.border}
               strokeWidth="1"
             />
-            <text
+            <ChartSvgText
               x={cx}
               y={cy + 3}
               textAnchor="middle"
               fill={theme.inkSecondary}
               fontSize="9.5"
               fontWeight="600"
+              fontFamily={CHART_FONT_FAMILY}
               className="tabular-nums"
             >
-              {wedges.length} cats
-            </text>
+              {`${wedges.length} cats`}
+            </ChartSvgText>
           </svg>
         </div>
 
@@ -283,19 +293,19 @@ export function CategoryPolarAreaChart({
           rows={
             activeWedge
               ? [
-                  {
-                    key: "amt",
-                    label: "Spend",
-                    value: formatCurrency(activeWedge.amount, currency),
-                    color: activeWedge.color,
-                  },
-                  {
-                    key: "share",
-                    label: "Share",
-                    value: `${activeWedge.sharePct}%`,
-                    color: theme.primary,
-                  },
-                ]
+                {
+                  key: "amt",
+                  label: "Spend",
+                  value: formatCurrency(activeWedge.amount, currency),
+                  color: activeWedge.color,
+                },
+                {
+                  key: "share",
+                  label: "Share",
+                  value: `${activeWedge.sharePct}%`,
+                  color: theme.primary,
+                },
+              ]
               : []
           }
         />
@@ -324,8 +334,23 @@ export function MonthlySmallMultiplesGrid({
 }) {
   const { enabled } = useMotionSafe();
   const theme = useChartTheme();
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+  const [showIn, setShowIn] = useState(true);
+  const [showOut, setShowOut] = useState(true);
+  const [gridCursor, setGridCursor] = useState({ x: 200, y: 80, w: 600, h: 240 });
 
-  const months = useMemo(() => data.slice(-12), [data]);
+  const months = useMemo(() => {
+    const slice = data.slice(-12);
+    const formatted = formatChartTimeSeriesLabels(
+      slice.map((m) => (m as { monthKey?: string }).monthKey ?? m.month),
+      "month"
+    );
+    return slice.map((m, idx) => ({
+      ...m,
+      displayMonth: formatted[idx] ?? formatChartTimeTick(m.month, "month"),
+    }));
+  }, [data]);
   const hasAny = months.some((m) => m.income > 0 || m.expense > 0);
   const [, sharedMax] = computeNiceAxisDomain(
     months.flatMap((m) => [m.income, m.expense]),
@@ -360,10 +385,35 @@ export function MonthlySmallMultiplesGrid({
       emptyHint="Record income or spending entries to render your 12-month shared-scale grid."
       emptyActionLabel="Add a transaction"
       emptyActionHref="/transactions"
+      legend={
+        <ChartLegend
+          items={[
+            { key: "in", label: "Earnings", color: theme.emerald, active: showIn, shape: "square" },
+            { key: "out", label: "Expenses", color: theme.rose, active: showOut, shape: "square" },
+          ]}
+          onToggle={(k) => {
+            if (k === "in") setShowIn((v) => (v && !showOut ? true : !v));
+            else setShowOut((v) => (v && !showIn ? true : !v));
+          }}
+        />
+      }
       ariaLabel={`12-month cash flow small multiples scaled to ${formatChartCurrencyTick(sharedMax, currency)}`}
       dataTable={dataTable}
     >
-      <div className="space-y-2.5">
+      <div
+        ref={gridRef}
+        className="relative space-y-2.5"
+        onMouseMove={(e) => {
+          const rect = gridRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          setGridCursor({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            w: rect.width,
+            h: rect.height,
+          });
+        }}
+      >
         <div className="flex items-center justify-between text-[11px] text-[var(--ea-ink-muted)] tabular-nums">
           <span>Shared ceiling: {formatChartCurrencyTick(sharedMax, currency)} across all tiles</span>
           <span className="inline-flex items-center gap-3">
@@ -381,23 +431,33 @@ export function MonthlySmallMultiplesGrid({
             const incRatio = Math.min(1, Math.max(0.03, m.income / Math.max(1, sharedMax)));
             const expRatio = Math.min(1, Math.max(0.03, m.expense / Math.max(1, sharedMax)));
             const positiveNet = m.net >= 0;
+            const isTileActive = hoveredMonthIdx === idx;
 
             return (
               <motion.div
                 key={`${m.month}-${idx}`}
+                tabIndex={0}
+                onMouseEnter={() => setHoveredMonthIdx(idx)}
+                onFocus={() => setHoveredMonthIdx(idx)}
+                onMouseLeave={() => setHoveredMonthIdx(null)}
+                onBlur={() => setHoveredMonthIdx(null)}
                 initial={enabled ? { opacity: 0, y: 8 } : false}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
+                whileHover={enabled ? { y: -2, borderColor: "var(--ea-border-interactive)" } : undefined}
                 transition={
                   enabled
-                    ? { duration: 0.34, delay: idx * 0.025, ease: CHART_EASE }
+                    ? { duration: MOTION.durations.fxDigit, delay: idx * MOTION.stagger.fast, ease: CHART_EASE }
                     : INSTANT_TRANSITION
                 }
-                className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/45 p-3 space-y-2"
+                className={cn(
+                  "ea-focus-outline rounded-[var(--ea-radius-md)] border bg-[var(--ea-surface-2)]/45 p-3 space-y-2 cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                  isTileActive ? "border-[var(--ea-border-interactive)] bg-[var(--ea-surface-2)]" : "border-[var(--ea-border)]"
+                )}
               >
                 <div className="flex items-center justify-between gap-1 text-xs">
                   <span className="font-semibold text-[var(--ea-ink)]">
-                    {formatChartTimeTick(m.month, "month")}
+                    {m.displayMonth}
                   </span>
                   <span
                     className={cn(
@@ -414,29 +474,41 @@ export function MonthlySmallMultiplesGrid({
                   <div className="h-full flex-1 flex items-end">
                     <motion.div
                       initial={enabled ? { scaleY: 0 } : false}
-                      whileInView={{ scaleY: m.income > 0 ? incRatio : 0.04 }}
+                      whileInView={{ scaleY: showIn && m.income > 0 ? incRatio : showIn ? 0.04 : 0 }}
                       viewport={{ once: true }}
+                      animate={{
+                        scaleY: showIn ? (m.income > 0 ? incRatio : 0.04) : 0,
+                        opacity: showIn ? 0.85 : 0.15,
+                      }}
                       transition={
                         enabled
-                          ? { duration: 0.42, delay: idx * 0.025, ease: CHART_EASE }
+                          ? { duration: MOTION.durations.chart, delay: idx * MOTION.stagger.fast, ease: CHART_EASE }
                           : INSTANT_TRANSITION
                       }
                       style={{ transformOrigin: "bottom center", backgroundColor: theme.emerald }}
-                      className="h-full w-full rounded-t-[3px] opacity-85"
+                      className="h-full w-full rounded-t-[3px]"
                     />
                   </div>
                   <div className="h-full flex-1 flex items-end">
                     <motion.div
                       initial={enabled ? { scaleY: 0 } : false}
-                      whileInView={{ scaleY: m.expense > 0 ? expRatio : 0.04 }}
+                      whileInView={{ scaleY: showOut && m.expense > 0 ? expRatio : showOut ? 0.04 : 0 }}
                       viewport={{ once: true }}
+                      animate={{
+                        scaleY: showOut ? (m.expense > 0 ? expRatio : 0.04) : 0,
+                        opacity: showOut ? 0.85 : 0.15,
+                      }}
                       transition={
                         enabled
-                          ? { duration: 0.42, delay: idx * 0.025 + 0.04, ease: CHART_EASE }
+                          ? {
+                            duration: MOTION.durations.chart,
+                            delay: idx * MOTION.stagger.fast + MOTION.stagger.divergingBar,
+                            ease: CHART_EASE,
+                          }
                           : INSTANT_TRANSITION
                       }
                       style={{ transformOrigin: "bottom center", backgroundColor: theme.rose }}
-                      className="h-full w-full rounded-t-[3px] opacity-85"
+                      className="h-full w-full rounded-t-[3px]"
                     />
                   </div>
                 </div>
@@ -449,6 +521,39 @@ export function MonthlySmallMultiplesGrid({
             );
           })}
         </div>
+
+        <FloatingChartTooltip
+          visible={hoveredMonthIdx !== null && Boolean(months[hoveredMonthIdx])}
+          x={gridCursor.x}
+          y={gridCursor.y}
+          containerWidth={gridCursor.w}
+          containerHeight={gridCursor.h}
+          header={hoveredMonthIdx !== null ? months[hoveredMonthIdx]?.displayMonth : undefined}
+          rows={
+            hoveredMonthIdx !== null && months[hoveredMonthIdx]
+              ? [
+                {
+                  key: "in",
+                  label: "Earnings",
+                  value: formatCurrency(months[hoveredMonthIdx].income, currency),
+                  color: theme.emerald,
+                },
+                {
+                  key: "out",
+                  label: "Expenses",
+                  value: formatCurrency(months[hoveredMonthIdx].expense, currency),
+                  color: theme.rose,
+                },
+                {
+                  key: "net",
+                  label: "Net Cash Flow",
+                  value: formatCurrency(months[hoveredMonthIdx].net, currency, { showSign: true }),
+                  color: months[hoveredMonthIdx].net >= 0 ? theme.emerald : theme.rose,
+                },
+              ]
+              : []
+          }
+        />
       </div>
     </ChartFrame>
   );
@@ -474,7 +579,11 @@ export function PeriodDivergingComparison({
 }) {
   const { enabled } = useMotionSafe();
   const theme = useChartTheme();
+  const listRef = useRef<HTMLDivElement>(null);
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
+  const [showIncrease, setShowIncrease] = useState(true);
+  const [showDecrease, setShowDecrease] = useState(true);
+  const [divCursor, setDivCursor] = useState({ x: 240, y: 60, w: 560, h: 240 });
 
   const items = useMemo(() => {
     return data
@@ -491,9 +600,10 @@ export function PeriodDivergingComparison({
           pct,
         };
       })
+      .filter((row) => (row.delta >= 0 ? showIncrease : showDecrease))
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
       .slice(0, 7);
-  }, [data]);
+  }, [data, showIncrease, showDecrease]);
 
   const maxAbs = useMemo(() => {
     const [, nicePos] = computeNiceAxisDomain(
@@ -508,7 +618,7 @@ export function PeriodDivergingComparison({
   const dataTable = useMemo(
     () => ({
       caption: `Month-over-month category spend variance in ${currency}`,
-      headers: ["Category", "Current", "Previous", "Delta"],
+      headers: ["Category", "Current", "Previous", "Change"],
       rows: items.map((i) => [
         i.category,
         formatCurrency(i.current, currency),
@@ -530,13 +640,38 @@ export function PeriodDivergingComparison({
       skeletonKind="bar"
       emptyIllustration="transactions"
       emptyTitle="No two-period comparison available yet"
-      emptyHint="Record categorized spend across two consecutive periods to inspect category deltas."
+      emptyHint="Record categorized spend across two consecutive periods to inspect category changes."
       emptyActionLabel="Add a transaction"
       emptyActionHref="/transactions"
+      legend={
+        <ChartLegend
+          items={[
+            { key: "up", label: "Increased Spend", color: theme.rose, active: showIncrease, shape: "square" },
+            { key: "down", label: "Reduced Spend", color: theme.emerald, active: showDecrease, shape: "square" },
+          ]}
+          onToggle={(k) => {
+            if (k === "up") setShowIncrease((v) => (v && !showDecrease ? true : !v));
+            else setShowDecrease((v) => (v && !showIncrease ? true : !v));
+          }}
+        />
+      }
       ariaLabel="Horizontal diverging comparison of category spend versus prior period"
       dataTable={dataTable}
     >
-      <div className="space-y-3">
+      <div
+        ref={listRef}
+        className="relative space-y-3"
+        onMouseMove={(e) => {
+          const rect = listRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          setDivCursor({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            w: rect.width,
+            h: rect.height,
+          });
+        }}
+      >
         {biggestMover ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 px-3 py-2 text-xs">
             <span className="text-[var(--ea-ink-muted)]">
@@ -567,10 +702,13 @@ export function PeriodDivergingComparison({
             return (
               <div
                 key={item.category}
+                tabIndex={0}
                 onMouseEnter={() => setHoveredCat(item.category)}
+                onFocus={() => setHoveredCat(item.category)}
                 onMouseLeave={() => setHoveredCat(null)}
+                onBlur={() => setHoveredCat(null)}
                 className={cn(
-                  "grid grid-cols-12 items-center gap-2 rounded-[var(--ea-radius-sm)] px-2 py-1.5 text-xs transition-colors",
+                  "ea-focus-outline grid grid-cols-12 items-center gap-2 rounded-[var(--ea-radius-sm)] px-2 py-1.5 text-xs transition-colors duration-[var(--duration-hover)] cursor-pointer",
                   isActive ? "bg-[var(--ea-surface-2)]" : ""
                 )}
               >
@@ -591,7 +729,7 @@ export function PeriodDivergingComparison({
                       viewport={{ once: true }}
                       transition={
                         enabled
-                          ? { duration: 0.44, delay: idx * 0.04, ease: CHART_EASE }
+                          ? { duration: MOTION.durations.barGrow, delay: idx * MOTION.stagger.divergingBar, ease: CHART_EASE }
                           : INSTANT_TRANSITION
                       }
                       style={{
@@ -620,6 +758,44 @@ export function PeriodDivergingComparison({
             );
           })}
         </div>
+
+        {(() => {
+          const hoveredItem = hoveredCat ? items.find((i) => i.category === hoveredCat) ?? null : null;
+          return (
+            <FloatingChartTooltip
+              visible={Boolean(hoveredItem)}
+              x={divCursor.x}
+              y={divCursor.y}
+              containerWidth={divCursor.w}
+              containerHeight={divCursor.h}
+              header={hoveredItem?.category}
+              rows={
+                hoveredItem
+                  ? [
+                    {
+                      key: "curr",
+                      label: "Current Period",
+                      value: formatCurrency(hoveredItem.current, currency),
+                      color: theme.primary,
+                    },
+                    {
+                      key: "prev",
+                      label: "Prior Period",
+                      value: formatCurrency(hoveredItem.previous, currency),
+                      color: theme.inkMuted,
+                    },
+                    {
+                      key: "delta",
+                      label: "Variance",
+                      value: `${formatCurrency(hoveredItem.delta, currency, { showSign: true })} (${hoveredItem.delta > 0 ? "+" : ""}${hoveredItem.pct}%)`,
+                      color: hoveredItem.delta >= 0 ? theme.rose : theme.emerald,
+                    },
+                  ]
+                  : []
+              }
+            />
+          );
+        })()}
       </div>
     </ChartFrame>
   );

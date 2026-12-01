@@ -4,11 +4,12 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
+import { computePercentDelta, deltaSemantics } from "@/lib/finance-math";
+import { MOTION } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -19,7 +20,7 @@ import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface HoldingItem {
@@ -42,6 +43,8 @@ export default function InvestmentsPage() {
   const [quantity, setQuantity] = useState("");
   const [avgCost, setAvgCost] = useState("");
   const [currentPrice, setCurrentPrice] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const { data, isLoading, error, mutate } = useSWR<{ holdings: HoldingItem[] }>(
     user ? "/api/investments" : null
@@ -54,31 +57,43 @@ export default function InvestmentsPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/investments", {
-      method: "POST",
-      body: JSON.stringify({
-        assetType,
-        ticker,
-        name,
-        quantity: Number(quantity),
-        avgCost: Number(avgCost),
-        currentPrice: Number(currentPrice || avgCost),
-        currency,
-      }),
-    });
-    toast.success("Holding added");
-    setTicker("");
-    setName("");
-    setQuantity("");
-    setAvgCost("");
-    setCurrentPrice("");
-    setOpen(false);
-    mutate();
+    if (creating) return;
+    setCreating(true);
+    try {
+      await apiFetch("/api/investments", {
+        method: "POST",
+        body: JSON.stringify({
+          assetType,
+          ticker,
+          name,
+          quantity: Number(quantity),
+          avgCost: Number(avgCost),
+          currentPrice: Number(currentPrice || avgCost),
+          currency,
+        }),
+      });
+      toast.success("Holding added");
+      setTicker("");
+      setName("");
+      setQuantity("");
+      setAvgCost("");
+      setCurrentPrice("");
+      setOpen(false);
+      mutate();
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function handleDelete(id: number) {
-    await apiFetch(`/api/investments?id=${id}`, { method: "DELETE" });
-    mutate();
+    if (deletingId !== null) return;
+    setDeletingId(id);
+    try {
+      await apiFetch(`/api/investments?id=${id}`, { method: "DELETE" });
+      mutate();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -87,7 +102,7 @@ export default function InvestmentsPage() {
         <PageHeader
           eyebrow="Wealth & Planning"
           title="Investment Portfolio"
-          subtitle="Track equities, ETFs, Sukuk/bonds, mutual funds, and digital assets."
+          subtitle="Track equities, ETFs, Sukuk, mutual funds, and unrealized returns."
           actions={
             <Button
               size="sm"
@@ -119,42 +134,52 @@ export default function InvestmentsPage() {
           icon={<MaterialIcon name="work" size={20} />}
         />
         <StatCard className="lg:col-span-3" label="Cost Basis" value={totalCost} currency={currency} deltaTone="neutral" />
-        <StatCard
-          className="lg:col-span-3"
-          label="Unrealized Gain/Loss"
-          value={gain}
-          currency={currency}
-          deltaTone={gain >= 0 ? "emerald" : "rose"}
-        />
+        {(() => {
+          const gainPct = computePercentDelta(totalValue, totalCost);
+          const sem = deltaSemantics("networth", gainPct, "cost basis");
+          return (
+            <StatCard
+              className="lg:col-span-3"
+              label="Unrealized Gain/Loss"
+              value={gain}
+              currency={currency}
+              delta={totalCost > 0 ? sem.formattedPct : "0%"}
+              deltaTone={totalCost > 0 ? sem.tone : "neutral"}
+              deltaArrow={sem.arrow}
+              deltaTitle={sem.title}
+            />
+          );
+        })()}
       </PageSection>
 
-      {isLoading && !data ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load investment holdings"}
-          onRetry={() => void mutate()}
-        />
-      ) : holdings.length === 0 ? (
-        <EmptyState
-          illustration="investments"
-          icon={<MaterialIcon name="work" size={20} />}
-          title="No holdings added"
-          description="Record stock, ETF, bond, or crypto positions to monitor returns."
-          actionLabel="Add First Holding"
-          onAction={() => setOpen(true)}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={holdings.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "investments",
+          icon: <MaterialIcon name="work" size={20} />,
+          title: "No holdings added",
+          description: "Record stock, ETF, bond, or crypto positions to monitor returns.",
+          actionLabel: "Add First Holding",
+          onAction: () => setOpen(true),
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
           {holdings.map((h, idx) => {
             const val = h.quantity * h.currentPrice;
             const pnl = val - h.quantity * h.avgCost;
+            const span = idx === 0 && holdings.length > 1 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
             return (
-              <MotionListItem key={h.id} index={idx} stagger={0.045} layout="position">
-                <Card className="space-y-2.5 h-full">
+              <MotionListItem key={h.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
+                <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-2.5 h-full">
                   <div className="flex items-start justify-between">
                     <div>
                       <div className="flex items-center gap-2">
@@ -165,14 +190,14 @@ export default function InvestmentsPage() {
                       </div>
                       <p className="text-xs text-[var(--ea-ink-secondary)]">{h.name}</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(h.id)}
-                      aria-label="Delete holding"
-                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    <IconButton
+                      label="Delete holding"
+                      loading={deletingId === h.id}
+                      onClick={() => void handleDelete(h.id)}
+                      className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                     >
                       <MaterialIcon name="delete" size={20} />
-                    </button>
+                    </IconButton>
                   </div>
                   <div className="flex items-baseline justify-between pt-2">
                     <span className="font-heading text-xl font-bold tabular-nums">
@@ -190,7 +215,7 @@ export default function InvestmentsPage() {
             );
           })}
         </MotionList>
-      )}
+      </SurfaceState>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add Investment Position">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -218,7 +243,7 @@ export default function InvestmentsPage() {
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit">Add Holding</Button>
+            <Button type="submit" loading={creating}>Add Holding</Button>
           </div>
         </form>
       </Modal>

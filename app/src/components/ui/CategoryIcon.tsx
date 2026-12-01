@@ -84,12 +84,12 @@ export function CategoryIcon({
   return (
     <span
       className={cn(
-        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border",
+        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border",
         entry.tone,
         className
       )}
     >
-      <MaterialIcon name={entry.icon} size={20} />
+      <MaterialIcon name={entry.icon} size={16} />
     </span>
   );
 }

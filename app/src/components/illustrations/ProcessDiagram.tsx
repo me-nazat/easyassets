@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { CHART_EASE, CHART_SPRING } from "@/lib/chart-motion";
-import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ProcessStepItem {
@@ -62,7 +62,7 @@ export function ProcessDiagram({
             viewport={{ once: true, amount: 0.25 }}
             transition={
               enabled
-                ? { duration: 0.72, ease: CHART_EASE }
+                ? { duration: MOTION.durations.processDraw, ease: CHART_EASE }
                 : INSTANT_TRANSITION
             }
           />
@@ -89,7 +89,7 @@ export function ProcessDiagram({
                     strokeWidth="1.5"
                     initial={{ scale: 0.7, opacity: 0.75 }}
                     animate={{ scale: [0.95, 1.3, 0.95], opacity: [0.75, 0.2, 0.75] }}
-                    transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+                    transition={{ duration: MOTION.durations.orbitPulse, repeat: Infinity, ease: "easeInOut" }}
                   />
                 ) : null}
               </g>
@@ -117,11 +117,11 @@ export function ProcessDiagram({
               whileHover={enabled ? { y: -2, transition: CHART_SPRING } : undefined}
               transition={
                 enabled
-                  ? { duration: 0.42, delay: idx * 0.08, ease: CHART_EASE }
+                  ? { duration: MOTION.durations.chart, delay: idx * MOTION.stagger.cards, ease: CHART_EASE }
                   : INSTANT_TRANSITION
               }
               className={cn(
-                "text-left rounded-[var(--ea-radius-lg)] p-5 sm:p-6 transition-colors cursor-pointer focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+                "ea-focus-outline text-left rounded-[var(--ea-radius-lg)] p-5 sm:p-6 transition-colors duration-[var(--duration-hover)] cursor-pointer",
                 isCurrent
                   ? "ea-surface-elevated border-primary/40"
                   : "ea-surface hover:border-[var(--ea-border-interactive)]"

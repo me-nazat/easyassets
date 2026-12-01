@@ -72,14 +72,14 @@ export function ChartEmptyState({
         <button
           type="button"
           onClick={onAction}
-          className="mt-3.5 h-8 rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] hover:border-primary/40 hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
+          className="ea-focus-outline mt-3.5 h-8 rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] hover:border-primary/40 hover:text-[var(--ea-primary-text)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
         >
           {actionLabel}
         </button>
       ) : actionLabel && actionHref ? (
         <Link
           href={actionHref}
-          className="mt-3.5 inline-flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] hover:border-primary/40 hover:text-[var(--ea-primary-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors"
+          className="ea-focus-outline mt-3.5 inline-flex h-8 items-center rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] hover:border-primary/40 hover:text-[var(--ea-primary-text)] transition-colors duration-[var(--duration-hover)]"
         >
           {actionLabel}
         </Link>

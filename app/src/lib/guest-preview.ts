@@ -1,11 +1,37 @@
-import { addDaysIso, getMonthBounds, shiftMonthKey, toIsoDate, toMonthKey } from "@/lib/dateUtils";
+import {
+  addDaysIso,
+  diffDaysInclusive,
+  getMonthBounds,
+  resolvePeriodRanges,
+  shiftMonthKey,
+  toIsoDate,
+  toMonthKey,
+} from "@/lib/dateUtils";
+import { formatChartTimeSeriesLabels } from "@/lib/chart-format";
 import { ACCOUNT_TAG_COLORS } from "@/lib/design-tokens";
 import { computeHealthScore, computePercentDelta } from "@/lib/finance-math";
 import { synthesizeFinancialInsights } from "@/lib/insights-engine";
 import type { DashboardSummary } from "@/lib/types";
 
-export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: string): DashboardSummary {
-  const targetMonth = targetMonthInput || toMonthKey();
+const GUEST_PREVIEW_CACHE = new Map<string, DashboardSummary>();
+
+export function buildGuestPreviewSummary(
+  currency = "BDT",
+  targetMonthInput?: string,
+  period = "this_month",
+  customRange?: { start?: string; end?: string }
+): DashboardSummary {
+  const cacheKey = `${currency}|${targetMonthInput ?? ""}|${period}|${customRange?.start ?? ""}|${customRange?.end ?? ""}|${toIsoDate()}`;
+  const cached = GUEST_PREVIEW_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const ranges = resolvePeriodRanges({
+    period,
+    monthOverride: targetMonthInput,
+    customStart: customRange?.start,
+    customEnd: customRange?.end,
+  });
+  const targetMonth = ranges.targetMonth || toMonthKey();
   const todayIso = toIsoDate();
   const { start, end, daysInMonth } = getMonthBounds(targetMonth);
 
@@ -41,11 +67,41 @@ export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: st
     dailyActivity.sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  const periodDays = dailyActivity.filter((d) => d.date >= start && d.date <= end);
-  const monthlyIncome = periodDays.reduce((s, d) => s + d.earning, 0) || 207000;
-  const monthlyExpense = periodDays.reduce((s, d) => s + d.expense, 0) || 94200;
+  const spanDays = diffDaysInclusive(ranges.start, ranges.end);
+  const periodDays = dailyActivity.filter((d) => d.date >= ranges.start && d.date <= ranges.end);
+  const periodFactor =
+    ranges.period === "this_month"
+      ? 1
+      : ranges.period === "week"
+        ? 0.25
+        : ranges.period === "biweek"
+          ? 0.48
+          : ranges.period === "quarter"
+            ? 2.85
+            : ranges.period === "year"
+              ? 11.4
+              : Math.max(0.15, Math.min(12, spanDays / 30));
+
+  const baseMonthIncome =
+    dailyActivity.filter((d) => d.date >= start && d.date <= end).reduce((s, d) => s + d.earning, 0) ||
+    207000;
+  const baseMonthExpense =
+    dailyActivity.filter((d) => d.date >= start && d.date <= end).reduce((s, d) => s + d.expense, 0) ||
+    94200;
+
+  const monthlyIncome =
+    ranges.period === "this_month"
+      ? baseMonthIncome
+      : periodDays.reduce((s, d) => s + d.earning, 0) || Math.round(baseMonthIncome * periodFactor);
+  const monthlyExpense =
+    ranges.period === "this_month"
+      ? baseMonthExpense
+      : periodDays.reduce((s, d) => s + d.expense, 0) || Math.round(baseMonthExpense * periodFactor);
   const netSavings = monthlyIncome - monthlyExpense;
-  const savingsRate = Math.round(((monthlyIncome - monthlyExpense) / monthlyIncome) * 1000) / 10;
+  const savingsRate =
+    monthlyIncome > 0
+      ? Math.round(((monthlyIncome - monthlyExpense) / monthlyIncome) * 1000) / 10
+      : 0;
 
   const monthlyTrends: DashboardSummary["monthlyTrends"] = [];
   for (let offset = -11; offset <= 0; offset++) {
@@ -74,13 +130,14 @@ export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: st
     { id: 4, category: "Shopping", limit: 15000, spent: 11200, currency },
   ];
 
+  const catScale = monthlyExpense / 94200;
   const categoryBreakdown = [
-    { category: "Housing", amount: 32000, prevAmount: 32000, share: 34.0 },
-    { category: "Food", amount: 21400, prevAmount: 24200, share: 22.7 },
-    { category: "Utilities", amount: 13400, prevAmount: 11800, share: 14.2 },
-    { category: "Shopping", amount: 11200, prevAmount: 14600, share: 11.9 },
-    { category: "Transport", amount: 9600, prevAmount: 10900, share: 10.2 },
-    { category: "Health", amount: 6600, prevAmount: 8000, share: 7.0 },
+    { category: "Housing", amount: Math.round(32000 * catScale), prevAmount: Math.round(32000 * catScale), share: 34.0 },
+    { category: "Food", amount: Math.round(21400 * catScale), prevAmount: Math.round(24200 * catScale), share: 22.7 },
+    { category: "Utilities", amount: Math.round(13400 * catScale), prevAmount: Math.round(11800 * catScale), share: 14.2 },
+    { category: "Shopping", amount: Math.round(11200 * catScale), prevAmount: Math.round(14600 * catScale), share: 11.9 },
+    { category: "Transport", amount: Math.round(9600 * catScale), prevAmount: Math.round(10900 * catScale), share: 10.2 },
+    { category: "Health", amount: Math.round(6600 * catScale), prevAmount: Math.round(8000 * catScale), share: 7.0 },
   ];
 
   const liquidCash = 485000;
@@ -95,26 +152,36 @@ export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: st
   });
 
   const baseDate = new Date(`${targetMonth}-01T00:00:00Z`);
-  const netWorthTimeline: DashboardSummary["netWorthTimeline"] = [];
+  const rawNwTimeline: Array<{ mKey: string; actual: number | null; projected: number | null }> = [];
   for (let i = -11; i <= 0; i++) {
     const d = new Date(Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + i, 1));
-    const label = d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+    const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     const actualVal = Math.round(netWorth + i * 74000);
-    netWorthTimeline.push({
-      month: label,
+    rawNwTimeline.push({
+      mKey,
       actual: actualVal,
       projected: i === 0 ? actualVal : null,
     });
   }
   for (let i = 1; i <= 6; i++) {
     const d = new Date(Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth() + i, 1));
-    const label = d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
-    netWorthTimeline.push({
-      month: label,
+    const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    rawNwTimeline.push({
+      mKey,
       actual: null,
       projected: Math.round(netWorth + i * 95000),
     });
   }
+  const nwLabels = formatChartTimeSeriesLabels(
+    rawNwTimeline.map((pt) => pt.mKey),
+    "month"
+  );
+  const netWorthTimeline: DashboardSummary["netWorthTimeline"] = rawNwTimeline.map((pt, idx) => ({
+    month: nwLabels[idx],
+    monthKey: pt.mKey,
+    actual: pt.actual,
+    projected: pt.projected,
+  }));
 
   const { insights, contextualTip, alerts } = synthesizeFinancialInsights({
     currency,
@@ -138,13 +205,13 @@ export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: st
     { id: 8, type: "expense", amount: 11200, originalAmount: 11200, originalCurrency: currency, currency, category: "Shopping", description: "Desk Accessories & Apparel", date: `${targetMonth}-22` },
   ];
 
-  const prevIncome = 194000;
-  const prevExpense = 101500;
+  const prevIncome = Math.round(194000 * periodFactor);
+  const prevExpense = Math.round(101500 * periodFactor);
   const prevSavings = prevIncome - prevExpense;
 
-  return {
-    period: "this_month",
-    periodLabel: targetMonth,
+  const result: DashboardSummary = {
+    period: ranges.period,
+    periodLabel: ranges.label,
     targetMonth,
     currency,
     netWorth,
@@ -191,4 +258,10 @@ export function buildGuestPreviewSummary(currency = "BDT", targetMonthInput?: st
     alerts,
     dashboardLayout: null,
   };
+  if (GUEST_PREVIEW_CACHE.size >= 8) {
+    const firstKey = GUEST_PREVIEW_CACHE.keys().next().value;
+    if (firstKey !== undefined) GUEST_PREVIEW_CACHE.delete(firstKey);
+  }
+  GUEST_PREVIEW_CACHE.set(cacheKey, result);
+  return result;
 }

@@ -84,7 +84,9 @@
     "motionReduced": "Reduced",
     "motionOff": "Off",
     "motionOsDefault": "Following OS default",
-    "motionResetOs": "Use OS default"
+    "motionResetOs": "Use OS default",
+    "themeLabel": "Dark workspace theme",
+    "themeSavedLocal": "Saved on this device"
   },
   "surface": {
     "errorTitle": "Unable to load this workspace section",
@@ -136,11 +138,11 @@
     "bentoEyebrow": "Engineered Modules",
     "bentoHeadlinePrefix": "Built around real monthly",
     "bentoHeadlineAccent": "decisions.",
-    "bentoSub": "Every module shares one deterministic finance kernel, multi-currency FX desk, and AES-256-GCM field-encrypted ledger.",
+    "bentoSub": "Every module shares unified balance-sheet accounting, live multi-currency rates, and private vault storage.",
     "tourEyebrow": "Interactive Tour",
     "tourHeadlinePrefix": "Three surfaces working as one",
     "tourHeadlineAccent": "ledger.",
-    "numbersEyebrow": "System Scope",
+    "numbersEyebrow": "Platform Footprint",
     "numbersModulesLabel": "Workspace Modules",
     "numbersModulesHint": "Budgeting, My Month, FIRE, trips & security under one roof",
     "numbersCurrenciesLabel": "Supported Currencies",
@@ -159,19 +161,22 @@
     "footerStatus": "All systems operational"
   },
   "dashboard": {
-    "heroNetWorth": "Consolidated Net Worth",
-    "heroDeltaHint": "30-day ledger delta",
+    "heroNetWorth": "Total Net Worth",
+    "heroNetWorthExplain": "Liquid accounts plus tracked investments and assets minus liabilities.",
+    "heroDeltaHint": "30-day change",
     "heroAccountsLabel": "Accounts tracked",
     "kpiLiquid": "Liquid Cash",
     "kpiIncome": "Period Earnings",
     "kpiExpense": "Period Expenses",
     "kpiSavings": "Net Savings",
     "customizeTitle": "Customize Workspace Grid",
-    "customizeSubtitle": "Reorder or toggle bands and drag handles to match your workflow."
+    "customizeSubtitle": "Reorder or toggle bands and drag handles to match your workflow.",
+    "refreshRates": "Refresh FX spot quotes"
   },
   "overview": {
     "heroSavingsRing": "Period Savings Rate",
-    "heroNetPosition": "Consolidated Net Position",
+    "heroNetPosition": "Liquid Cash Position",
+    "heroNetPositionExplain": "Sum of connected bank, mobile wallet, and cash balances. See Dashboard for Total Net Worth.",
     "insightsEmptyTitle": "Insights unlock once activity begins",
     "insightsEmptyDesc": "Record your opening balance, earnings, or expenses in this month to generate peak spend, surplus, and budget adherence insights."
   },

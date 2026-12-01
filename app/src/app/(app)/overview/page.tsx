@@ -2,14 +2,19 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import useSWR from "swr";
 import { motion, LayoutGroup } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
+import { formatChartTimeSeriesLabels, prepareCategoryDonutSeries } from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
 import { getMonthDropdownOptions, toMonthKey } from "@/lib/dateUtils";
+import { getCategoryColorVar } from "@/lib/design-tokens";
+import { deltaSemantics } from "@/lib/finance-math";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
+import { Sparkline } from "@/components/charts/Sparkline";
 import { ChartSyncProvider } from "@/components/charts/kit";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
@@ -21,8 +26,8 @@ import { Money } from "@/components/ui/Money";
 import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { ProgressBar } from "@/components/ui/ProgressBar";
 import { ChartCardSkeleton, DashboardSkeleton, Skeleton } from "@/components/ui/Skeleton";
-import { StatCard } from "@/components/ui/StatCard";
 import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 
 const ActivityHeatmap = dynamic(
@@ -96,14 +101,21 @@ export default function OverviewPage() {
     expense: m.expense,
   }));
 
+  const overviewCategorySeries = prepareCategoryDonutSeries(summary.categoryBreakdown, 5);
+  const topFiveCategories = new Set(
+    overviewCategorySeries.filter((c) => c.category !== "Other").map((c) => c.category)
+  );
   const drillTransactions = drillCategory
-    ? summary.periodTransactions.filter((t) => t.category === drillCategory)
+    ? drillCategory === "Other"
+      ? summary.periodTransactions.filter((t) => !topFiveCategories.has(t.category))
+      : summary.periodTransactions.filter((t) => t.category === drillCategory)
     : [];
 
   const ringRadius = 40;
   const ringCirc = 2 * Math.PI * ringRadius;
   const clampedSavingsRate = Math.max(0, Math.min(100, summary.savingsRate));
   const ringOffset = ringCirc * (1 - clampedSavingsRate / 100);
+  const inflowSem = deltaSemantics("income", summary.deltas.incomePct);
 
   return (
     <PageIntro>
@@ -117,7 +129,7 @@ export default function OverviewPage() {
         <PageHeader
           eyebrow="Executive Overview"
           title="Capital Efficiency & Health"
-          subtitle="Aggregate monthly performance, verified telemetry insights, and spending intensity."
+          subtitle="Analyze cash flow, savings velocity, and category allocation in one view."
           actions={
             <select
               aria-label="Select overview month"
@@ -143,235 +155,301 @@ export default function OverviewPage() {
       ) : (
         <ChartSyncProvider>
           <LayoutGroup id="overview-drill">
-            {/* Hero Savings-Rate Ring + Net Position Stack */}
-          <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-            <Card tier="hero" className="lg:col-span-6 flex flex-wrap items-center justify-between gap-5">
-              <div className="flex items-center gap-5 min-w-0">
-                <div className="relative h-24 w-24 shrink-0 flex items-center justify-center">
-                  <svg className="h-24 w-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r={ringRadius}
-                      fill="none"
-                      stroke="var(--ea-surface)"
-                      strokeWidth="8"
-                    />
-                    <motion.circle
-                      cx="50"
-                      cy="50"
-                      r={ringRadius}
-                      fill="none"
-                      stroke={summary.netSavings >= 0 ? "var(--color-accent-emerald)" : "var(--color-accent-rose)"}
-                      strokeWidth="8"
-                      strokeLinecap="round"
-                      strokeDasharray={ringCirc}
-                      initial={enabled ? { strokeDashoffset: ringCirc } : false}
-                      animate={{ strokeDashoffset: ringOffset }}
-                      transition={
-                        enabled
-                          ? { duration: MOTION.durations.draw, ease: MOTION.easings.emphasized }
-                          : INSTANT_TRANSITION
-                      }
-                    />
-                  </svg>
-                  <div className="absolute text-center">
-                    <AnimatedCounter
-                      value={summary.savingsRate}
-                      suffix="%"
-                      className="font-heading text-base font-bold tabular-nums text-[var(--ea-ink)]"
-                    />
-                    <span className="block ea-eyebrow text-[9px] text-[var(--ea-ink-muted)]">
-                      Saved
+            {/* ONE Unified 12-Col Hero Band: Savings Rate Ring + Reconciled Balances + Merged Flow/Budget */}
+            <PageSection stage="kpi">
+              <Card tier="hero" className="grid grid-cols-1 gap-[var(--space-6)] lg:grid-cols-12 items-center">
+                {/* Left (5 cols): Savings Rate Ring + Reconciled Liquid vs Net Worth */}
+                <div className="lg:col-span-5 flex flex-wrap sm:flex-nowrap items-center gap-5 min-w-0">
+                  <div className="relative h-28 w-28 shrink-0 flex items-center justify-center">
+                    <svg className="h-28 w-28 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r={ringRadius}
+                        fill="none"
+                        stroke="var(--ea-surface)"
+                        strokeWidth="8"
+                      />
+                      <motion.circle
+                        cx="50"
+                        cy="50"
+                        r={ringRadius}
+                        fill="none"
+                        stroke={summary.netSavings >= 0 ? "var(--color-accent-emerald)" : "var(--color-accent-rose)"}
+                        strokeWidth="8"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCirc}
+                        initial={enabled ? { strokeDashoffset: ringCirc } : false}
+                        animate={{ strokeDashoffset: ringOffset }}
+                        transition={
+                          enabled
+                            ? { duration: MOTION.durations.draw, ease: MOTION.easings.emphasized }
+                            : INSTANT_TRANSITION
+                        }
+                      />
+                    </svg>
+                    <div className="absolute text-center">
+                      <AnimatedCounter
+                        value={summary.savingsRate}
+                        suffix="%"
+                        className="font-heading text-lg font-bold tabular-nums text-[var(--ea-ink)]"
+                      />
+                      <span className="block ea-eyebrow text-[var(--ea-ink-muted)]">
+                        Saved
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <span
+                      title={t("overview.heroNetPositionExplain")}
+                      className="ea-eyebrow text-[var(--ea-primary-text)] cursor-help block"
+                    >
+                      {t("overview.heroNetPosition")}
                     </span>
+                    <AnimatedCounter
+                      value={summary.liquidCash}
+                      currency={activeCurrency}
+                      className="font-heading text-[length:calc(var(--text-title)*1.12)] leading-[1.1] font-bold tracking-[-0.025em] text-[var(--ea-ink)] block"
+                    />
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ea-ink-secondary)] tabular-nums">
+                      <span>
+                        Net Worth:{" "}
+                        <Link href="/networth" className="font-semibold text-[var(--ea-ink)] hover:text-[var(--ea-primary-text)] hover:underline">
+                          <Money value={summary.netWorth} currency={activeCurrency} compact />
+                        </Link>
+                      </span>
+                      <span className="text-[var(--ea-border-strong)]">·</span>
+                      <span>
+                        Period Surplus: <Money value={summary.netSavings} currency={activeCurrency} compact showSign />
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--ea-ink-muted)] leading-snug">
+                      Liquid bank/wallet cash shown above; total net worth includes assets minus debt.
+                    </p>
                   </div>
                 </div>
 
-                <div className="min-w-0 space-y-1">
-                  <span className="ea-eyebrow text-[var(--ea-primary-text)]">
-                    {t("overview.heroNetPosition")}
-                  </span>
-                  <AnimatedCounter
-                    value={summary.netSavings}
-                    currency={activeCurrency}
-                    className="font-heading text-[length:var(--text-title)] font-bold tracking-tight text-[var(--ea-ink)] block"
-                  />
-                  <p className="text-[length:var(--text-small)] text-[var(--ea-ink-muted)] tabular-nums">
-                    {t("overview.heroSavingsRing")}: {summary.savingsRate}% · Prev:{" "}
-                    <Money value={summary.previousPeriod.netSavings} currency={activeCurrency} />
-                  </p>
-                </div>
-              </div>
-            </Card>
+                {/* Middle (4 cols): Merged Cash Flow + Budget Health Sub-Panel (no dead lower voids) */}
+                <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                  <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-sunken)] p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="ea-eyebrow text-[var(--ea-ink-muted)] block">
+                        Monthly Cash Flow
+                      </span>
+                      <p className="font-heading text-base font-bold tabular-nums text-[var(--ea-ink)]">
+                        <Money value={summary.monthlyIncome} currency={activeCurrency} compact />{" "}
+                        <span className="text-xs font-medium text-[var(--ea-ink-muted)]">in</span>
+                      </p>
+                      <p className="text-[11px] text-[var(--ea-ink-secondary)] tabular-nums">
+                        Outflows: <Money value={summary.monthlyExpense} currency={activeCurrency} compact />
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <Badge tone={inflowSem.tone}>{inflowSem.formattedPct}</Badge>
+                      <Sparkline
+                        values={summary.sparklines.income}
+                        labels={formatChartTimeSeriesLabels(
+                          summary.monthlyTrends.slice(-summary.sparklines.income.length).map((m) => m.month),
+                          "month"
+                        )}
+                        tone="emerald"
+                        width={68}
+                        height={20}
+                        animate={enabled}
+                        currency={activeCurrency}
+                      />
+                    </div>
+                  </div>
 
-            <StatCard
-              className="lg:col-span-3"
-              label="Monthly Cash Flow"
-              value={summary.monthlyIncome}
-              currency={activeCurrency}
-              delta={`${summary.deltas.incomePct >= 0 ? "+" : ""}${summary.deltas.incomePct}% inflow`}
-              deltaTone={summary.deltas.incomePct >= 0 ? "emerald" : "amber"}
-              iconTone="emerald"
-              hint={`Outflows: ${formatCurrency(summary.monthlyExpense, activeCurrency)}`}
-              icon={<AppIcon name="trending_up" size={20} />}
-              sparkline={summary.sparklines.income}
-              sparklineTone="primary"
-            />
-            <StatCard
-              className="lg:col-span-3"
-              label="Budget Health"
-              value={budgetHealthScore}
-              suffix=" / 100"
-              delta={
-                summary.budgets.length
-                  ? `${summary.budgets.length} guardrails`
-                  : "No caps configured"
-              }
-              deltaTone={budgetHealthScore >= 75 ? "emerald" : budgetHealthScore >= 50 ? "amber" : "rose"}
-              iconTone={budgetHealthScore >= 75 ? "emerald" : budgetHealthScore >= 50 ? "amber" : "rose"}
-              hint={
-                totalBudgetLimit > 0
-                  ? `${formatCurrency(totalBudgetSpent, activeCurrency)} of ${formatCurrency(totalBudgetLimit, activeCurrency)}`
-                  : "Set monthly category budgets"
-              }
-              icon={<AppIcon name="pie_chart" size={20} />}
-              sparklineTone={budgetHealthScore >= 75 ? "emerald" : "amber"}
-            />
-          </PageSection>
-
-          {/* Cash-Flow Sankey Routing */}
-          <PageSection stage="chart">
-            <Card>
-              <CardHeader
-                title="Cash-Flow Sankey Routing"
-                subtitle="Interactive inflow streams routing into period category spend and retained savings"
-                action={<Badge tone="primary">Flow Diagram</Badge>}
-              />
-              <div className="mt-4">
-                <CashFlowSankeyDiagram summary={summary} currency={activeCurrency} />
-              </div>
-            </Card>
-          </PageSection>
-
-          {/* 8 / 4 Cash Flow + Expense Distribution */}
-          <PageSection stage="section" scrollReveal className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-            <Card tier="standard" className="lg:col-span-8">
-              <CardHeader
-                title="Monthly Cash Flow"
-                subtitle="Rolling 6-month earnings vs expenses"
-                action={<Badge tone="emerald">{activeCurrency}</Badge>}
-              />
-              <div className="mt-4">
-                <CashFlowBarComparison data={cashFlowBars} currency={activeCurrency} />
-              </div>
-            </Card>
-
-            <Card tier="sunken" className="lg:col-span-4">
-              <CardHeader
-                title="Expense Distribution"
-                subtitle="Polar area view — click any wedge or row to inspect entries"
-              />
-              <div className="mt-4">
-                <CategoryPolarAreaChart
-                  data={summary.categoryBreakdown}
-                  currency={activeCurrency}
-                  onSelectCategory={setDrillCategory}
-                />
-              </div>
-              {summary.categoryBreakdown.length > 0 ? (
-                <div className="mt-3 pt-3 border-t border-[var(--ea-divider)] space-y-1.5 text-xs">
-                  {summary.categoryBreakdown.slice(0, 4).map((c) => {
-                    const isDrilling = drillCategory === c.category;
-                    return (
-                      <motion.button
-                        key={c.category}
-                        layoutId={enabled && !isDrilling ? `ov-cat-drill-${c.category}` : undefined}
-                        type="button"
-                        onClick={() => setDrillCategory(c.category)}
-                        className="flex w-full items-center justify-between rounded-[var(--radius-control)] px-2 py-1.5 hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
+                  <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-sunken)] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                        Budget Health
+                      </span>
+                      <Badge
+                        tone={
+                          summary.budgets.length === 0
+                            ? "neutral"
+                            : budgetHealthScore >= 75
+                              ? "emerald"
+                              : budgetHealthScore >= 50
+                                ? "amber"
+                                : "rose"
+                        }
                       >
-                        <span className="font-medium text-[var(--ea-ink)]">{c.category}</span>
-                        <span className="tabular-nums text-[var(--ea-ink-secondary)]">
-                          <Money value={c.amount} currency={activeCurrency} /> ({c.share}%)
-                        </span>
-                      </motion.button>
-                    );
-                  })}
+                        {budgetHealthScore} / 100
+                      </Badge>
+                    </div>
+                    <ProgressBar
+                      value={totalBudgetLimit > 0 ? Math.min(100, Math.round((totalBudgetSpent / totalBudgetLimit) * 100)) : 0}
+                      max={100}
+                      tone={budgetHealthScore >= 75 ? "emerald" : budgetHealthScore >= 50 ? "amber" : "rose"}
+                    />
+                    <p className="text-[11px] text-[var(--ea-ink-secondary)] tabular-nums">
+                      {totalBudgetLimit > 0
+                        ? `${formatCurrency(totalBudgetSpent, activeCurrency)} of ${formatCurrency(totalBudgetLimit, activeCurrency)} (${summary.budgets.length} guardrails)`
+                        : "Configure category guardrails under Budget"}
+                    </p>
+                  </div>
                 </div>
-              ) : null}
-            </Card>
-          </PageSection>
 
-          {/* Health Meter + 5-Pillar Health Radar */}
-          <PageSection stage="section" scrollReveal className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-            <Card tier="standard" className="lg:col-span-6">
-              <CardHeader
-                title="Financial Health Meter"
-                subtitle="Exact sum of 5 pillars"
-              />
-              <div className="mt-3">
-                <HealthScoreGauge breakdown={summary.healthBreakdown} />
-              </div>
-            </Card>
+                {/* Right (3 cols): Health Score & Action Callout */}
+                <div className="lg:col-span-3 rounded-[var(--ea-radius-md)] border border-primary/20 bg-primary/6 p-4 space-y-2.5 self-stretch flex flex-col justify-between">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="ea-eyebrow text-[var(--ea-primary-text)]">
+                      Health Callout
+                    </span>
+                    <Badge tone={summary.healthScore >= 75 ? "emerald" : summary.healthScore >= 50 ? "amber" : "rose"}>
+                      {summary.healthScore} pts
+                    </Badge>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[var(--ea-ink)]">
+                    {summary.contextualTip}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs font-semibold">
+                    <Link href="/budget" className="text-[var(--ea-primary-text)] hover:underline whitespace-nowrap">
+                      Tune budgets →
+                    </Link>
+                    <Link href="/forecast" className="text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:underline whitespace-nowrap">
+                      Simulate 12M
+                    </Link>
+                  </div>
+                </div>
+              </Card>
+            </PageSection>
 
-            <Card tier="sunken" className="lg:col-span-6">
-              <CardHeader
-                title="Financial Health Radar"
-                subtitle="Normalized 5-axis balance profile across your financial pillars"
-                action={<Badge tone="emerald">{summary.healthScore} / 100</Badge>}
-              />
-              <div className="mt-3">
-                <FinancialHealthRadarDiagram breakdown={summary.healthBreakdown} />
-              </div>
-            </Card>
-          </PageSection>
-
-          {/* 3-Up Insight Cards Row (or honest zero-data designed state) */}
-          <PageSection stage="section" scrollReveal>
-            <Card tier="sunken" className="space-y-4">
-              <CardHeader
-                title="AI Financial Insights"
-                subtitle="Verified directly from period aggregates"
-                action={<Badge tone="primary">Live Telemetry</Badge>}
-              />
-
-              {isZeroMonth ? (
-                <EmptyState
-                  illustration="chart"
-                  title={t("overview.insightsEmptyTitle")}
-                  description={t("overview.insightsEmptyDesc")}
-                  className="p-6 bg-[var(--ea-surface-2)]/40"
+            {/* 8 / 4 Cash-Flow Sankey Routing + Expense Distribution */}
+            <PageSection stage="chart" className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
+              <Card className="lg:col-span-8">
+                <CardHeader
+                  title="Cash-Flow Sankey Routing"
+                  subtitle="Interactive inflow streams routing into period category spend and retained savings"
+                  action={<Badge tone="primary">Flow Diagram</Badge>}
                 />
-              ) : (
-                <>
-                  <MotionList className="grid grid-cols-1 gap-4 md:grid-cols-3" stagger={0.055}>
-                    {summary.insights.map((ins, idx) => (
-                      <MotionListItem key={ins.id} index={idx}>
-                        <div className="flex flex-col justify-between rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-4 space-y-2 h-full">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
-                              {ins.title}
-                            </span>
-                            <Badge tone={ins.tone}>
-                              {ins.tone === "emerald"
-                                ? "Healthy"
-                                : ins.tone === "rose"
-                                  ? "Alert"
-                                  : ins.tone === "amber"
-                                    ? "Watch"
-                                    : "Info"}
-                            </Badge>
+                <div className="mt-4">
+                  <CashFlowSankeyDiagram summary={summary} currency={activeCurrency} />
+                </div>
+              </Card>
+
+              <Card tier="sunken" className="lg:col-span-4 flex flex-col justify-between">
+                <div>
+                  <CardHeader
+                    title="Expense Distribution"
+                    subtitle="Polar area view — click any wedge or row to inspect entries"
+                  />
+                  <div className="mt-4">
+                    <CategoryPolarAreaChart
+                      data={summary.categoryBreakdown}
+                      currency={activeCurrency}
+                      onSelectCategory={setDrillCategory}
+                    />
+                  </div>
+                </div>
+                {overviewCategorySeries.length > 0 ? (
+                  <div className="mt-3 pt-3 border-t border-[var(--ea-divider)] space-y-1.5 text-xs" data-donut-legend="synced">
+                    {overviewCategorySeries.map((c) => {
+                      const isDrilling = drillCategory === c.category;
+                      const swatchColor =
+                        c.category === "Other" ? "var(--ea-ink-muted)" : getCategoryColorVar(c.category);
+                      return (
+                        <motion.button
+                          key={c.category}
+                          layoutId={enabled && !isDrilling ? `ov-cat-drill-${c.category}` : undefined}
+                          type="button"
+                          whileHover={enabled ? { x: 2, transition: SPRINGS.snappy } : undefined}
+                          onClick={() => setDrillCategory(c.category)}
+                          className="ea-focus-outline flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 hover:bg-[var(--ea-surface-hover)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0 font-medium text-[var(--ea-ink)]">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: swatchColor }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{c.category}</span>
+                          </span>
+                          <span className="shrink-0 tabular-nums text-[var(--ea-ink-secondary)]">
+                            <Money value={c.amount} currency={activeCurrency} compact /> ({c.share}%)
+                          </span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </Card>
+            </PageSection>
+
+            {/* 6 / 6 Financial Health Radar + Asymmetric AI Insights */}
+            <PageSection stage="section" scrollReveal className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
+              <Card tier="standard" className="lg:col-span-6 space-y-4">
+                <CardHeader
+                  title="Financial Health Radar"
+                  subtitle="Normalized 5-axis balance profile paired with composite pillar score"
+                  action={<Badge tone="emerald">{summary.healthScore} / 100</Badge>}
+                />
+                <div className="mt-2">
+                  <FinancialHealthRadarDiagram breakdown={summary.healthBreakdown} />
+                </div>
+                <div className="pt-3 border-t border-[var(--ea-divider)]">
+                  <HealthScoreGauge breakdown={summary.healthBreakdown} />
+                </div>
+              </Card>
+
+              <Card tier="sunken" className="lg:col-span-6 flex flex-col justify-between gap-4">
+                <div className="space-y-4">
+                  <CardHeader
+                    title="AI Financial Insights"
+                    subtitle="Verified directly from period aggregates"
+                    action={<Badge tone="primary">Live Telemetry</Badge>}
+                  />
+
+                  {isZeroMonth ? (
+                    <EmptyState
+                      illustration="chart"
+                      title={t("overview.insightsEmptyTitle")}
+                      description={t("overview.insightsEmptyDesc")}
+                      className="p-6 bg-[var(--ea-surface-2)]/40"
+                    />
+                  ) : (
+                    <MotionList className="space-y-3" stagger={MOTION.stagger.cards}>
+                      {summary.insights.map((ins, idx) => (
+                        <MotionListItem key={ins.id} index={idx}>
+                          <div
+                            className={
+                              idx === 0
+                                ? "rounded-[var(--ea-radius-md)] border border-primary/25 bg-[var(--ea-surface)] p-4 space-y-2"
+                                : "rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/45 p-3.5 space-y-1.5"
+                            }
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                                {ins.title}
+                              </span>
+                              <Badge tone={ins.tone}>
+                                {ins.tone === "emerald"
+                                  ? "Healthy"
+                                  : ins.tone === "rose"
+                                    ? "Alert"
+                                    : ins.tone === "amber"
+                                      ? "Watch"
+                                      : "Info"}
+                              </Badge>
+                            </div>
+                            <p className="font-heading text-base font-bold text-[var(--ea-ink)] tabular-nums">
+                              {ins.headline}
+                            </p>
+                            <p className="text-xs leading-relaxed text-[var(--ea-ink-secondary)]">
+                              {ins.detail}
+                            </p>
                           </div>
-                          <p className="font-heading text-base font-bold text-[var(--ea-ink)] tabular-nums">
-                            {ins.headline}
-                          </p>
-                          <p className="text-xs leading-relaxed text-[var(--ea-ink-secondary)]">
-                            {ins.detail}
-                          </p>
-                        </div>
-                      </MotionListItem>
-                    ))}
-                  </MotionList>
+                        </MotionListItem>
+                      ))}
+                    </MotionList>
+                  )}
+                </div>
+
+                {!isZeroMonth ? (
                   <div className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-primary/20 bg-primary/8 px-4 py-3 text-xs text-[var(--ea-ink)]">
                     <motion.span
                       initial={enabled ? { rotate: 15, scale: 0.9, opacity: 0 } : false}
@@ -386,28 +464,38 @@ export default function OverviewPage() {
                       <strong>Action Focus:</strong> {summary.contextualTip}
                     </span>
                   </div>
-                </>
-              )}
-            </Card>
-          </PageSection>
+                ) : null}
+              </Card>
+            </PageSection>
 
-          {/* Shared Activity Heatmap */}
-          <PageSection stage="section" scrollReveal>
-            <Card>
-              <CardHeader
-                title="365-Day Cash Flow Heatmap"
-                subtitle="Switch independently between Expenses (rose) and Earnings (emerald)"
-              />
-              <div className="mt-4 overflow-x-auto pb-1">
-                <ActivityHeatmap
-                  dailySeries={summary.dailyActivity}
-                  currency={activeCurrency}
-                  mode="year"
-                  defaultSeries="expense"
+            {/* 5 / 7 Rolling Cash Flow Bar + 365-Day Heatmap */}
+            <PageSection stage="section" scrollReveal className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
+              <Card tier="standard" className="lg:col-span-5">
+                <CardHeader
+                  title="Monthly Cash Flow"
+                  subtitle="Rolling 6-month earnings vs expenses"
+                  action={<Badge tone="emerald">{activeCurrency}</Badge>}
                 />
-              </div>
-            </Card>
-          </PageSection>
+                <div className="mt-4">
+                  <CashFlowBarComparison data={cashFlowBars} currency={activeCurrency} />
+                </div>
+              </Card>
+
+              <Card className="lg:col-span-7">
+                <CardHeader
+                  title="365-Day Cash Flow Heatmap"
+                  subtitle="Switch independently between Expenses (rose) and Earnings (emerald)"
+                />
+                <div className="mt-4 overflow-x-auto pb-1">
+                  <ActivityHeatmap
+                    dailySeries={summary.dailyActivity}
+                    currency={activeCurrency}
+                    mode="year"
+                    defaultSeries="expense"
+                  />
+                </div>
+              </Card>
+            </PageSection>
           </LayoutGroup>
         </ChartSyncProvider>
       )}

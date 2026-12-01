@@ -1,22 +1,21 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
 import {
   AnimatePresence,
   motion,
-  useMotionValue,
   useScroll,
   useSpring,
   useTransform,
 } from "framer-motion";
-import { useApp } from "@/contexts/AppContext";
-import { drawIn, INSTANT_TRANSITION, MOTION, riseIn, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { useAppCore } from "@/contexts/AppContext";
+import { INSTANT_TRANSITION, MOTION, riseIn, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "@/components/ui/Icon";
 import { Money } from "@/components/ui/Money";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StatCard } from "@/components/ui/StatCard";
-import { useTactileProps } from "@/components/ui/motion-primitives";
+import { useCursorTilt, useTactileProps } from "@/components/ui/motion-primitives";
 
 const MOCK_VIEWS = {
   "1M": {
@@ -55,7 +54,7 @@ const LIVE_LEDGER_FEED = [
 export function InteractiveMockup() {
   const { enabled, variants } = useMotionSafe();
   const chipMotion = useTactileProps("chip");
-  const { t } = useApp();
+  const { t } = useAppCore();
   const [range, setRange] = useState<"1M" | "6M" | "1Y">("1M");
   const [mockCurrency, setMockCurrency] = useState<"BDT" | "USD">("BDT");
   const [feedOffset, setFeedOffset] = useState(0);
@@ -74,12 +73,7 @@ export function InteractiveMockup() {
   const chipTopY = useSpring(rawChipTopParallax, MOTION.springs.parallax);
   const chipBottomY = useSpring(rawChipBottomParallax, MOTION.springs.parallax);
 
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
-  const sx = useSpring(mx, MOTION.springs.gentle);
-  const sy = useSpring(my, MOTION.springs.gentle);
-  const rotateX = useTransform(sy, [-0.5, 0.5], ["4deg", "-4deg"]);
-  const rotateY = useTransform(sx, [-0.5, 0.5], ["-4deg", "4deg"]);
+  const cursorTilt = useCursorTilt({ maxDeg: 3 });
 
   useEffect(() => {
     if (!enabled || paused) return;
@@ -96,13 +90,6 @@ export function InteractiveMockup() {
   const visibleRows = [0, 1, 2].map(
     (offset) => LIVE_LEDGER_FEED[(feedOffset + offset) % LIVE_LEDGER_FEED.length]
   );
-
-  function onMove(e: MouseEvent<HTMLDivElement>) {
-    if (!enabled) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    mx.set((e.clientX - rect.left) / rect.width - 0.5);
-    my.set((e.clientY - rect.top) / rect.height - 0.5);
-  }
 
   return (
     <motion.div
@@ -125,10 +112,10 @@ export function InteractiveMockup() {
         className="hidden sm:block absolute -top-4 right-5 z-20 pointer-events-none"
       >
         <motion.div
-          animate={enabled ? { y: [-5, 5, -5] } : undefined}
+          animate={enabled ? { y: [-4, 4, -4] } : undefined}
           transition={
             enabled
-              ? { duration: 7, repeat: Infinity, ease: MOTION.easings.standard }
+              ? { duration: MOTION.durations.ambientSlow, repeat: Infinity, ease: MOTION.easings.standard }
               : undefined
           }
           className="flex items-center gap-2 ea-glass rounded-[var(--radius-pill)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ea-ink)]"
@@ -145,10 +132,10 @@ export function InteractiveMockup() {
         className="hidden sm:block absolute -bottom-3 left-5 z-20 pointer-events-none"
       >
         <motion.div
-          animate={enabled ? { y: [5, -5, 5] } : undefined}
+          animate={enabled ? { y: [4, -4, 4] } : undefined}
           transition={
             enabled
-              ? { duration: 7, repeat: Infinity, ease: MOTION.easings.standard }
+              ? { duration: MOTION.durations.ambientSlow, repeat: Infinity, ease: MOTION.easings.standard }
               : undefined
           }
           className="flex items-center gap-2 ea-glass rounded-[var(--radius-pill)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ea-emerald-text)]"
@@ -184,21 +171,29 @@ export function InteractiveMockup() {
             }
             : INSTANT_TRANSITION
         }
-        style={enabled ? { rotateX, rotateY, transformPerspective: 1100 } : undefined}
-        onMouseMove={onMove}
+        style={cursorTilt.tiltStyle}
+        {...cursorTilt.handlers}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => {
           setPaused(false);
-          mx.set(0);
-          my.set(0);
+          cursorTilt.handlers.onPointerLeave?.();
         }}
-        className="ea-surface-elevated rounded-[var(--ea-radius-lg)] p-4 sm:p-5 space-y-4"
+        className="relative overflow-hidden ea-surface-elevated rounded-[var(--ea-radius-lg)] p-4 sm:p-5 space-y-4 shadow-[0_28px_68px_-22px_rgba(19,109,236,0.22)]"
       >
+        {cursorTilt.active ? (
+          <motion.div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 rounded-[var(--ea-radius-lg)]"
+            animate={{ opacity: cursorTilt.hovered ? 1 : 0 }}
+            transition={{ duration: MOTION.durations.small, ease: MOTION.easings.standard }}
+            style={{ background: cursorTilt.glareBackground }}
+          />
+        ) : null}
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-accent-emerald" />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+            <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
               EasyAssets · BDT Vault
             </span>
           </div>
@@ -207,7 +202,7 @@ export function InteractiveMockup() {
               type="button"
               {...chipMotion}
               onClick={() => setMockCurrency((c) => (c === "BDT" ? "USD" : "BDT"))}
-              className="h-8 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 text-xs font-semibold text-[var(--ea-ink)] cursor-pointer hover:border-[var(--ea-border-interactive)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors tabular-nums"
+              className="ea-focus-outline h-8 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 text-xs font-semibold text-[var(--ea-ink)] cursor-pointer hover:border-[var(--ea-border-interactive)] transition-colors duration-[var(--duration-hover)] tabular-nums"
             >
               {mockCurrency === "BDT" ? "৳ BDT" : "$ USD"}
             </motion.button>
@@ -258,23 +253,36 @@ export function InteractiveMockup() {
               <line x1="0" y1="24" x2="320" y2="24" stroke="var(--ea-grid-line)" strokeWidth="1" />
               <line x1="0" y1="48" x2="320" y2="48" stroke="var(--ea-grid-line)" strokeWidth="1" />
               <motion.path
-                key={`area-${range}`}
                 d={active.areaPath}
                 fill="url(#ea-hero-area-grad)"
-                initial={enabled ? { opacity: 0 } : false}
-                animate={{ opacity: 1 }}
-                transition={enabled ? { duration: MOTION.durations.large, ease: MOTION.easings.emphasized } : INSTANT_TRANSITION}
+                initial={enabled ? { d: active.areaPath, opacity: 0 } : false}
+                animate={{ d: active.areaPath, opacity: 1 }}
+                transition={
+                  enabled
+                    ? {
+                        d: { duration: MOTION.durations.chartMorph, ease: MOTION.easings.emphasized },
+                        opacity: { duration: MOTION.durations.large, ease: MOTION.easings.emphasized },
+                      }
+                    : INSTANT_TRANSITION
+                }
               />
               <motion.path
-                key={`line-${range}`}
                 d={active.curvePath}
                 fill="none"
                 stroke="var(--color-primary)"
                 strokeWidth="2.2"
                 strokeLinecap="round"
-                variants={variants(drawIn)}
-                initial={enabled ? "hidden" : false}
-                animate={enabled ? "visible" : { pathLength: 1, opacity: 1 }}
+                initial={enabled ? { d: active.curvePath, pathLength: 0, opacity: 0.4 } : false}
+                animate={{ d: active.curvePath, pathLength: 1, opacity: 1 }}
+                transition={
+                  enabled
+                    ? {
+                        d: { duration: MOTION.durations.chartMorph, ease: MOTION.easings.emphasized },
+                        pathLength: { duration: MOTION.durations.draw, ease: MOTION.easings.emphasized },
+                        opacity: { duration: MOTION.durations.small },
+                      }
+                    : INSTANT_TRANSITION
+                }
               />
             </svg>
           </div>
@@ -282,7 +290,7 @@ export function InteractiveMockup() {
 
         {/* 3 Sliding Transaction Rows (pause on hover) */}
         <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3 space-y-1.5">
-          <div className="flex items-center justify-between px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+          <div className="flex items-center justify-between px-1 pb-1 ea-eyebrow text-[var(--ea-ink-muted)]">
             <span>Recent Ledger Stream</span>
             <span>{paused ? "Paused" : "Live"}</span>
           </div>

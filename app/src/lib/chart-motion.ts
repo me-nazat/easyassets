@@ -1,37 +1,35 @@
-export const CHART_EASE = [0.22, 1, 0.36, 1] as const;
+import { MOTION, SPRINGS } from "./motion";
+
+export const CHART_EASE = MOTION.easings.chart;
 
 export const RECHARTS_CHART_EASE = "cubic-bezier(0.22,1,0.36,1)" as const;
 
-export const CHART_OVERSHOOT_EASE = [0.34, 1.32, 0.64, 1] as const;
+export const CHART_OVERSHOOT_EASE = MOTION.easings.chartOvershoot;
 
-export const CHART_SPRING = {
-  type: "spring",
-  stiffness: 120,
-  damping: 22,
-} as const;
+export const CHART_SPRING = SPRINGS.chart;
 
-export const CHART_HOVER_SPRING = {
-  type: "spring",
-  stiffness: 340,
-  damping: 26,
-} as const;
+export const CHART_HOVER_SPRING = SPRINGS.chartHover;
 
-export const CHART_TOOLTIP_SPRING = {
-  stiffness: 320,
-  damping: 30,
-  mass: 0.45,
-} as const;
+export const CHART_TOOLTIP_SPRING = SPRINGS.chartTooltip;
 
 export const CHART_DURATIONS = {
-  areaDrawMs: 820,
-  areaDrawSec: 0.82,
-  areaFillDelayMs: 120,
-  areaFillDelaySec: 0.12,
-  barGrowSec: 0.44,
-  barStaggerSec: 0.032,
-  heatmapTransitionMs: 300,
-  illustrationStaggerSec: 0.04,
-  illustrationBreatheSec: 6,
+  areaDrawMs: MOTION.durationsMs.draw,
+  areaDrawSec: MOTION.durations.draw,
+  areaFillDelayMs: MOTION.durationsMs.draw,
+  areaFillDelaySec: MOTION.durations.draw,
+  areaFillFadeSec: MOTION.durations.fillFade,
+  rangeMorphMs: 280,
+  barGrowSec: MOTION.durations.barGrow,
+  barStaggerSec: MOTION.stagger.barStep,
+  donutDrawSec: MOTION.durations.donutDraw,
+  donutStaggerSec: MOTION.stagger.donutSlice,
+  waterfallStaggerSec: MOTION.stagger.waterfallStep,
+  sankeyDrawSec: MOTION.durations.sankeyDraw,
+  sankeyFlowSec: MOTION.durations.sankeyFlow,
+  heatmapTransitionMs: MOTION.durationsMs.fxDigit,
+  tooltipMs: MOTION.durationsMs.chartTooltip,
+  illustrationStaggerSec: MOTION.stagger.illustration,
+  illustrationBreatheSec: MOTION.durations.illustrationBreathe,
 } as const;
 
 export function resolveRechartsAnimation(

@@ -7,22 +7,25 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import {
+  addDaysIso,
   getMondayWeekdayIndex,
   getMonthBounds,
   getMonthDropdownOptions,
   shiftMonthKey,
   toMonthKey,
 } from "@/lib/dateUtils";
+import { deltaSemantics } from "@/lib/finance-math";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { ActivityHeatmap } from "@/components/charts/ActivityHeatmap";
 import { CashFlowBarComparison } from "@/components/charts/WealthCharts";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { QuickAddModal } from "@/components/layout/QuickAddModal";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { AppIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Money } from "@/components/ui/Money";
@@ -30,8 +33,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
 import { RouteSkeleton } from "@/components/ui/Skeleton";
-import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface TxItem {
@@ -80,6 +82,9 @@ export default function MyMonthPage() {
   const [editCategory, setEditCategory] = useState("Food");
   const [editDesc, setEditDesc] = useState("");
   const [editDate, setEditDate] = useState("");
+  const [addingDay, setAddingDay] = useState(false);
+  const [savingEditId, setSavingEditId] = useState<number | null>(null);
+  const [busyTxId, setBusyTxId] = useState<number | null>(null);
 
   const monthOptions = useMemo(() => getMonthDropdownOptions(currentMonth, 14, 6), [currentMonth]);
   const activeMonthMeta = useMemo(
@@ -156,10 +161,18 @@ export default function MyMonthPage() {
   });
 
   const leadingEmptyDays = getMondayWeekdayIndex(start);
+  const totalCalendarCells = Math.ceil((leadingEmptyDays + daysInMonth) / 7) * 7;
+  const trailingEmptyDays = Math.max(0, totalCalendarCells - (leadingEmptyDays + daysInMonth));
+  const leadingPrevCells = Array.from({ length: leadingEmptyDays }, (_, i) =>
+    addDaysIso(start, -(leadingEmptyDays - i))
+  );
   const dayCells = Array.from({ length: daysInMonth }, (_, i) => {
     const dayStr = String(i + 1).padStart(2, "0");
     return `${monthKey}-${dayStr}`;
   });
+  const trailingNextCells = Array.from({ length: trailingEmptyDays }, (_, i) =>
+    addDaysIso(end, i + 1)
+  );
 
   function stepMonth(delta: -1 | 1) {
     setSlideDir(delta);
@@ -186,6 +199,7 @@ export default function MyMonthPage() {
       toast.error("Enter a positive amount");
       return;
     }
+    setAddingDay(true);
     try {
       await apiFetch("/api/transactions", {
         method: "POST",
@@ -204,6 +218,8 @@ export default function MyMonthPage() {
       mutate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save");
+    } finally {
+      setAddingDay(false);
     }
   }
 
@@ -214,6 +230,7 @@ export default function MyMonthPage() {
       toast.error("Enter a valid positive amount");
       return;
     }
+    setSavingEditId(id);
     try {
       await apiFetch(`/api/transactions/${id}`, {
         method: "PATCH",
@@ -230,6 +247,8 @@ export default function MyMonthPage() {
       mutate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update");
+    } finally {
+      setSavingEditId(null);
     }
   }
 
@@ -238,6 +257,7 @@ export default function MyMonthPage() {
       toast.error("Sign in to duplicate transactions");
       return;
     }
+    setBusyTxId(tx.id);
     try {
       await apiFetch("/api/transactions", {
         method: "POST",
@@ -254,14 +274,23 @@ export default function MyMonthPage() {
       mutate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to duplicate");
+    } finally {
+      setBusyTxId(null);
     }
   }
 
   async function handleDelete(id: number) {
     if (!user) return;
-    await apiFetch(`/api/transactions/${id}`, { method: "DELETE" });
-    toast.success("Transaction removed");
-    mutate();
+    setBusyTxId(id);
+    try {
+      await apiFetch(`/api/transactions/${id}`, { method: "DELETE" });
+      toast.success("Transaction removed");
+      mutate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete");
+    } finally {
+      setBusyTxId(null);
+    }
   }
 
   const dayList = selectedDay ? byDay.get(selectedDay) ?? [] : [];
@@ -270,10 +299,7 @@ export default function MyMonthPage() {
       ? Math.round(((monthSummary.income - monthSummary.expense) / monthSummary.income) * 100)
       : 0;
   const dailyAvgSpend = Math.round(monthSummary.expense / Math.max(1, daysInMonth));
-
-  if (loadingUser || (user && isLoading && !data && !error)) {
-    return <RouteSkeleton preset="calendar" />;
-  }
+  const isDataPending = loadingUser || (user && isLoading && !data && !error);
 
   return (
     <PageIntro>
@@ -300,23 +326,22 @@ export default function MyMonthPage() {
               </motion.span>
             </AnimatePresence>
           }
-          subtitle="Daily cash-flow matrix — click any day cell to expand entries with full inline editing."
+          subtitle="Inspect daily cash flow and edit entries directly inside each calendar cell."
           actions={
             <>
               <div className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-1">
-                <button
-                  type="button"
+                <IconButton
+                  label={t("myMonth.prevMonth")}
                   onClick={() => stepMonth(-1)}
-                  aria-label={t("myMonth.prevMonth")}
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] cursor-pointer"
+                  className="h-8 w-8 text-[var(--ea-ink-secondary)]"
                 >
                   <AppIcon name="chevron_left" size={20} />
-                </button>
+                </IconButton>
                 <select
                   value={monthKey}
                   onChange={(e) => setMonthKey(e.target.value)}
                   aria-label="Select month"
-                  className="h-8 bg-transparent px-2 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none cursor-pointer"
+                  className="ea-focus-outline h-8 bg-transparent px-2 text-xs font-semibold text-[var(--ea-ink)] cursor-pointer rounded-[var(--ea-radius-sm)]"
                 >
                   {monthOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -324,14 +349,13 @@ export default function MyMonthPage() {
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
+                <IconButton
+                  label={t("myMonth.nextMonth")}
                   onClick={() => stepMonth(1)}
-                  aria-label={t("myMonth.nextMonth")}
-                  className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] cursor-pointer"
+                  className="h-8 w-8 text-[var(--ea-ink-secondary)]"
                 >
                   <AppIcon name="chevron_right" size={20} />
-                </button>
+                </IconButton>
               </div>
 
               <Button
@@ -347,59 +371,101 @@ export default function MyMonthPage() {
         />
       </PageSection>
 
-      {error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load monthly ledger"}
-          onRetry={() => void mutate()}
-        />
-      ) : (
+      <SurfaceState
+        loading={Boolean(isDataPending)}
+        error={error}
+        onRetry={() => void mutate()}
+        skeleton={<RouteSkeleton preset="calendar" />}
+      >
         <>
-          {/* INCOME / EXPENSES / NET Strip */}
-          <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-            <StatCard
-              tier="hero"
-              className="lg:col-span-6"
-              label="Monthly Net Position"
-              value={monthSummary.net}
-              currency={currency}
-              delta={`${savingsRatio}% net retention`}
-              deltaTone={monthSummary.net >= 0 ? "emerald" : "rose"}
-              iconTone={monthSummary.net >= 0 ? "primary" : "rose"}
-              hint={`${effectiveTransactions.length} ${t("myMonth.entriesCount").toLowerCase()} · ${t("myMonth.dailyAvgSpend")}: ${formatCurrency(dailyAvgSpend, currency)}`}
-              icon={<AppIcon name="savings" size={20} />}
-              sparklineTone={monthSummary.net >= 0 ? "emerald" : "rose"}
-            />
-            <StatCard
-              className="lg:col-span-3"
-              label="Income"
-              value={monthSummary.income}
-              currency={currency}
-              delta="Period inflows"
-              deltaTone="emerald"
-              iconTone="emerald"
-              icon={<AppIcon name="trending_up" size={20} />}
-              sparklineTone="emerald"
-            />
-            <StatCard
-              className="lg:col-span-3"
-              label="Expenses"
-              value={monthSummary.expense}
-              currency={currency}
-              delta="Period outflows"
-              deltaTone="rose"
-              iconTone="rose"
-              icon={<AppIcon name="credit_card" size={20} />}
-              sparklineTone="rose"
-            />
-          </PageSection>
+          {/* Month-Command Summary Hero Band */}
+          {(() => {
+            const netSem = deltaSemantics("savings", savingsRatio, "monthly inflows");
+            return (
+              <PageSection stage="kpi">
+                <Card tier="hero" className="grid grid-cols-1 gap-[var(--space-5)] lg:grid-cols-12 items-center">
+                  <div className="lg:col-span-5 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="ea-eyebrow text-[var(--ea-primary-text)]">
+                        Monthly Net Position
+                      </span>
+                      <Badge tone={netSem.tone} title={netSem.title}>
+                        {savingsRatio}% net retention
+                      </Badge>
+                    </div>
+                    <AnimatedCounter
+                      value={monthSummary.net}
+                      currency={currency}
+                      className="font-heading text-[length:calc(var(--text-title)*1.12)] leading-[1.1] font-bold tracking-[-0.025em] tabular-nums text-[var(--ea-ink)] block"
+                    />
+                    <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                      {effectiveTransactions.length} {t("myMonth.entriesCount").toLowerCase()} · {t("myMonth.dailyAvgSpend")}:{" "}
+                      <span className="font-semibold text-[var(--ea-ink-secondary)]">
+                        {formatCurrency(dailyAvgSpend, currency)}
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--ea-divider)] rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-sunken)]">
+                    <div className="p-4 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="ea-eyebrow text-[var(--ea-ink-muted)]">Income</span>
+                        <AppIcon name="trending_up" size={16} className="text-[var(--ea-emerald-text)]" />
+                      </div>
+                      <AnimatedCounter
+                        value={monthSummary.income}
+                        currency={currency}
+                        className="font-heading text-lg font-bold tabular-nums text-[var(--ea-emerald-text)] block"
+                      />
+                      <p className="text-[11px] text-[var(--ea-ink-muted)]">Period inflows</p>
+                    </div>
+
+                    <div className="p-4 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="ea-eyebrow text-[var(--ea-ink-muted)]">Expenses</span>
+                        <AppIcon name="credit_card" size={16} className="text-[var(--ea-rose-text)]" />
+                      </div>
+                      <AnimatedCounter
+                        value={monthSummary.expense}
+                        currency={currency}
+                        className="font-heading text-lg font-bold tabular-nums text-[var(--ea-rose-text)] block"
+                      />
+                      <p className="text-[11px] text-[var(--ea-ink-muted)]">Period outflows</p>
+                    </div>
+
+                    <div className="p-4 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="ea-eyebrow text-[var(--ea-ink-muted)]">Daily Pace</span>
+                        <AppIcon name="calendar_month" size={16} className="text-[var(--ea-primary-text)]" />
+                      </div>
+                      <AnimatedCounter
+                        value={dailyAvgSpend}
+                        currency={currency}
+                        className="font-heading text-lg font-bold tabular-nums text-[var(--ea-ink)] block"
+                      />
+                      <p className="text-[11px] text-[var(--ea-ink-muted)]">Avg outflow / day</p>
+                    </div>
+                  </div>
+                </Card>
+              </PageSection>
+            );
+          })()}
 
           {/* 7-Col Calendar Matrix + 5-Col Right Analytics Rail */}
-          <PageSection stage="chart" className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            <Card className="xl:col-span-7 overflow-x-auto">
+          <PageSection stage="chart" className="grid grid-cols-1 gap-5 xl:grid-cols-12 items-start">
+            <Card className="xl:col-span-7 xl:sticky xl:top-20 self-start overflow-x-auto">
               <div className="min-w-[540px] sm:min-w-0">
-                <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)] pb-3">
-                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-                    <span key={d}>{d}</span>
+                <div className="grid grid-cols-7 gap-2 text-center pb-3">
+                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, wIdx) => (
+                    <span
+                      key={d}
+                      className={cn(
+                        "ea-eyebrow",
+                        wIdx >= 5 ? "text-[var(--ea-ink-secondary)]" : "text-[var(--ea-ink-muted)]"
+                      )}
+                    >
+                      {d}
+                    </span>
                   ))}
                 </div>
 
@@ -412,94 +478,206 @@ export default function MyMonthPage() {
                     transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
                     className="grid grid-cols-7 gap-2"
                   >
-                    {Array.from({ length: leadingEmptyDays }).map((_, i) => (
-                      <div key={`pad-${i}`} className="min-h-[82px] rounded-[var(--radius-control)] bg-[var(--ea-surface-2)]/25" />
+                    {leadingPrevCells.map((prevIso) => (
+                      <div
+                        key={`prev-${prevIso}`}
+                        aria-hidden="true"
+                        data-calendar-adjacent="prev"
+                        className="min-h-[84px] rounded-[var(--radius-control)] border border-[var(--ea-border)]/50 bg-[var(--ea-surface-sunken)]/45 p-2 opacity-45 pointer-events-none select-none flex flex-col justify-between"
+                      >
+                        <span className="text-xs font-semibold tabular-nums text-[var(--ea-ink-muted)]">
+                          {Number(prevIso.slice(-2))}
+                        </span>
+                      </div>
                     ))}
-                    {dayCells.map((isoDay, idx) => {
-                      const list = byDay.get(isoDay) ?? [];
-                      const inc = list
-                        .filter((tx) => tx.type === "earning")
-                        .reduce((s, tx) => s + tx.amountMajor, 0);
-                      const exp = list
-                        .filter((tx) => tx.type === "expense")
-                        .reduce((s, tx) => s + tx.amountMajor, 0);
-                      const net = inc - exp;
-                      const dayNum = Number(isoDay.slice(-2));
-                      const flowTotal = inc + exp;
-                      const incSharePct = flowTotal > 0 ? Math.round((inc / flowTotal) * 100) : 0;
-                      const expSharePct = flowTotal > 0 ? 100 - incSharePct : 0;
-                      const gridPos = leadingEmptyDays + idx;
-                      const waveRow = Math.floor(gridPos / 7);
-                      const waveCol = gridPos % 7;
-                      const diagonalDelay = Math.min((waveRow + waveCol) * 0.014, 0.24);
-                      return (
-                        <motion.button
-                          key={isoDay}
-                          type="button"
-                          layoutId={enabled ? `day-cell-${isoDay}` : undefined}
-                          initial={enabled ? { opacity: 0, scale: 0.94 } : false}
-                          animate={{ opacity: 1, scale: 1 }}
-                          whileHover={enabled ? { y: -1, transition: SPRINGS.snappy } : undefined}
-                          whileTap={enabled ? { scale: 0.97, transition: SPRINGS.snappy } : undefined}
-                          transition={
-                            enabled
-                              ? { ...SPRINGS.snappy, delay: diagonalDelay }
-                              : INSTANT_TRANSITION
-                          }
-                          onClick={() => {
-                            setSelectedDay(isoDay);
-                            setEditingId(null);
-                          }}
-                          className={cn(
-                            "min-h-[84px] rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-2 text-left flex flex-col justify-between cursor-pointer",
-                            "hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors",
-                            selectedDay === isoDay && "border-primary bg-primary/8"
-                          )}
-                        >
-                          <div className="flex items-center justify-between w-full">
-                            <span className="text-xs font-bold tabular-nums text-[var(--ea-ink)]">
-                              {dayNum}
-                            </span>
-                            <div className="flex gap-1">
-                              {inc > 0 ? <span className="h-2 w-2 rounded-full bg-accent-emerald" /> : null}
-                              {exp > 0 ? <span className="h-2 w-2 rounded-full bg-accent-rose" /> : null}
-                            </div>
-                          </div>
-                          {list.length > 0 ? (
-                            <div className="space-y-1 w-full">
-                              {inc > 0 ? (
-                                <p className="truncate text-[10px] font-semibold tabular-nums text-[var(--ea-emerald-text)]">
-                                  +<Money value={inc} currency={currency} compact />
-                                </p>
-                              ) : null}
-                              {exp > 0 ? (
-                                <p className="truncate text-[10px] font-semibold tabular-nums text-[var(--ea-rose-text)]">
-                                  −<Money value={exp} currency={currency} compact />
-                                </p>
-                              ) : null}
-                              {flowTotal > 0 ? (
-                                <div
-                                  className={cn(
-                                    "h-[3px] w-full overflow-hidden rounded-full bg-[var(--ea-surface)] flex",
-                                    net >= 0 ? "ring-1 ring-accent-emerald/30" : "ring-1 ring-accent-rose/30"
-                                  )}
-                                  aria-hidden="true"
-                                >
-                                  {incSharePct > 0 ? (
-                                    <span style={{ width: `${incSharePct}%` }} className="h-full bg-accent-emerald" />
-                                  ) : null}
-                                  {expSharePct > 0 ? (
-                                    <span style={{ width: `${expSharePct}%` }} className="h-full bg-accent-rose" />
-                                  ) : null}
-                                </div>
-                              ) : null}
-                            </div>
-                          ) : (
-                            <span className="text-[10px] text-[var(--ea-ink-muted)]">—</span>
-                          )}
-                        </motion.button>
+                    {(() => {
+                      const activeAbsNets = dayCells
+                        .map((isoDay) => {
+                          const list = byDay.get(isoDay) ?? [];
+                          const dInc = list
+                            .filter((tx) => tx.type === "earning")
+                            .reduce((s, tx) => s + tx.amountMajor, 0);
+                          const dExp = list
+                            .filter((tx) => tx.type === "expense")
+                            .reduce((s, tx) => s + tx.amountMajor, 0);
+                          return dInc + dExp > 0 ? Math.abs(dInc - dExp) : -1;
+                        })
+                        .filter((v) => v >= 0)
+                        .sort((a, b) => a - b);
+                      const maxDailyExp = Math.max(
+                        1,
+                        ...dayCells.map((isoDay) =>
+                          (byDay.get(isoDay) ?? [])
+                            .filter((tx) => tx.type === "expense")
+                            .reduce((s, tx) => s + tx.amountMajor, 0)
+                        )
                       );
-                    })}
+                      const midIdx = Math.floor(activeAbsNets.length / 2);
+                      const monthlyMedianAbsNet =
+                        activeAbsNets.length === 0
+                          ? 0
+                          : activeAbsNets.length % 2 === 1
+                            ? activeAbsNets[midIdx]
+                            : (activeAbsNets[midIdx - 1] + activeAbsNets[midIdx]) / 2;
+
+                      return dayCells.map((isoDay, idx) => {
+                        const list = byDay.get(isoDay) ?? [];
+                        const inc = list
+                          .filter((tx) => tx.type === "earning")
+                          .reduce((s, tx) => s + tx.amountMajor, 0);
+                        const exp = list
+                          .filter((tx) => tx.type === "expense")
+                          .reduce((s, tx) => s + tx.amountMajor, 0);
+                        const net = inc - exp;
+                        const dayNum = Number(isoDay.slice(-2));
+                        const flowTotal = inc + exp;
+                        const incSharePct = flowTotal > 0 ? Math.round((inc / flowTotal) * 100) : 0;
+                        const expSharePct = flowTotal > 0 ? 100 - incSharePct : 0;
+                        const isNetOutlier =
+                          net < 0 && flowTotal > 0 && Math.abs(net) > monthlyMedianAbsNet;
+                        const expRatio = exp / maxDailyExp;
+                        const gridPos = leadingEmptyDays + idx;
+                        const waveRow = Math.floor(gridPos / 7);
+                        const waveCol = gridPos % 7;
+                        const isWeekend = waveCol === 5 || waveCol === 6;
+                        const diagonalDelay = Math.min((waveRow + waveCol) * MOTION.stagger.fast, MOTION.durations.standard);
+                        const microBarDelay = Math.min(idx, MOTION.stagger.maxRowStagger) * MOTION.stagger.microBarStep;
+                        return (
+                          <motion.button
+                            key={isoDay}
+                            type="button"
+                            layoutId={enabled ? `day-cell-${isoDay}` : undefined}
+                            initial={enabled ? { opacity: 0, scale: 0.94 } : false}
+                            animate={{ opacity: 1, scale: 1 }}
+                            whileHover={
+                              enabled
+                                ? { y: -2, borderColor: "var(--ea-border-interactive)", transition: SPRINGS.snappy }
+                                : undefined
+                            }
+                            whileTap={enabled ? { scale: 0.98, transition: SPRINGS.snappy } : undefined}
+                            transition={
+                              enabled
+                                ? { ...SPRINGS.snappy, delay: diagonalDelay }
+                                : INSTANT_TRANSITION
+                            }
+                            onClick={() => {
+                              setSelectedDay(isoDay);
+                              setEditingId(null);
+                            }}
+                            className={cn(
+                              "ea-focus-outline min-h-[84px] rounded-[var(--radius-control)] border border-[var(--ea-border)] p-2 text-left flex flex-col justify-between cursor-pointer",
+                              isWeekend ? "bg-[var(--ea-surface-sunken)]" : "bg-[var(--ea-surface-2)]/40",
+                              "hover:bg-[var(--ea-surface-hover)] transition-colors duration-[var(--duration-hover)]",
+                              selectedDay === isoDay && "border-primary bg-primary/8"
+                            )}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <span
+                                className={cn(
+                                  "text-xs font-bold tabular-nums",
+                                  isWeekend ? "text-[var(--ea-ink-secondary)]" : "text-[var(--ea-ink)]"
+                                )}
+                              >
+                                {dayNum}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {inc > 0 ? <span className="h-2 w-2 rounded-full bg-accent-emerald" /> : null}
+                                {exp > 0 ? (
+                                  <span
+                                    title={`Outflow intensity: ${Math.round(expRatio * 100)}% of peak day`}
+                                    className={cn(
+                                      "rounded-full",
+                                      expRatio >= 0.66
+                                        ? "h-2.5 w-2.5 bg-accent-rose ring-2 ring-accent-rose/25"
+                                        : expRatio >= 0.25
+                                          ? "h-2 w-2 bg-accent-rose/85"
+                                          : "h-1.5 w-1.5 bg-accent-rose/55"
+                                    )}
+                                  />
+                                ) : null}
+                              </div>
+                            </div>
+                            {list.length > 0 ? (
+                              <div className="space-y-1 w-full">
+                                {inc > 0 ? (
+                                  <p className="truncate text-[10px] font-semibold tabular-nums text-[var(--ea-emerald-text)]">
+                                    +<Money value={inc} currency={currency} compact />
+                                  </p>
+                                ) : null}
+                                {exp > 0 ? (
+                                  <p className="truncate text-[10px] font-semibold tabular-nums text-[var(--ea-rose-text)]">
+                                    −<Money value={exp} currency={currency} compact />
+                                  </p>
+                                ) : null}
+                                {flowTotal > 0 ? (
+                                  <div
+                                    className="h-[3px] w-full overflow-hidden rounded-full bg-[var(--ea-surface)] flex"
+                                    aria-hidden="true"
+                                  >
+                                    {incSharePct > 0 ? (
+                                      <motion.span
+                                        key={`inc-${monthKey}`}
+                                        initial={enabled ? { scaleX: 0 } : false}
+                                        animate={{ scaleX: 1 }}
+                                        transition={
+                                          enabled
+                                            ? {
+                                              ...SPRINGS.smooth,
+                                              delay: microBarDelay,
+                                            }
+                                            : INSTANT_TRANSITION
+                                        }
+                                        style={{ width: `${incSharePct}%`, transformOrigin: "left center" }}
+                                        className="h-full bg-accent-emerald"
+                                      />
+                                    ) : null}
+                                    {expSharePct > 0 ? (
+                                      <motion.span
+                                        key={`exp-${monthKey}`}
+                                        initial={enabled ? { scaleX: 0 } : false}
+                                        animate={{ scaleX: 1 }}
+                                        transition={
+                                          enabled
+                                            ? {
+                                              ...SPRINGS.smooth,
+                                              delay: microBarDelay + MOTION.stagger.microBarStep,
+                                            }
+                                            : INSTANT_TRANSITION
+                                        }
+                                        style={{ width: `${expSharePct}%`, transformOrigin: "left center" }}
+                                        className="h-full bg-accent-rose"
+                                      />
+                                    ) : null}
+                                  </div>
+                                ) : null}
+                                {isNetOutlier ? (
+                                  <span
+                                    data-outlier-underline="true"
+                                    title="Outlier day: |net| above monthly median"
+                                    className="mt-0.5 block h-[2px] w-full rounded-full bg-accent-rose"
+                                    aria-hidden="true"
+                                  />
+                                ) : null}
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-[var(--ea-ink-muted)]">—</span>
+                            )}
+                          </motion.button>
+                        );
+                      });
+                    })()}
+                    {trailingNextCells.map((nextIso) => (
+                      <div
+                        key={`next-${nextIso}`}
+                        aria-hidden="true"
+                        data-calendar-adjacent="next"
+                        className="min-h-[84px] rounded-[var(--radius-control)] border border-[var(--ea-border)]/50 bg-[var(--ea-surface-sunken)]/45 p-2 opacity-45 pointer-events-none select-none flex flex-col justify-between"
+                      >
+                        <span className="text-xs font-semibold tabular-nums text-[var(--ea-ink-muted)]">
+                          {Number(nextIso.slice(-2))}
+                        </span>
+                      </div>
+                    ))}
                   </motion.div>
                 </AnimatePresence>
               </div>
@@ -539,7 +717,7 @@ export default function MyMonthPage() {
             </div>
           </PageSection>
         </>
-      )}
+      </SurfaceState>
 
       {/* Shared-Layout Expanding Day Drawer */}
       <AnimatePresence>
@@ -553,13 +731,27 @@ export default function MyMonthPage() {
             <motion.div
               initial={enabled ? { opacity: 0 } : false}
               animate={{ opacity: 1 }}
-              exit={enabled ? { opacity: 0 } : { opacity: 0 }}
-              transition={enabled ? { duration: 0.18 } : INSTANT_TRANSITION}
+              exit={
+                enabled
+                  ? {
+                    opacity: 0,
+                    transition: { duration: MOTION.durations.exitFeedback, ease: MOTION.easings.standard },
+                  }
+                  : { opacity: 0 }
+              }
+              transition={
+                enabled
+                  ? { duration: MOTION.durations.backdrop, ease: MOTION.easings.standard }
+                  : INSTANT_TRANSITION
+              }
               onClick={() => {
                 setSelectedDay(null);
                 setEditingId(null);
               }}
-              className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
+              className={cn(
+                "fixed inset-0 bg-[var(--ea-scrim)]",
+                enabled && "backdrop-blur-[5px]"
+              )}
             />
 
             <motion.div
@@ -579,17 +771,17 @@ export default function MyMonthPage() {
                     Create, edit, duplicate, or delete entries without leaving My Month.
                   </p>
                 </div>
-                <button
-                  type="button"
+                <IconButton
+                  label="Close day detail"
+                  tooltipSide="bottom"
                   onClick={() => {
                     setSelectedDay(null);
                     setEditingId(null);
                   }}
-                  aria-label="Close day detail"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                  className="h-9 w-9 shrink-0 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
                 >
                   <AppIcon name="close" size={20} />
-                </button>
+                </IconButton>
               </div>
 
               <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 space-y-3">
@@ -632,7 +824,12 @@ export default function MyMonthPage() {
                   />
                 </div>
                 <div className="flex justify-end">
-                  <Button size="sm" onClick={handleAddForDay} leftIcon={<AppIcon name="add" size={20} />}>
+                  <Button
+                    size="sm"
+                    loading={addingDay}
+                    onClick={handleAddForDay}
+                    leftIcon={<AppIcon name="add" size={20} />}
+                  >
                     Save Entry
                   </Button>
                 </div>
@@ -687,7 +884,11 @@ export default function MyMonthPage() {
                           <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>
                             Cancel
                           </Button>
-                          <Button size="sm" onClick={() => handleSaveEdit(tx.id)}>
+                          <Button
+                            size="sm"
+                            loading={savingEditId === tx.id}
+                            onClick={() => handleSaveEdit(tx.id)}
+                          >
                             Update
                           </Button>
                         </div>
@@ -716,30 +917,29 @@ export default function MyMonthPage() {
                             {tx.type === "earning" ? "+" : "−"}
                             <Money value={tx.amountMajor} currency={tx.currency} />
                           </span>
-                          <button
-                            type="button"
+                          <IconButton
+                            label="Edit transaction"
                             onClick={() => beginEdit(tx)}
-                            aria-label="Edit transaction"
-                            className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] cursor-pointer"
+                            className="h-8 w-8 text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)]"
                           >
                             <AppIcon name="edit" size={20} />
-                          </button>
-                          <button
-                            type="button"
+                          </IconButton>
+                          <IconButton
+                            label="Duplicate transaction"
+                            loading={busyTxId === tx.id}
                             onClick={() => handleDuplicate(tx)}
-                            aria-label="Duplicate transaction"
-                            className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-emerald-text)] cursor-pointer"
+                            className="h-8 w-8 text-[var(--ea-ink-muted)] hover:text-[var(--ea-emerald-text)]"
                           >
                             <AppIcon name="content_copy" size={20} />
-                          </button>
-                          <button
-                            type="button"
+                          </IconButton>
+                          <IconButton
+                            label="Delete transaction"
+                            loading={busyTxId === tx.id}
                             onClick={() => handleDelete(tx.id)}
-                            aria-label="Delete transaction"
-                            className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] cursor-pointer"
+                            className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                           >
                             <AppIcon name="delete" size={20} />
-                          </button>
+                          </IconButton>
                         </div>
                       </div>
                     )

@@ -130,6 +130,65 @@ export function computePercentDelta(current: number, previous: number): number {
   return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
 }
 
+export type DeltaMetricKind = "income" | "expense" | "savings" | "networth";
+
+export interface DeltaSemanticsResult {
+  tone: "emerald" | "amber" | "rose" | "neutral";
+  arrow: "trending_up" | "trending_down" | "arrow_forward";
+  title: string;
+  formattedPct: string;
+}
+
+const METRIC_NOUNS: Record<DeltaMetricKind, { label: string; riseNoun: string; fallNoun: string }> = {
+  income: { label: "Earnings", riseNoun: "Earnings rose", fallNoun: "Earnings fell" },
+  expense: { label: "Spending", riseNoun: "Spending rose", fallNoun: "Spending fell" },
+  savings: { label: "Net savings", riseNoun: "Net savings rose", fallNoun: "Net savings fell" },
+  networth: { label: "Net worth", riseNoun: "Net worth rose", fallNoun: "Net worth fell" },
+};
+
+/**
+ * Shared semantic mapping for directional % badges across every KPI card and tooltip.
+ * Color always encodes GOOD/BAD financial impact (e.g. falling expenses -> emerald + down arrow + clear title),
+ * while material-neutral changes within +-2% render amber.
+ */
+export function deltaSemantics(
+  metric: DeltaMetricKind,
+  pct: number,
+  comparisonLabel = "previous period"
+): DeltaSemanticsResult {
+  const safePct = Number.isFinite(pct) ? Math.round(pct * 10) / 10 : 0;
+  const absPct = Math.abs(safePct);
+  const formattedPct = `${safePct > 0 ? "+" : safePct < 0 ? "-" : ""}${absPct}%`;
+  const arrow: DeltaSemanticsResult["arrow"] =
+    safePct > 0 ? "trending_up" : safePct < 0 ? "trending_down" : "arrow_forward";
+
+  const copy = METRIC_NOUNS[metric];
+  if (absPct <= 2) {
+    return {
+      tone: "amber",
+      arrow,
+      formattedPct,
+      title: `${copy.label} stayed within ±2% vs ${comparisonLabel}`,
+    };
+  }
+
+  if (metric === "expense") {
+    return {
+      tone: safePct < 0 ? "emerald" : "rose",
+      arrow,
+      formattedPct,
+      title: `${safePct < 0 ? copy.fallNoun : copy.riseNoun} ${absPct}% vs ${comparisonLabel}`,
+    };
+  }
+
+  return {
+    tone: safePct > 0 ? "emerald" : "rose",
+    arrow,
+    formattedPct,
+    title: `${safePct > 0 ? copy.riseNoun : copy.fallNoun} ${absPct}% vs ${comparisonLabel}`,
+  };
+}
+
 export type FireMode = "lean" | "regular" | "fat";
 
 export function calculateFireProjection(input: {
@@ -202,32 +261,56 @@ export function simulateWhatIfYear(input: {
   extraMonthlySavings: number;
   oneTimeEvent: number;
 }) {
-  const baseSurplus = input.monthlyIncome - input.monthlyExpense;
-  const adjustedIncome = input.monthlyIncome * (1 + input.incomeDeltaPct / 100);
-  const discretionarySlice = input.monthlyExpense * 0.45;
-  const fixedSlice = input.monthlyExpense * 0.55;
-  const avgDiscretionaryShift =
-    (input.diningDeltaPct + input.transportDeltaPct + input.shoppingDeltaPct) / 300;
-  const adjustedExpense = fixedSlice + discretionarySlice * (1 + avgDiscretionaryShift);
-  const simulatedSurplus = adjustedIncome - adjustedExpense + input.extraMonthlySavings;
+  const baseNetWorthCents = Math.round(input.baseNetWorth * 100);
+  const monthlyIncomeCents = Math.round(input.monthlyIncome * 100);
+  const monthlyExpenseCents = Math.round(input.monthlyExpense * 100);
+  const extraMonthlySavingsCents = Math.round(input.extraMonthlySavings * 100);
+  const oneTimeEventCents = Math.round(input.oneTimeEvent * 100);
+
+  const baseSurplusCents = monthlyIncomeCents - monthlyExpenseCents;
+
+  const isZeroScenario =
+    input.incomeDeltaPct === 0 &&
+    input.diningDeltaPct === 0 &&
+    input.transportDeltaPct === 0 &&
+    input.shoppingDeltaPct === 0 &&
+    extraMonthlySavingsCents === 0 &&
+    oneTimeEventCents === 0;
+
+  let simulatedSurplusCents = baseSurplusCents;
+  if (!isZeroScenario) {
+    const adjustedIncomeCents = Math.round(monthlyIncomeCents * (1 + input.incomeDeltaPct / 100));
+    const discretionaryCents = Math.round(monthlyExpenseCents * 0.45);
+    const fixedCents = monthlyExpenseCents - discretionaryCents;
+    const avgDiscretionaryShift =
+      (input.diningDeltaPct + input.transportDeltaPct + input.shoppingDeltaPct) / 300;
+    const adjustedExpenseCents =
+      fixedCents + Math.round(discretionaryCents * (1 + avgDiscretionaryShift));
+    simulatedSurplusCents = adjustedIncomeCents - adjustedExpenseCents + extraMonthlySavingsCents;
+  }
 
   const months = Array.from({ length: 13 }, (_, monthIndex) => {
-    const baseline = input.baseNetWorth + baseSurplus * monthIndex;
-    const simulated =
-      input.baseNetWorth +
-      (monthIndex > 0 ? input.oneTimeEvent : 0) +
-      simulatedSurplus * monthIndex;
+    const baselineCents = baseNetWorthCents + baseSurplusCents * monthIndex;
+    const simulatedCents = isZeroScenario
+      ? baselineCents
+      : baseNetWorthCents +
+        (monthIndex > 0 ? oneTimeEventCents : 0) +
+        simulatedSurplusCents * monthIndex;
     return {
       month: `M${monthIndex}`,
-      baseline: Math.round(baseline),
-      simulated: Math.round(simulated),
+      baseline: Math.round(baselineCents / 100),
+      simulated: Math.round(simulatedCents / 100),
     };
   });
 
   return {
-    baseSurplus: Math.round(baseSurplus),
-    simulatedSurplus: Math.round(simulatedSurplus),
-    projected12MDelta: Math.round(months[12].simulated - months[12].baseline),
+    baseSurplus: Math.round(baseSurplusCents / 100),
+    simulatedSurplus: isZeroScenario
+      ? Math.round(baseSurplusCents / 100)
+      : Math.round(simulatedSurplusCents / 100),
+    projected12MDelta: isZeroScenario
+      ? 0
+      : Math.round((months[12].simulated - months[12].baseline)),
     months,
   };
 }

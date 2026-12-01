@@ -2,6 +2,19 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ============================================================================
+ * EasyAssets Design Language Architecture — Calm Precision (see docs/design-language.md)
+ * - Hierarchy Law: 1 hero band (2-3x weight) per page; mixed spans (8/4, 7/5, 6/3/3);
+ *   no adjacent uniform card grids (sole exception: Dashboard 3-up compact KPI strip).
+ * - Typography: Outfit headings (H1 24px/-0.02em, Hero 32-40px tabular + --font-bengali),
+ *   Geist body, Playfair italic strictly <=3 words on landing / + My Month month-word ONLY.
+ * - Eyebrows: ONE invariant style (.ea-eyebrow: 11px, uppercase, 0.14em tracking, 600 weight).
+ * - Surfaces & Radii: App surfaces <= L2 (ea-surface / ea-surface-sunken); L3 glass for
+ *   hero/topbar/command palette/modals; .ea-noise strictly landing Hero + Final CTA;
+ *   token radii only (--ea-radius-sm/md/lg, --radius-control/card/pill).
+ * - Iconography: Heroicons outline 1.5px stroke via AppIcon (16/20/24); 28px muted chips inside app.
+ * ============================================================================ */
+
 @theme inline {
   /* Core typefaces — Noto Sans Bengali is explicitly bound via --font-bengali
      for Bangla copy, Bengali numerals (০১২৩), and the U+09F3 Taka glyph (৳). */
@@ -11,22 +24,33 @@
   --font-playfair: var(--font-playfair), "Playfair Display", Georgia, serif;
 
   /* Modular Typographic Scale Tokens */
-  --text-display: 3.75rem;    --text-display--line-height: 1.05;   --text-display--letter-spacing: -0.03em;
-  --text-title:   2rem;       --text-title--line-height: 1.15;     --text-title--letter-spacing: -0.02em;
-  --text-heading: 1.25rem;    --text-heading--line-height: 1.3;    --text-heading--letter-spacing: -0.01em;
-  --text-subheading: 1rem;    --text-subheading--line-height: 1.45;
-  --text-body:    0.9375rem;  --text-body--line-height: 1.6;
-  --text-small:   0.8125rem;  --text-small--line-height: 1.5;
-  --text-micro:   0.6875rem;  --text-micro--line-height: 1.4;    --text-micro--letter-spacing: 0.06em;
+  --text-display: 3.75rem;
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.03em;
+  --text-title: 2rem;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.02em;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--letter-spacing: -0.01em;
+  --text-subheading: 1rem;
+  --text-subheading--line-height: 1.45;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.6;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.5;
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1.4;
+  --text-micro--letter-spacing: 0.14em;
 
   /* 4px-Base Spacing Ramp */
-  --space-1:  0.25rem;
-  --space-2:  0.5rem;
-  --space-3:  0.75rem;
-  --space-4:  1rem;
-  --space-5:  1.25rem;
-  --space-6:  1.5rem;
-  --space-8:  2rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
   --space-10: 2.5rem;
   --space-12: 3rem;
 
@@ -71,10 +95,17 @@
   --shadow-soft: 0 1px 2px rgba(10, 14, 27, 0.03);
   --shadow-elevated: 0 18px 44px -16px rgba(10, 14, 27, 0.18), 0 2px 6px rgba(10, 14, 27, 0.05);
   --duration-fast: 120ms;
-  --duration-small: 200ms;
+  --duration-focus: 140ms;
+  --duration-hover: 160ms;
+  --duration-small: 180ms;
+  --duration-backdrop: 200ms;
+  --duration-standard: 240ms;
   --duration-base: 280ms;
+  --duration-fx: 300ms;
   --duration-slow: 400ms;
-  --duration-hero: 560ms;
+  --duration-hero: 520ms;
+  --duration-tint: 600ms;
+  --duration-draw: 900ms;
 }
 
 :root {
@@ -104,7 +135,8 @@
   --ea-primary-glow: 0 6px 20px -6px rgba(19, 109, 236, 0.55);
   --ea-rose-glow: 0 6px 20px -6px rgba(255, 42, 95, 0.42);
   --ea-scrim: rgba(6, 10, 20, 0.55);
-  --ea-glass: rgba(255, 255, 255, 0.84);
+  --ea-glass: rgba(255, 255, 255, 0.96);
+  --ea-topbar-bg: rgba(255, 255, 255, 0.97);
   --ea-hero-wash: linear-gradient(135deg, rgba(19, 109, 236, 0.065) 0%, rgba(16, 185, 129, 0.035) 55%, transparent 100%);
 
   /* Elevation Discipline: shadows reserved strictly for hero cards & overlays */
@@ -130,20 +162,20 @@
   --ea-text-body: var(--text-body);
   --ea-text-caption: var(--text-micro);
 
-  /* Data & Chart Tokens (10-Color Perceptually Ordered OKLCH Palette >= 3:1 both modes) */
+  /* Data & Chart Tokens (10-Color Perceptually Ordered OKLCH Palette >= 4.5:1 light / dark) */
   --ea-grid-line: rgba(11, 18, 33, 0.08);
   --ea-graph-start: var(--color-primary);
   --ea-graph-end: var(--color-accent-emerald);
-  --ea-chart-1: oklch(0.56 0.19 256);
-  --ea-chart-2: oklch(0.60 0.095 218);
-  --ea-chart-3: oklch(0.59 0.10 188);
-  --ea-chart-4: oklch(0.59 0.13 158);
-  --ea-chart-5: oklch(0.60 0.13 124);
-  --ea-chart-6: oklch(0.62 0.12 74);
-  --ea-chart-7: oklch(0.60 0.16 38);
-  --ea-chart-8: oklch(0.57 0.19 12);
-  --ea-chart-9: oklch(0.57 0.18 316);
-  --ea-chart-10: oklch(0.56 0.17 280);
+  --ea-chart-1: oklch(0.50 0.19 256);
+  --ea-chart-2: oklch(0.52 0.11 218);
+  --ea-chart-3: oklch(0.51 0.11 188);
+  --ea-chart-4: oklch(0.51 0.14 158);
+  --ea-chart-5: oklch(0.52 0.14 124);
+  --ea-chart-6: oklch(0.53 0.13 74);
+  --ea-chart-7: oklch(0.52 0.17 38);
+  --ea-chart-8: oklch(0.51 0.20 12);
+  --ea-chart-9: oklch(0.51 0.19 316);
+  --ea-chart-10: oklch(0.50 0.18 280);
   --ea-chart-sky: var(--ea-chart-2);
   --ea-chart-violet: var(--ea-chart-9);
   --ea-snapshot-edge: oklch(0.24 0.05 245);
@@ -172,7 +204,8 @@ html.dark {
   --ea-amber-text: #FBBF24;
   --ea-rose-text: #FF6B8E;
 
-  --ea-glass: rgba(16, 22, 42, 0.78);
+  --ea-glass: rgba(16, 22, 42, 0.94);
+  --ea-topbar-bg: rgba(16, 22, 42, 0.95);
   --ea-hero-wash: linear-gradient(135deg, rgba(19, 109, 236, 0.12) 0%, rgba(16, 185, 129, 0.05) 55%, transparent 100%);
 
   /* Elevation Discipline (Dark) */
@@ -187,6 +220,16 @@ html.dark {
   --ea-grid-line: rgba(255, 255, 255, 0.08);
   --ea-graph-start: var(--ea-chart-2);
   --ea-graph-end: var(--color-accent-emerald);
+  --ea-chart-1: oklch(0.72 0.17 256);
+  --ea-chart-2: oklch(0.74 0.11 218);
+  --ea-chart-3: oklch(0.74 0.12 188);
+  --ea-chart-4: oklch(0.74 0.15 158);
+  --ea-chart-5: oklch(0.75 0.14 124);
+  --ea-chart-6: oklch(0.76 0.13 74);
+  --ea-chart-7: oklch(0.74 0.16 38);
+  --ea-chart-8: oklch(0.72 0.19 12);
+  --ea-chart-9: oklch(0.72 0.18 316);
+  --ea-chart-10: oklch(0.71 0.17 280);
   color-scheme: dark;
 }
 
@@ -270,6 +313,16 @@ html.dark {
     position: relative;
     top: 0.02em;
   }
+
+  .recharts-surface text,
+  .ea-chart-svg text {
+    font-family: var(--font-sans);
+  }
+
+  .ea-svg-taka {
+    font-family: var(--font-bengali), var(--font-sans);
+    font-size: 0.94em;
+  }
 }
 
 /* First-class Bangla Typography (expanded line height, native Bengali script metrics, zero broken tracking) */
@@ -315,8 +368,8 @@ html[lang="bn"] [class*="tracking-"] {
 .ea-eyebrow {
   font-size: var(--text-micro);
   line-height: 1.4;
-  letter-spacing: 0.06em;
-  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-weight: 600;
   text-transform: uppercase;
 }
 
@@ -367,12 +420,37 @@ html[lang="bn"] [class*="tracking-"] {
 /* Subtle border/background responsiveness reserved for structural interactive controls; tactile spring physics lives in motion-primitives. */
 .ea-interactive {
   transition:
-    border-color 180ms cubic-bezier(0.2, 0, 0, 1),
-    background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+    border-color var(--duration-small) cubic-bezier(0.2, 0, 0, 1),
+    background-color var(--duration-small) cubic-bezier(0.2, 0, 0, 1);
 }
 
 .ea-interactive:hover {
   border-color: var(--ea-border-interactive);
+}
+
+/* Compositor-safe animated focus-visible ring (opacity-only fade over a static shadow ring). */
+.ea-focus-outline {
+  position: relative;
+}
+
+.ea-focus-outline::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: var(--ea-focus-ring);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-focus) cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ea-focus-outline:focus-visible {
+  outline: none;
+}
+
+.ea-focus-outline:focus-visible::after,
+.ea-focus-outline:focus-within::after {
+  opacity: 1;
 }
 
 .ea-text-gradient {
@@ -399,13 +477,20 @@ html[lang="bn"] [class*="tracking-"] {
   z-index: 1;
 }
 
-/* Optional primary CTA sheen hover sweep */
+/* Optional primary CTA sheen hover sweep (clipped on inner overlay so focus ring never clips) */
 .ea-btn-sheen {
   position: relative;
-  overflow: hidden;
 }
 
-.ea-btn-sheen::after {
+.ea-btn-sheen-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.ea-btn-sheen-layer::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -415,11 +500,11 @@ html[lang="bn"] [class*="tracking-"] {
       rgba(255, 255, 255, 0.24) 50%,
       transparent 100%);
   transform: translateX(-140%);
-  transition: transform 600ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform var(--duration-tint) cubic-bezier(0.2, 0, 0, 1);
   pointer-events: none;
 }
 
-.ea-btn-sheen:hover:not(:disabled)::after {
+.ea-btn-sheen:hover:not(:disabled) .ea-btn-sheen-layer::after {
   transform: translateX(240%);
 }
 
@@ -471,7 +556,7 @@ html:not(.dark) .ea-skeleton::after {
 .ea-theme-fade,
 .ea-theme-fade * {
   transition-property: background-color, border-color, color;
-  transition-duration: 280ms;
+  transition-duration: var(--duration-base);
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -493,8 +578,8 @@ html:not(.dark) .ea-skeleton::after {
 /* Sonner toast decelerate-with-overshoot slide-in from bottom-right */
 [data-sonner-toaster] [data-sonner-toast] {
   transition:
-    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 200ms cubic-bezier(0.05, 0.7, 0.1, 1);
+    transform var(--duration-standard) cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity var(--duration-backdrop) cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
 @keyframes ea-heatmap-cell-in {
@@ -502,6 +587,7 @@ html:not(.dark) .ea-skeleton::after {
     opacity: 0;
     transform: scale(0.75);
   }
+
   100% {
     opacity: 1;
     transform: scale(1);
@@ -513,38 +599,158 @@ html:not(.dark) .ea-skeleton::after {
     opacity: 0.7;
     transform: scale(1);
   }
+
   45% {
     opacity: 1;
     transform: scale(1.22);
   }
+
   100% {
     opacity: 1;
     transform: scale(1);
   }
 }
 
+@keyframes ea-heatmap-grid-reveal {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.ea-heatmap-grid-enter {
+  animation: ea-heatmap-grid-reveal var(--duration-hero) cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
 .ea-heatmap-cell-enter {
-  animation: ea-heatmap-cell-in 260ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: ea-heatmap-cell-in var(--duration-standard) cubic-bezier(0.2, 0, 0, 1) backwards;
 }
 
 .ea-heatmap-cell-ripple {
-  animation: ea-heatmap-ripple 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: ea-heatmap-ripple var(--duration-slow) cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+@keyframes ea-recharts-clip-reveal {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes ea-recharts-area-fade {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ea-sankey-dash {
+  0% {
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes ea-row-flash-pulse {
+  0% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.ea-row-flash-bar {
+  animation: ea-row-flash-pulse var(--duration-tint) cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+.ea-chart-drawing .recharts-area-curve[stroke-dasharray],
+.ea-chart-drawing .recharts-line-curve[stroke-dasharray] {
+  animation: ea-recharts-clip-reveal var(--duration-draw) cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
+.ea-chart-drawing .recharts-area-area {
+  animation: ea-recharts-area-fade var(--duration-slow) cubic-bezier(0.2, 0, 0, 1) var(--duration-draw) backwards;
+}
+
+.ea-sankey-flow-trace {
+  animation: ea-sankey-dash 7.5s linear infinite;
+}
+
+.ea-hm-scope[data-hm-series="expense"] {
+  --ea-hm-accent: var(--color-accent-rose);
+}
+
+.ea-hm-scope[data-hm-series="earning"] {
+  --ea-hm-accent: var(--color-accent-emerald);
+}
+
+.ea-hm-cell[data-lvl="0"] {
+  background-color: var(--ea-surface-2);
+  border: 1px solid var(--ea-border);
+}
+
+.ea-hm-cell[data-lvl="1"] {
+  background-color: color-mix(in oklab, var(--ea-hm-accent) 20%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ea-hm-accent) 25%, transparent);
+}
+
+.ea-hm-cell[data-lvl="2"] {
+  background-color: color-mix(in oklab, var(--ea-hm-accent) 40%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ea-hm-accent) 45%, transparent);
+}
+
+.ea-hm-cell[data-lvl="3"] {
+  background-color: color-mix(in oklab, var(--ea-hm-accent) 60%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ea-hm-accent) 65%, transparent);
+}
+
+.ea-hm-cell[data-lvl="4"] {
+  background-color: color-mix(in oklab, var(--ea-hm-accent) 80%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ea-hm-accent) 85%, transparent);
+}
+
+.ea-hm-cell[data-lvl="5"] {
+  background-color: var(--ea-hm-accent);
+  border: 1px solid var(--ea-hm-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
 
   .ea-aurora,
-  .ea-skeleton::after {
+  .ea-skeleton::after,
+  .ea-chart-drawing .recharts-area-curve,
+  .ea-chart-drawing .recharts-line-curve,
+  .ea-chart-drawing .recharts-area-area,
+  .ea-sankey-flow-trace {
     animation: none !important;
+    clip-path: none !important;
   }
 
-  .ea-btn-sheen::after {
+  .ea-btn-sheen-layer::after {
     display: none !important;
   }
 
+  .ea-heatmap-grid-enter,
   .ea-heatmap-cell-enter,
   .ea-heatmap-cell-ripple {
     animation: none !important;
+    clip-path: none !important;
   }
 
   *,
@@ -564,8 +770,8 @@ html[data-motion="off"] .ea-skeleton::after {
   animation: none !important;
 }
 
-html[data-motion="reduced"] .ea-btn-sheen::after,
-html[data-motion="off"] .ea-btn-sheen::after {
+html[data-motion="reduced"] .ea-btn-sheen-layer::after,
+html[data-motion="off"] .ea-btn-sheen-layer::after {
   display: none !important;
 }
 
@@ -578,9 +784,12 @@ html[data-motion="off"] *::after {
   scroll-behavior: auto !important;
 }
 
+html[data-motion="reduced"] .ea-heatmap-grid-enter,
 html[data-motion="reduced"] .ea-heatmap-cell-enter,
 html[data-motion="reduced"] .ea-heatmap-cell-ripple,
+html[data-motion="off"] .ea-heatmap-grid-enter,
 html[data-motion="off"] .ea-heatmap-cell-enter,
 html[data-motion="off"] .ea-heatmap-cell-ripple {
   animation: none !important;
+  clip-path: none !important;
 }

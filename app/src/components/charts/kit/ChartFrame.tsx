@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { EmptyIllustrationKind } from "@/components/illustrations";
 import { MaterialIcon } from "@/components/ui/Icon";
@@ -74,6 +74,7 @@ export function ChartFrame({
   className,
 }: ChartFrameProps) {
   const [showTable, setShowTable] = useState(false);
+  const tableId = useId();
   const plotHeight = height ?? CHART_HEIGHTS[size];
 
   const status: "loading" | "error" | "empty" | "ready" = loading
@@ -111,7 +112,7 @@ export function ChartFrame({
                 type="button"
                 onClick={() => setShowTable((prev) => !prev)}
                 aria-expanded={showTable}
-                className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/70 px-2.5 text-[11px] font-semibold text-[var(--ea-ink-secondary)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
+                className="ea-focus-outline inline-flex h-7 items-center gap-1 rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/70 px-2.5 text-[11px] font-semibold text-[var(--ea-ink-secondary)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
               >
                 <MaterialIcon name="table_chart" size={20} className="!text-[14px] !w-3.5 !h-3.5" />
                 <span>{showTable ? "Chart view" : "Table"}</span>
@@ -165,14 +166,21 @@ export function ChartFrame({
           </table>
         </div>
       ) : (
-        <div className="w-full min-w-0" style={{ minHeight: plotHeight }}>
+        <div
+          role="img"
+          aria-label={ariaLabel || title || "Financial visualization"}
+          aria-details={dataTable ? tableId : undefined}
+          tabIndex={0}
+          className="w-full min-w-0 rounded-[var(--ea-radius-md)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
+          style={{ minHeight: plotHeight }}
+        >
           {children}
         </div>
       )}
 
       {/* Always keep screen-reader accessible table fallback inside a block sr-only wrapper so display:table never widens mobile layout */}
       {status === "ready" && !showTable && dataTable ? (
-        <div className="sr-only">
+        <div id={tableId} className="sr-only">
           <table>
             <caption>{dataTable.caption}</caption>
             <thead>

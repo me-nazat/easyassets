@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { motion, type Transition } from "framer-motion";
 import { CHART_DURATIONS, CHART_EASE } from "@/lib/chart-motion";
-import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface IllustrationProps {
@@ -23,9 +23,9 @@ export interface IllustrationProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<IllustrationProps["size"]>, string> = {
-  sm: "h-[88px] w-[126px]",
-  md: "h-[112px] w-[160px]",
-  lg: "h-[144px] w-[206px]",
+  sm: "h-[70px] w-[100px]",
+  md: "h-[84px] w-[120px]",
+  lg: "h-[84px] w-[120px]",
 };
 
 const ACCENT_TOKENS: Record<NonNullable<IllustrationProps["accent"]>, string> = {
@@ -57,12 +57,12 @@ export function Illustration({
     const delay = Math.min(index, 12) * CHART_DURATIONS.illustrationStaggerSec;
     return {
       pathLength: {
-        duration: 0.54,
+        duration: MOTION.durations.hero,
         delay,
         ease: CHART_EASE,
       },
       opacity: {
-        duration: 0.24,
+        duration: MOTION.durations.standard,
         delay,
         ease: CHART_EASE,
       },

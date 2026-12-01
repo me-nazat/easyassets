@@ -4,11 +4,11 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
+import { MOTION } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -18,7 +18,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface TaxItem {
@@ -35,6 +35,7 @@ export default function TaxCenterPage() {
   const [open, setOpen] = useState(false);
   const [deductionCategory, setDeductionCategory] = useState("DPS / Savings Rebate");
   const [amount, setAmount] = useState("");
+  const [savingTax, setSavingTax] = useState(false);
 
   const { data, isLoading, error, mutate } = useSWR<{ deductions: TaxItem[] }>(
     user ? "/api/tax" : null
@@ -46,19 +47,25 @@ export default function TaxCenterPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/tax", {
-      method: "POST",
-      body: JSON.stringify({
-        taxYear: new Date().getFullYear(),
-        deductionCategory,
-        amount: Number(amount),
-        currency,
-      }),
-    });
-    toast.success("Tax deduction logged");
-    setAmount("");
-    setOpen(false);
-    mutate();
+    if (savingTax) return;
+    setSavingTax(true);
+    try {
+      await apiFetch("/api/tax", {
+        method: "POST",
+        body: JSON.stringify({
+          taxYear: new Date().getFullYear(),
+          deductionCategory,
+          amount: Number(amount),
+          currency,
+        }),
+      });
+      toast.success("Tax deduction logged");
+      setAmount("");
+      setOpen(false);
+      mutate();
+    } finally {
+      setSavingTax(false);
+    }
   }
 
   return (
@@ -67,7 +74,7 @@ export default function TaxCenterPage() {
         <PageHeader
           eyebrow="Compliance"
           title="Tax Center & Rebate Queue"
-          subtitle="Track deductible investments, charitable rebates, and export tax-ready schedules."
+          subtitle="Log deductible investments and rebates for instant schedule exports."
           actions={
             <div className="flex flex-wrap gap-2">
               <a href="/api/export?format=pdf">
@@ -104,23 +111,21 @@ export default function TaxCenterPage() {
         </div>
 
         <div className="lg:col-span-7">
-          {isLoading && !data ? (
-            <Skeleton className="h-44 w-full rounded-[var(--ea-radius-lg)]" />
-          ) : error ? (
-            <SurfaceErrorState
-              message={error instanceof Error ? error.message : "Could not load tax deductions"}
-              onRetry={() => void mutate()}
-            />
-          ) : deductions.length === 0 ? (
-            <EmptyState
-              illustration="tax"
-              icon={<MaterialIcon name="percent" size={24} />}
-              title="No tax deductions logged"
-              description="Record eligible rebates, DPS contributions, or business expenses."
-              actionLabel="Add Deduction"
-              onAction={() => setOpen(true)}
-            />
-          ) : (
+          <SurfaceState
+            loading={isLoading && !data}
+            error={error}
+            isEmpty={deductions.length === 0}
+            onRetry={() => void mutate()}
+            skeleton={<Skeleton className="h-44 w-full rounded-[var(--ea-radius-lg)]" />}
+            emptyProps={{
+              illustration: "tax",
+              icon: <MaterialIcon name="percent" size={24} />,
+              title: "No tax deductions logged",
+              description: "Record eligible rebates, DPS contributions, or business expenses.",
+              actionLabel: "Add Deduction",
+              onAction: () => setOpen(true),
+            }}
+          >
             <Card className="divide-y divide-[var(--ea-border)]">
               <CardHeader
                 eyebrow="Rebates"
@@ -129,7 +134,7 @@ export default function TaxCenterPage() {
                 className="pb-3"
               />
               {deductions.map((d, idx) => (
-                <MotionListItem key={d.id} index={idx} stagger={0.04}>
+                <MotionListItem key={d.id} index={idx} stagger={MOTION.stagger.divergingBar}>
                   <div className="flex items-center justify-between py-3 text-sm">
                     <div>
                       <p className="font-semibold text-[var(--ea-ink)]">{d.deductionCategory}</p>
@@ -147,7 +152,7 @@ export default function TaxCenterPage() {
                 </MotionListItem>
               ))}
             </Card>
-          )}
+          </SurfaceState>
         </div>
       </PageSection>
 
@@ -157,7 +162,7 @@ export default function TaxCenterPage() {
           <Input label="Amount" type="number" step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit">Save</Button>
+            <Button type="submit" loading={savingTax}>Save</Button>
           </div>
         </form>
       </Modal>

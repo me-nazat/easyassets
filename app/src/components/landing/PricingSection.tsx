@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CheckIcon } from "@heroicons/react/24/outline";
-import { useApp } from "@/contexts/AppContext";
+import { useAppCore } from "@/contexts/AppContext";
 import { cn } from "@/lib/utils";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
@@ -93,7 +93,7 @@ export function PricingSection({
 }: {
   userSignedIn: boolean;
 }) {
-  const { t } = useApp();
+  const { t } = useAppCore();
   const [billing, setBilling] = useState<"monthly" | "annual">("annual");
 
   return (
@@ -141,7 +141,7 @@ export function PricingSection({
             <div
               key={tier.id}
               className={cn(
-                "flex flex-col justify-between gap-[var(--space-6)] p-[var(--space-6)] transition-colors",
+                "flex flex-col justify-between gap-[var(--space-6)] p-[var(--space-6)] transition-colors duration-[var(--duration-hover)]",
                 tier.highlighted
                   ? "lg:col-span-5 ea-surface-hero"
                   : tier.id === "core"

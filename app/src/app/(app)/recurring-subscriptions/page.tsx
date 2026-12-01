@@ -6,12 +6,13 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
+import { MOTION } from "@/lib/motion";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
+import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -23,7 +24,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 
@@ -56,7 +57,7 @@ function ServiceGlyph({ name }: { name: string }) {
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
   return (
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-accent-emerald/20 font-heading text-xs font-extrabold text-primary border border-primary/20">
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-primary/10 font-heading text-[11px] font-bold text-[var(--ea-primary-text)] border border-primary/20">
       {letters || "EA"}
     </span>
   );
@@ -74,6 +75,8 @@ export default function RecurringSubscriptionsPage() {
   const [frequency, setFrequency] = useState<"weekly" | "monthly" | "yearly">("monthly");
   const [nextDate, setNextDate] = useState(toIsoDate());
   const [mountedNow, setMountedNow] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -149,24 +152,30 @@ export default function RecurringSubscriptionsPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/recurring", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        kind: "subscription",
-        type: "expense",
-        amount: Number(amount),
-        currency: itemCurrency,
-        category,
-        frequency,
-        nextDate,
-      }),
-    });
-    toast.success("Subscription scheduled");
-    setName("");
-    setAmount("");
-    setOpen(false);
-    mutate();
+    if (creating) return;
+    setCreating(true);
+    try {
+      await apiFetch("/api/recurring", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          kind: "subscription",
+          type: "expense",
+          amount: Number(amount),
+          currency: itemCurrency,
+          category,
+          frequency,
+          nextDate,
+        }),
+      });
+      toast.success("Subscription scheduled");
+      setName("");
+      setAmount("");
+      setOpen(false);
+      mutate();
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function handleToggle(item: RecurringItem) {
@@ -187,10 +196,15 @@ export default function RecurringSubscriptionsPage() {
   }
 
   async function handleDelete(item: RecurringItem) {
-    if (!confirm(`Delete recurring item "${item.name}"?`)) return;
-    await apiFetch(`/api/recurring?id=${item.id}`, { method: "DELETE" });
-    toast.success("Removed recurring item");
-    mutate();
+    if (deletingId !== null || !confirm(`Delete recurring item "${item.name}"?`)) return;
+    setDeletingId(item.id);
+    try {
+      await apiFetch(`/api/recurring?id=${item.id}`, { method: "DELETE" });
+      toast.success("Removed recurring item");
+      mutate();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   const analysis = data?.analysis;
@@ -201,7 +215,7 @@ export default function RecurringSubscriptionsPage() {
         <PageHeader
           eyebrow="Commitments"
           title="Subscriptions & Recurring"
-          subtitle="Track upcoming renewals, unused plans, overlapping services, and annualized burn."
+          subtitle="Monitor renewals, spot unused plans, and cut overlapping subscriptions."
           actions={
             <Button size="sm" onClick={() => setOpen(true)} leftIcon={<MaterialIcon name="add" size={20} />}>
               Track Subscription
@@ -248,10 +262,10 @@ export default function RecurringSubscriptionsPage() {
             </span>
             <div className="flex items-baseline gap-3 mt-2">
               <span className="font-heading text-2xl font-bold text-[var(--ea-emerald-text)] tabular-nums">
-                {activeItems.length} Active
+                <AnimatedCounter value={activeItems.length} decimals={0} /> Active
               </span>
               <span className="text-sm font-semibold text-[var(--ea-ink-muted)] tabular-nums">
-                / {pausedItems.length} Paused
+                / <AnimatedCounter value={pausedItems.length} decimals={0} /> Paused
               </span>
             </div>
             <p className="text-xs text-[var(--ea-ink-secondary)] mt-2">
@@ -331,38 +345,44 @@ export default function RecurringSubscriptionsPage() {
         </div>
       </div>
 
-      {isLoading && !data ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load recurring subscriptions"}
-          onRetry={() => void mutate()}
-        />
-      ) : filteredItems.length === 0 ? (
-        <EmptyState
-          illustration="subscriptions"
-          icon={<MaterialIcon name="autorenew" size={24} />}
-          title="No matching subscriptions"
-          description="Track streaming, cloud software, gym memberships, or monthly bills."
-          actionLabel="Add Subscription"
-          onAction={() => setOpen(true)}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={filteredItems.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "subscriptions",
+          icon: <MaterialIcon name="autorenew" size={24} />,
+          title: "No matching subscriptions",
+          description: "Track streaming, cloud software, gym memberships, or monthly bills.",
+          actionLabel: "Add Subscription",
+          onAction: () => setOpen(true),
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
           {filteredItems.map((item, idx) => {
             const subSeries = subHistoryMap.get(item.id);
             const daysUntil =
               mountedNow === null
                 ? null
                 : Math.ceil(
-                    (new Date(`${item.nextDate}T00:00:00Z`).getTime() - mountedNow) / 86_400_000
-                  );
+                  (new Date(`${item.nextDate}T00:00:00Z`).getTime() - mountedNow) / 86_400_000
+                );
+            const span =
+              idx === 0 && filteredItems.length > 1
+                ? "md:col-span-7"
+                : idx === 1
+                  ? "md:col-span-5"
+                  : "md:col-span-6";
             return (
-              <MotionListItem key={item.id} index={idx} stagger={0.045} layout="position">
-                <Card className="space-y-3 h-full">
+              <MotionListItem key={item.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
+                <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-3 h-full">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <ServiceGlyph name={item.name} />
@@ -385,14 +405,14 @@ export default function RecurringSubscriptionsPage() {
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
+                    <IconButton
+                      label="Delete"
+                      loading={deletingId === item.id}
                       onClick={() => void handleDelete(item)}
-                      aria-label="Delete"
-                      className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
+                      className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                     >
                       <MaterialIcon name="delete" size={20} />
-                    </button>
+                    </IconButton>
                   </div>
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--ea-divider)]">
                     <div className="flex items-center gap-3 min-w-0">
@@ -423,7 +443,7 @@ export default function RecurringSubscriptionsPage() {
             );
           })}
         </MotionList>
-      )}
+      </SurfaceState>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Track Recurring Item">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -481,7 +501,7 @@ export default function RecurringSubscriptionsPage() {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Save</Button>
+            <Button type="submit" loading={creating}>Save</Button>
           </div>
         </form>
       </Modal>

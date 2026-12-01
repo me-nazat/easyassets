@@ -1,12 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { formatChartCurrencyTick } from "@/lib/chart-format";
 import { CHART_DURATIONS, CHART_EASE } from "@/lib/chart-motion";
 import { formatCurrency } from "@/lib/currency";
 import { derive24PointSparkline } from "@/lib/diagram-data";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { ChartTooltipCard } from "@/components/charts/kit/ChartTooltip";
 
@@ -27,7 +27,8 @@ export interface SparklineProps {
   showArea?: boolean;
   showEndDot?: boolean;
   showReferenceLine?: boolean;
-  deltaTint?: boolean;
+  deltaTint?: boolean | "auto";
+  invertDelta?: boolean;
   animate?: boolean;
   tooltip?: boolean;
   labels?: ReadonlyArray<string>;
@@ -50,7 +51,8 @@ export function Sparkline({
   showArea = true,
   showEndDot = true,
   showReferenceLine = false,
-  deltaTint = false,
+  deltaTint = true,
+  invertDelta = false,
   animate = true,
   tooltip = false,
   labels,
@@ -82,11 +84,11 @@ export function Sparkline({
   const lastRaw = clean[clean.length - 1];
   const prevRaw = clean[clean.length - 2];
   const firstRaw = clean[0];
-  const netDeltaUp = lastRaw >= firstRaw;
-  const finalStepUp = lastRaw >= prevRaw;
+  const netDeltaUp = invertDelta ? lastRaw <= firstRaw : lastRaw >= firstRaw;
+  const finalStepUp = invertDelta ? lastRaw <= prevRaw : lastRaw >= prevRaw;
 
   const baseColor =
-    tone === "delta"
+    tone === "delta" || deltaTint !== false
       ? netDeltaUp
         ? SPARKLINE_TONE_COLORS.emerald
         : SPARKLINE_TONE_COLORS.rose
@@ -124,8 +126,6 @@ export function Sparkline({
   const avg = clean.reduce((s, v) => s + v, 0) / clean.length;
   const refY = height - padY - ((avg - min) / span) * (height - padY * 2);
 
-  const dataKey = `${clean.length}-${min.toFixed(1)}-${max.toFixed(1)}-${lastPt.y.toFixed(1)}`;
-
   const formatReadout = (v: number) => {
     if (formatValue) return formatValue(v);
     if (currency) return formatCurrency(v, currency, { compact: true });
@@ -142,22 +142,62 @@ export function Sparkline({
             padY -
             ((clean[activeHoverIdx] - min) / span) * (height - padY * 2),
           val: clean[activeHoverIdx],
-          label: labels?.[activeHoverIdx] ?? `Pt ${activeHoverIdx + 1}`,
+          label: labels?.[activeHoverIdx] ?? `Period ${activeHoverIdx + 1}/${clean.length}`,
         }
       : null;
 
   return (
     <span
-      className={cn("relative inline-flex shrink-0 items-center", className)}
+      className={cn(
+        "ea-focus-outline relative inline-flex shrink-0 items-center rounded-[4px]",
+        className
+      )}
+      tabIndex={tooltip ? 0 : undefined}
+      role={tooltip || ariaLabel ? "img" : undefined}
+      aria-label={
+        ariaLabel ??
+        (tooltip
+          ? `Sparkline trend from ${formatReadout(firstRaw)} to ${formatReadout(lastRaw)}`
+          : undefined)
+      }
+      onFocus={
+        tooltip
+          ? () => {
+              setHoveredIdx((prev) => (prev !== null ? prev : clean.length - 1));
+            }
+          : undefined
+      }
+      onBlur={tooltip ? () => setHoveredIdx(null) : undefined}
       onMouseLeave={tooltip ? () => setHoveredIdx(null) : undefined}
+      onKeyDown={
+        tooltip
+          ? (e) => {
+              if (e.key === "ArrowRight") {
+                e.preventDefault();
+                setHoveredIdx((prev) =>
+                  prev === null ? clean.length - 1 : Math.min(clean.length - 1, prev + 1)
+                );
+              } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                setHoveredIdx((prev) => (prev === null ? clean.length - 1 : Math.max(0, prev - 1)));
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                setHoveredIdx(0);
+              } else if (e.key === "End") {
+                e.preventDefault();
+                setHoveredIdx(clean.length - 1);
+              } else if (e.key === "Escape") {
+                setHoveredIdx(null);
+              }
+            }
+          : undefined
+      }
     >
       <svg
         viewBox={`0 0 ${width} ${height}`}
         style={{ width, height }}
         className="overflow-visible shrink-0"
-        role={ariaLabel ? "img" : undefined}
-        aria-label={ariaLabel}
-        aria-hidden={ariaLabel ? undefined : true}
+        aria-hidden="true"
         onMouseMove={
           tooltip
             ? (e) => {
@@ -195,17 +235,19 @@ export function Sparkline({
 
         {showArea ? (
           <motion.path
-            key={`${dataKey}-area`}
             d={areaPath}
             fill={`url(#${areaGradId})`}
-            initial={enabled ? { opacity: 0 } : false}
-            animate={{ opacity: 1 }}
+            initial={enabled ? { d: areaPath, opacity: 0 } : false}
+            animate={{ d: areaPath, opacity: 1 }}
             transition={
               enabled
                 ? {
-                    duration: CHART_DURATIONS.areaDrawSec * 0.5,
-                    delay: CHART_DURATIONS.areaFillDelaySec,
-                    ease: CHART_EASE,
+                    d: { duration: MOTION.durations.chartMorph, ease: CHART_EASE },
+                    opacity: {
+                      duration: CHART_DURATIONS.areaDrawSec * 0.5,
+                      delay: CHART_DURATIONS.areaFillDelaySec,
+                      ease: CHART_EASE,
+                    },
                   }
                 : INSTANT_TRANSITION
             }
@@ -213,20 +255,20 @@ export function Sparkline({
         ) : null}
 
         <motion.path
-          key={`${dataKey}-line`}
           d={linePath}
           fill="none"
           stroke={`url(#${strokeGradId})`}
           strokeWidth="1.65"
           strokeLinecap="round"
           strokeLinejoin="round"
-          initial={enabled ? { pathLength: 0, opacity: 0.45 } : false}
-          animate={{ pathLength: 1, opacity: 1 }}
+          initial={enabled ? { d: linePath, pathLength: 0, opacity: 0.45 } : false}
+          animate={{ d: linePath, pathLength: 1, opacity: 1 }}
           transition={
             enabled
               ? {
+                  d: { duration: MOTION.durations.chartMorph, ease: CHART_EASE },
                   pathLength: { duration: CHART_DURATIONS.areaDrawSec * 0.8, ease: CHART_EASE },
-                  opacity: { duration: 0.18 },
+                  opacity: { duration: MOTION.durations.small },
                 }
               : INSTANT_TRANSITION
           }
@@ -234,20 +276,27 @@ export function Sparkline({
 
         {deltaTint && tailSlice.length >= 2 ? (
           <motion.path
-            key={`${dataKey}-delta`}
             d={tailPath}
             fill="none"
             stroke={finalSegmentColor}
             strokeWidth="1.9"
             strokeLinecap="round"
             strokeLinejoin="round"
-            initial={enabled ? { pathLength: 0, opacity: 0 } : false}
-            animate={{ pathLength: 1, opacity: 1 }}
+            initial={enabled ? { d: tailPath, pathLength: 0, opacity: 0 } : false}
+            animate={{ d: tailPath, pathLength: 1, opacity: 1 }}
             transition={
               enabled
                 ? {
-                    pathLength: { duration: 0.35, delay: 0.42, ease: CHART_EASE },
-                    opacity: { duration: 0.2, delay: 0.42 },
+                    d: { duration: MOTION.durations.chartMorph, ease: CHART_EASE },
+                    pathLength: {
+                      duration: MOTION.durations.large,
+                      delay: MOTION.durations.fillFade,
+                      ease: CHART_EASE,
+                    },
+                    opacity: {
+                      duration: MOTION.durations.backdrop,
+                      delay: MOTION.durations.fillFade,
+                    },
                   }
                 : INSTANT_TRANSITION
             }
@@ -277,24 +326,42 @@ export function Sparkline({
           <>
             {enabled ? (
               <motion.circle
-                key={`${dataKey}-halo`}
                 cx={lastPt.x}
                 cy={lastPt.y}
                 r={3.5}
                 fill={finalSegmentColor}
-                initial={{ scale: 0.5, opacity: 0.42 }}
-                animate={{ scale: [0.8, 2.2, 1], opacity: [0.42, 0.12, 0.18] }}
-                transition={{ duration: 0.65, ease: CHART_EASE, delay: CHART_DURATIONS.areaFillDelaySec }}
+                initial={{ cx: lastPt.x, cy: lastPt.y, scale: 0.6, opacity: 0.4 }}
+                animate={{
+                  cx: lastPt.x,
+                  cy: lastPt.y,
+                  scale: [0.85, 2.0, 0.85],
+                  opacity: [0.42, 0.08, 0.42],
+                }}
+                transition={{
+                  cx: { duration: MOTION.durations.chartMorph, ease: CHART_EASE },
+                  cy: { duration: MOTION.durations.chartMorph, ease: CHART_EASE },
+                  scale: {
+                    duration: MOTION.durations.sparkPulse,
+                    repeat: Infinity,
+                    ease: MOTION.easings.standard,
+                    delay: CHART_DURATIONS.areaFillDelaySec,
+                  },
+                  opacity: {
+                    duration: MOTION.durations.sparkPulse,
+                    repeat: Infinity,
+                    ease: MOTION.easings.standard,
+                    delay: CHART_DURATIONS.areaFillDelaySec,
+                  },
+                }}
               />
             ) : null}
             <motion.circle
-              key={`${dataKey}-dot`}
               cx={lastPt.x}
               cy={lastPt.y}
               r={2.2}
               fill={finalSegmentColor}
-              initial={enabled ? { scale: 0.4, opacity: 0 } : false}
-              animate={{ scale: 1, opacity: 1 }}
+              initial={enabled ? { cx: lastPt.x, cy: lastPt.y, scale: 0.4, opacity: 0 } : false}
+              animate={{ cx: lastPt.x, cy: lastPt.y, scale: 1, opacity: 1 }}
               transition={
                 enabled
                   ? { ...SPRINGS.bouncy, delay: CHART_DURATIONS.areaFillDelaySec }
@@ -305,21 +372,34 @@ export function Sparkline({
         ) : null}
       </svg>
 
-      {tooltip && activeHoverPt ? (
-        <div className="pointer-events-none absolute bottom-full right-0 mb-2 z-30">
-          <ChartTooltipCard
-            className="min-w-[144px] py-1.5 px-2.5"
-            rows={[
-              {
-                key: "pt",
-                label: activeHoverPt.label,
-                value: formatReadout(activeHoverPt.val),
-                color: finalSegmentColor,
-              },
-            ]}
-          />
-        </div>
-      ) : null}
+      <AnimatePresence>
+        {tooltip && activeHoverPt ? (
+          <motion.div
+            key="spark-tip"
+            initial={enabled ? { opacity: 0, scale: 0.94, y: 4 } : false}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={enabled ? { opacity: 0, scale: 0.94, y: 2 } : undefined}
+            transition={
+              enabled
+                ? { duration: MOTION.durations.tooltip, ease: CHART_EASE }
+                : INSTANT_TRANSITION
+            }
+            className="pointer-events-none absolute bottom-full right-0 mb-2 z-40"
+          >
+            <ChartTooltipCard
+              className="min-w-[144px] py-1.5 px-2.5"
+              rows={[
+                {
+                  key: "pt",
+                  label: activeHoverPt.label,
+                  value: formatReadout(activeHoverPt.val),
+                  color: finalSegmentColor,
+                },
+              ]}
+            />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </span>
   );
 }

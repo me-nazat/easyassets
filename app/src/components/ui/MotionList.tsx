@@ -1,8 +1,15 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { motion } from "framer-motion";
-import { SPRINGS, useMotionSafe } from "@/lib/motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { cn } from "@/lib/utils";
+import {
+  INSTANT_TRANSITION,
+  MOTION,
+  SPRINGS,
+  tabBlurSlideVariants,
+  useMotionSafe,
+} from "@/lib/motion";
 
 export type MotionListVariant = "fadeUp" | "fadeIn" | "scaleIn" | "slideLeft";
 
@@ -55,9 +62,9 @@ const VISIBLE_TARGET = { opacity: 1, x: 0, y: 0, scale: 1 };
 
 export function MotionListItem({
   index = 0,
-  stagger = 0.04,
-  maxStaggerItems = 14,
-  baseDelay = 0.02,
+  stagger = MOTION.stagger.fast,
+  maxStaggerItems = MOTION.stagger.maxRowStagger,
+  baseDelay = MOTION.stagger.delayChildren,
   variant = "fadeUp",
   layout = false,
   className,
@@ -72,10 +79,22 @@ export function MotionListItem({
       layout={enabled && layout ? layout : false}
       initial={enabled ? getHiddenOffset(variant) : false}
       animate={VISIBLE_TARGET}
+      exit={
+        enabled
+          ? {
+            opacity: 0,
+            scaleY: 0.9,
+            transition: {
+              duration: MOTION.durations.collapse,
+              ease: MOTION.easings.emphasized,
+            },
+          }
+          : { opacity: 0, transition: INSTANT_TRANSITION }
+      }
       transition={
         enabled
           ? { ...SPRINGS.smooth, delay }
-          : { duration: 0 }
+          : INSTANT_TRANSITION
       }
       className={className}
     >
@@ -94,9 +113,9 @@ export function MotionList<T = unknown>({
   getKey,
   children,
   className,
-  stagger = 0.04,
-  maxStaggerItems = 14,
-  baseDelay = 0.02,
+  stagger = MOTION.stagger.fast,
+  maxStaggerItems = MOTION.stagger.maxRowStagger,
+  baseDelay = MOTION.stagger.delayChildren,
   variant = "fadeUp",
   layout = false,
   role,
@@ -125,6 +144,53 @@ export function MotionList<T = unknown>({
   return (
     <div className={className} role={role} aria-label={ariaLabel}>
       {children}
+    </div>
+  );
+}
+
+/**
+ * Shared directional morph panel (CSS-grid overlap + 240ms GPU slide ±8px, zero reflow).
+ * Scopes `LayoutGroup inherit={false}` so tab switches never invalidate sibling projections.
+ */
+export function MotionTabPanel({
+  panelKey,
+  direction = 1,
+  className,
+  children,
+}: {
+  panelKey: string | number;
+  direction?: 1 | -1 | number;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const { enabled } = useMotionSafe();
+
+  return (
+    <div className={cn("relative", className)}>
+      <AnimatePresence mode="popLayout" custom={direction} initial={false}>
+        <motion.div
+          key={panelKey}
+          custom={direction}
+          variants={
+            enabled
+              ? tabBlurSlideVariants
+              : {
+                enter: { opacity: 0 },
+                center: {
+                  opacity: 1,
+                  transition: { duration: MOTION.durations.feedback, ease: MOTION.easings.standard },
+                },
+                exit: { opacity: 0, transition: INSTANT_TRANSITION },
+              }
+          }
+          initial="enter"
+          animate="center"
+          exit="exit"
+          className="min-w-0 will-change-[transform,opacity,filter]"
+        >
+          {children}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

@@ -97,6 +97,38 @@ export function toBengaliDigits(value: string): string {
   return value.replace(/\d/g, (d) => BENGALI_DIGITS[Number(d)] ?? d);
 }
 
+const COMPACT_NF_CACHE = new Map<string, Intl.NumberFormat>();
+const STANDARD_NF_CACHE = new Map<string, Intl.NumberFormat>();
+
+function getCachedCompactFormatter(locale: string): Intl.NumberFormat {
+  let nf = COMPACT_NF_CACHE.get(locale);
+  if (!nf) {
+    nf = new Intl.NumberFormat(locale, {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    });
+    COMPACT_NF_CACHE.set(locale, nf);
+  }
+  return nf;
+}
+
+function getCachedStandardFormatter(
+  locale: string,
+  minFractionDigits: number,
+  maxFractionDigits: number
+): Intl.NumberFormat {
+  const key = `${locale}|${minFractionDigits}|${maxFractionDigits}`;
+  let nf = STANDARD_NF_CACHE.get(key);
+  if (!nf) {
+    nf = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: minFractionDigits,
+      maximumFractionDigits: maxFractionDigits,
+    });
+    STANDARD_NF_CACHE.set(key, nf);
+  }
+  return nf;
+}
+
 /**
  * Separates currency sign, glyph symbol, and tabular numerals so UI components
  * (`<Money>`) can render U+09F3 (৳) in Noto Sans Bengali at optical baseline parity
@@ -115,17 +147,13 @@ export function formatCurrencyParts(
   const safe = Number.isFinite(amount) ? amount : 0;
   const abs = Math.abs(safe);
   const sign = safe < 0 ? "-" : options.showSign && safe > 0 ? "+" : "";
+  const locale = meta?.locale ?? "en-US";
+  const minFractionDigits = Number.isInteger(abs) && decimals > 0 ? 0 : decimals;
 
   const rawDigits =
     options.compact && abs >= 1000
-      ? new Intl.NumberFormat(meta?.locale ?? "en-US", {
-          notation: "compact",
-          maximumFractionDigits: 1,
-        }).format(abs)
-      : new Intl.NumberFormat(meta?.locale ?? "en-US", {
-          minimumFractionDigits: Number.isInteger(abs) && decimals > 0 ? 0 : decimals,
-          maximumFractionDigits: decimals,
-        }).format(abs);
+      ? getCachedCompactFormatter(locale).format(abs)
+      : getCachedStandardFormatter(locale, minFractionDigits, decimals).format(abs);
 
   const digits = options.numerals === "bengali" ? toBengaliDigits(rawDigits) : rawDigits;
   return {

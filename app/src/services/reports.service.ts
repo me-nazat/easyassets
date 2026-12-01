@@ -1,7 +1,9 @@
 import type ExcelJS from "exceljs";
 import { convertCurrencyAmount, formatCurrency } from "@/lib/currency";
 import { getMonthBounds, toMonthKey } from "@/lib/dateUtils";
-import { assignCategoryColorSlots, CHART_SERIES_PRINT_RGB } from "@/lib/design-tokens";
+import { prepareCategoryDonutSeries } from "@/lib/chart-format";
+import { CHART_SERIES_PRINT_RGB, hashCategorySlot } from "@/lib/design-tokens";
+import { deriveBudgetWaterfallData } from "@/lib/diagram-data";
 import { getUsdExchangeRates } from "@/lib/rates";
 import { listBudgetsForUser } from "@/repositories/planning.repo";
 import { listTransactionsForUser } from "@/repositories/transactions.repo";
@@ -13,6 +15,7 @@ export interface ReportFilterOptions {
   startDate?: string;
   endDate?: string;
   categories?: string[];
+  chartSnapshotPng?: string;
 }
 
 export interface BuiltReportPayload {
@@ -230,6 +233,35 @@ export async function generateExcelReport(
     txSheet.addRow(tx);
   }
 
+  // Sheet 4: Embedded 2x Visual Charts snapshot + Category Parity
+  const visualSheet = workbook.addWorksheet("Visual Charts");
+  visualSheet.columns = [
+    { header: "Category / Chart View", key: "label", width: 28 },
+    { header: `Amount (${report.currency})`, key: "amount", width: 22 },
+    { header: "Share (%)", key: "share", width: 14 },
+  ];
+  visualSheet.getRow(1).eachCell((cell) => {
+    cell.style = headerStyle;
+  });
+  const topSlices = prepareCategoryDonutSeries(
+    report.categories.map((c) => ({ category: c.category, amount: c.amount, share: c.sharePct })),
+    5
+  );
+  topSlices.forEach((s) => {
+    visualSheet.addRow({ label: s.category, amount: s.amount, share: `${s.share}%` });
+  });
+
+  if (options.chartSnapshotPng?.startsWith("data:image/png;base64,")) {
+    const rawBase64 = options.chartSnapshotPng.replace(/^data:image\/png;base64,/, "");
+    if (rawBase64.length > 0) {
+      const imageId = workbook.addImage({ base64: rawBase64, extension: "png" });
+      visualSheet.addImage(imageId, {
+        tl: { col: 0, row: Math.max(8, topSlices.length + 3) },
+        ext: { width: 800, height: 360 },
+      });
+    }
+  }
+
   const buffer = await workbook.xlsx.writeBuffer();
   return new Uint8Array(buffer);
 }
@@ -288,86 +320,206 @@ export async function generatePdfReport(
 
   const afterSummaryY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 220;
 
-  // Print-ready solid-background vector chart panel (2x high-DPI vector scale for crisp PDF print)
+  // Solid opaque background chart panel (2x high-DPI PNG snapshot or crisp vector Donut + Waterfall fallback)
   const chartTopY = afterSummaryY + 14;
   const chartBoxW = pageWidth - 80;
-  const chartBoxH = 128;
+  let embedded2xOk = false;
+  let afterChartY = chartTopY + 168;
 
-  // Solid light surface background card for print legibility
-  doc.setFillColor(246, 248, 251);
-  doc.setDrawColor(216, 224, 236);
-  doc.setLineWidth(0.75);
-  doc.roundedRect(40, chartTopY, chartBoxW, chartBoxH, 8, 8, "FD");
-
-  // Left sub-panel: Cash Flow Bar Visual
-  doc.setFontSize(9.5);
-  doc.setTextColor(11, 18, 33);
-  doc.text("Cash Flow Snapshot", 54, chartTopY + 18);
-
-  const flowMax = Math.max(1, report.kpis.totalIncome, report.kpis.totalExpense, Math.abs(report.kpis.netCashFlow));
-  const barAreaW = (chartBoxW / 2) - 96;
-  const flowBars: Array<{ label: string; value: number; rgb: readonly [number, number, number] }> = [
-    { label: "Income", value: report.kpis.totalIncome, rgb: [16, 185, 129] },
-    { label: "Expense", value: report.kpis.totalExpense, rgb: [255, 42, 95] },
-    {
-      label: "Net",
-      value: Math.abs(report.kpis.netCashFlow),
-      rgb: report.kpis.netCashFlow >= 0 ? [19, 109, 236] : [255, 42, 95],
-    },
-  ];
-  flowBars.forEach((b, idx) => {
-    const rowY = chartTopY + 34 + idx * 28;
-    doc.setFontSize(8);
-    doc.setTextColor(86, 98, 117);
-    doc.text(b.label, 54, rowY + 9);
-
-    doc.setFillColor(232, 238, 246);
-    doc.roundedRect(102, rowY, barAreaW, 12, 3, 3, "F");
-
-    const w = Math.max(2, (b.value / flowMax) * barAreaW);
-    doc.setFillColor(b.rgb[0], b.rgb[1], b.rgb[2]);
-    doc.roundedRect(102, rowY, w, 12, 3, 3, "F");
-
-    doc.setTextColor(11, 18, 33);
-    doc.text(formatPdfMoney(b.value, report.currency, { compact: true }), 108 + barAreaW, rowY + 9);
-  });
-
-  // Right sub-panel: Category Allocation Stacked Distribution Bar + Top 4 Swatches
-  const rightX = 40 + chartBoxW / 2 + 12;
-  doc.setFontSize(9.5);
-  doc.setTextColor(11, 18, 33);
-  doc.text("Category Allocation", rightX, chartTopY + 18);
-
-  const topCats = report.categories.slice(0, 5);
-  const catSlots = assignCategoryColorSlots(topCats.map((c) => c.category));
-  const stackW = chartBoxW / 2 - 28;
-  if (topCats.length > 0) {
-    const stackTotal = Math.max(1, topCats.reduce((s, c) => s + c.amount, 0));
-    let segX = rightX;
-    topCats.forEach((cat, idx) => {
-      const slot = catSlots.get(cat.category) ?? idx % CHART_SERIES_PRINT_RGB.length;
-      const rgb = CHART_SERIES_PRINT_RGB[slot] ?? [19, 109, 236];
-      const segW = Math.max(3, (cat.amount / stackTotal) * stackW);
-      doc.setFillColor(rgb[0], rgb[1], rgb[2]);
-      doc.rect(segX, chartTopY + 30, segW, 11, "F");
-      segX += segW;
-
-      if (idx < 4) {
-        const legendY = chartTopY + 56 + idx * 16;
-        doc.setFillColor(rgb[0], rgb[1], rgb[2]);
-        doc.circle(rightX + 4, legendY - 2.5, 3.2, "F");
-        doc.setFontSize(8);
-        doc.setTextColor(11, 18, 33);
-        doc.text(`${cat.category.slice(0, 16)} (${cat.sharePct}%)`, rightX + 12, legendY);
-      }
-    });
-  } else {
-    doc.setFontSize(8);
-    doc.setTextColor(120, 130, 145);
-    doc.text("No category expenses recorded in selected range.", rightX, chartTopY + 46);
+  if (options.chartSnapshotPng?.startsWith("data:image/png;base64,")) {
+    try {
+      const imgHeight = Math.round((chartBoxW * 720) / 1600);
+      doc.setFillColor(246, 248, 251);
+      doc.setDrawColor(216, 224, 236);
+      doc.setLineWidth(0.75);
+      doc.roundedRect(40, chartTopY, chartBoxW, imgHeight + 8, 8, 8, "FD");
+      doc.addImage(options.chartSnapshotPng, "PNG", 44, chartTopY + 4, chartBoxW - 8, imgHeight);
+      afterChartY = chartTopY + imgHeight + 10;
+      embedded2xOk = true;
+    } catch {
+      embedded2xOk = false;
+    }
   }
 
-  const afterChartY = chartTopY + chartBoxH;
+  if (!embedded2xOk) {
+    const chartBoxH = 168;
+    doc.setFillColor(246, 248, 251);
+    doc.setDrawColor(216, 224, 236);
+    doc.setLineWidth(0.75);
+    doc.roundedRect(40, chartTopY, chartBoxW, chartBoxH, 8, 8, "FD");
+
+    // Left sub-panel: Cash-Flow & Budget Waterfall Bridge
+    doc.setFontSize(9.5);
+    doc.setTextColor(11, 18, 33);
+    doc.text(
+      report.budgets.length > 0 ? "Cash-Flow & Budget Waterfall" : "Cash Flow Snapshot",
+      54,
+      chartTopY + 18
+    );
+
+    const wfData =
+      report.budgets.length > 0
+        ? deriveBudgetWaterfallData({
+            monthlyIncome: Math.max(report.kpis.totalIncome, report.kpis.totalExpense),
+            budgets: report.budgets.map((b) => ({
+              category: b.category,
+              limit: b.limit,
+              spent: b.spent,
+            })),
+          })
+        : null;
+
+    if (wfData && !wfData.isEmpty && wfData.steps.length >= 2) {
+      const steps = wfData.steps.slice(0, 6);
+      const vals = steps.flatMap((s) => [0, s.baselineStart, s.baselineEnd]);
+      const minV = Math.min(0, ...vals);
+      const maxV = Math.max(100, ...vals);
+      const span = Math.max(1, maxV - minV);
+      const plotL = 54;
+      const plotW = chartBoxW / 2 - 28;
+      const plotTop = chartTopY + 34;
+      const plotBot = chartTopY + chartBoxH - 28;
+      const plotH = plotBot - plotTop;
+      const mapY = (v: number) => plotBot - ((v - minV) / span) * plotH;
+      const stepW = plotW / steps.length;
+      const barW = Math.min(24, stepW * 0.56);
+
+      // Baseline 0 hairline
+      doc.setDrawColor(200, 210, 225);
+      doc.setLineWidth(0.7);
+      doc.line(plotL, mapY(0), plotL + plotW, mapY(0));
+
+      steps.forEach((step, idx) => {
+        const cx = plotL + idx * stepW + stepW / 2;
+        const bx = cx - barW / 2;
+        const y1 = mapY(step.baselineStart);
+        const y2 = mapY(step.baselineEnd);
+        const yTop = Math.min(y1, y2);
+        const barH = Math.max(3, Math.abs(y2 - y1));
+
+        const rgb: readonly [number, number, number] =
+          step.kind === "income"
+            ? [19, 109, 236]
+            : step.kind === "net"
+              ? [16, 185, 129]
+              : step.kind === "overspent"
+                ? [255, 42, 95]
+                : CHART_SERIES_PRINT_RGB[hashCategorySlot(step.label)] ?? [19, 109, 236];
+
+        if (idx + 1 < steps.length) {
+          const nextCx = plotL + (idx + 1) * stepW + stepW / 2;
+          doc.setDrawColor(160, 175, 195);
+          doc.setLineWidth(1.2);
+          doc.line(bx + barW, y2, nextCx - barW / 2, y2);
+        }
+
+        doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+        doc.roundedRect(bx, yTop, barW, barH, 2, 2, "F");
+
+        doc.setFontSize(6.5);
+        doc.setTextColor(86, 98, 117);
+        doc.text(step.label.slice(0, 7), cx, chartTopY + chartBoxH - 12, { align: "center" });
+      });
+    } else {
+      const flowMax = Math.max(1, report.kpis.totalIncome, report.kpis.totalExpense, Math.abs(report.kpis.netCashFlow));
+      const barAreaW = chartBoxW / 2 - 110;
+      const flowBars: Array<{ label: string; value: number; rgb: readonly [number, number, number] }> = [
+        { label: "Income", value: report.kpis.totalIncome, rgb: [16, 185, 129] },
+        { label: "Expense", value: report.kpis.totalExpense, rgb: [255, 42, 95] },
+        {
+          label: "Net",
+          value: Math.abs(report.kpis.netCashFlow),
+          rgb: report.kpis.netCashFlow >= 0 ? [19, 109, 236] : [255, 42, 95],
+        },
+      ];
+      flowBars.forEach((b, idx) => {
+        const rowY = chartTopY + 38 + idx * 36;
+        doc.setFontSize(8);
+        doc.setTextColor(86, 98, 117);
+        doc.text(b.label, 54, rowY + 10);
+
+        doc.setFillColor(232, 238, 246);
+        doc.roundedRect(102, rowY, barAreaW, 14, 3, 3, "F");
+
+        const w = Math.max(2, (b.value / flowMax) * barAreaW);
+        doc.setFillColor(b.rgb[0], b.rgb[1], b.rgb[2]);
+        doc.roundedRect(102, rowY, w, 14, 3, 3, "F");
+
+        doc.setTextColor(11, 18, 33);
+        doc.text(formatPdfMoney(b.value, report.currency, { compact: true }), 108 + barAreaW, rowY + 10);
+      });
+    }
+
+    // Right sub-panel: Vector Category Allocation Donut (Top-5 + Other parity)
+    const rightX = 40 + chartBoxW / 2 + 12;
+    doc.setFontSize(9.5);
+    doc.setTextColor(11, 18, 33);
+    doc.text("Category Allocation Donut", rightX, chartTopY + 18);
+
+    const topCats = prepareCategoryDonutSeries(
+      report.categories.map((c) => ({
+        category: c.category,
+        amount: c.amount,
+        share: c.sharePct,
+      })),
+      5
+    );
+    if (topCats.length > 0) {
+      const stackTotal = Math.max(1, topCats.reduce((s, c) => s + c.amount, 0));
+      const dCx = rightX + 46;
+      const dCy = chartTopY + 94;
+      const outerR = 40;
+      const innerR = 23;
+      let startAngle = -Math.PI / 2;
+
+      topCats.forEach((cat, idx) => {
+        const rgb: readonly [number, number, number] =
+          cat.category === "Other"
+            ? [120, 130, 145]
+            : CHART_SERIES_PRINT_RGB[hashCategorySlot(cat.category)] ?? [19, 109, 236];
+        const sweep = (cat.amount / stackTotal) * Math.PI * 2;
+        const steps = Math.max(3, Math.ceil((sweep / (Math.PI * 2)) * 28));
+        doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+        for (let k = 0; k < steps; k++) {
+          const a0 = startAngle + (sweep * k) / steps;
+          const a1 = startAngle + (sweep * (k + 1)) / steps;
+          doc.triangle(
+            dCx,
+            dCy,
+            dCx + Math.cos(a0) * outerR,
+            dCy + Math.sin(a0) * outerR,
+            dCx + Math.cos(a1) * outerR,
+            dCy + Math.sin(a1) * outerR,
+            "F"
+          );
+        }
+        startAngle += sweep;
+
+        const legendY = chartTopY + 46 + idx * 19;
+        doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+        doc.circle(rightX + 104, legendY - 2.5, 3.2, "F");
+        doc.setFontSize(7.8);
+        doc.setTextColor(11, 18, 33);
+        doc.text(`${cat.category.slice(0, 14)} (${cat.share}%)`, rightX + 112, legendY);
+      });
+
+      // Punch solid center circle matching background panel
+      doc.setFillColor(246, 248, 251);
+      doc.circle(dCx, dCy, innerR, "F");
+      doc.setFontSize(6.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text("TOTAL", dCx, dCy - 2, { align: "center" });
+      doc.setFontSize(7.2);
+      doc.setTextColor(11, 18, 33);
+      doc.text(formatPdfMoney(stackTotal, report.currency, { compact: true }), dCx, dCy + 7, { align: "center" });
+    } else {
+      doc.setFontSize(8);
+      doc.setTextColor(120, 130, 145);
+      doc.text("No category expenses recorded in selected range.", rightX, chartTopY + 46);
+    }
+
+    afterChartY = chartTopY + chartBoxH;
+  }
 
   // Category Breakdown Table
   if (report.categories.length > 0) {

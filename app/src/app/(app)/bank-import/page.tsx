@@ -4,19 +4,19 @@ import { useState } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
+import { MOTION } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { FlowDiagram } from "@/components/illustrations";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { MotionListItem } from "@/components/ui/MotionList";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 export default function BankImportPage() {
@@ -26,6 +26,7 @@ export default function BankImportPage() {
     "2026-11-20,Shwapno Superstore,2450,expense,Food\n2026-11-21,Salary Credit,120000,earning,Salary"
   );
   const [importing, setImporting] = useState(false);
+  const [resolvingId, setResolvingId] = useState<number | null>(null);
 
   const { data, isLoading, error, mutate } = useSWR<{
     batches: Array<{ id: number; bankName: string; fileName: string; totalRows: number; createdAt: string }>;
@@ -72,11 +73,17 @@ export default function BankImportPage() {
   }
 
   async function resolveQueue(id: number, resolution: "kept_both" | "merged" | "discarded") {
-    await apiFetch("/api/bank-import", {
-      method: "PATCH",
-      body: JSON.stringify({ id, resolution }),
-    });
-    mutate();
+    if (resolvingId !== null) return;
+    setResolvingId(id);
+    try {
+      await apiFetch("/api/bank-import", {
+        method: "PATCH",
+        body: JSON.stringify({ id, resolution }),
+      });
+      mutate();
+    } finally {
+      setResolvingId(null);
+    }
   }
 
   return (
@@ -85,7 +92,7 @@ export default function BankImportPage() {
         <PageHeader
           eyebrow="Ingestion"
           title="Bank Statement Import"
-          subtitle="Parse CSV statements with automatic duplicate detection and review queue."
+          subtitle="Import CSV statements with duplicate detection and row-level review."
         />
       </PageSection>
 
@@ -112,7 +119,7 @@ export default function BankImportPage() {
             rows={6}
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
-            className="w-full rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5 font-mono text-xs text-[var(--ea-ink)] focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)]"
+            className="ea-focus-outline w-full rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5 font-mono text-xs text-[var(--ea-ink)] focus:outline-none focus:border-primary transition-colors duration-[var(--duration-hover)]"
           />
           <Button
             onClick={handleCommit}
@@ -128,25 +135,22 @@ export default function BankImportPage() {
         <div className="lg:col-span-5 space-y-5">
           <Card className="space-y-3">
             <CardHeader title="Import History" subtitle="Recent committed CSV batches" />
-            {isLoading && !data ? (
-              <Skeleton className="h-24 w-full" />
-            ) : error ? (
-              <SurfaceErrorState
-                message="Could not load import batches"
-                onRetry={() => void mutate()}
-                className="p-4"
-              />
-            ) : (data?.batches ?? []).length === 0 ? (
-              <EmptyState
-                illustration="bankImport"
-                title="No CSV batches committed yet"
-                description="Paste or upload CSV rows on the left to reconcile your bank statements."
-                className="p-5"
-              />
-            ) : (
+            <SurfaceState
+              loading={isLoading && !data}
+              error={error}
+              isEmpty={(data?.batches ?? []).length === 0}
+              onRetry={() => void mutate()}
+              skeleton={<Skeleton className="h-24 w-full" />}
+              emptyProps={{
+                illustration: "bankImport",
+                title: "No CSV batches committed yet",
+                description: "Paste or upload CSV rows on the left to reconcile your bank statements.",
+                className: "p-5",
+              }}
+            >
               <div className="divide-y divide-[var(--ea-divider)]">
                 {(data?.batches ?? []).map((b, idx) => (
-                  <MotionListItem key={b.id} index={idx} stagger={0.035}>
+                  <MotionListItem key={b.id} index={idx} stagger={MOTION.stagger.barStep}>
                     <div className="flex items-center justify-between py-2.5 text-xs">
                       <span>{b.bankName} · {b.fileName}</span>
                       <Badge tone="emerald">{b.totalRows} rows</Badge>
@@ -154,19 +158,19 @@ export default function BankImportPage() {
                   </MotionListItem>
                 ))}
               </div>
-            )}
+            </SurfaceState>
           </Card>
 
           {(data?.queue ?? []).length > 0 ? (
             <Card className="space-y-3">
               <CardHeader title="Duplicate Review Queue" />
               {(data?.queue ?? []).map((q, idx) => (
-                <MotionListItem key={q.id} index={idx} stagger={0.04} layout="position">
+                <MotionListItem key={q.id} index={idx} stagger={MOTION.stagger.divergingBar} layout="position">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] p-3 text-xs">
                     <span className="font-mono break-all">{q.rowJson}</span>
                     <div className="flex gap-2">
-                      <Button size="sm" variant="secondary" onClick={() => resolveQueue(q.id, "kept_both")}>Keep Both</Button>
-                      <Button size="sm" variant="ghost" onClick={() => resolveQueue(q.id, "discarded")}>Discard</Button>
+                      <Button size="sm" variant="secondary" loading={resolvingId === q.id} onClick={() => void resolveQueue(q.id, "kept_both")}>Keep Both</Button>
+                      <Button size="sm" variant="ghost" loading={resolvingId === q.id} onClick={() => void resolveQueue(q.id, "discarded")}>Discard</Button>
                     </div>
                   </div>
                 </MotionListItem>

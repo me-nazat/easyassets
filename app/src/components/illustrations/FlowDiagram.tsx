@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { CHART_EASE } from "@/lib/chart-motion";
-import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface FlowStageNode {
@@ -56,7 +56,7 @@ export function FlowDiagram({
       ) : null}
       <svg
         viewBox={`0 0 ${svgW} ${svgH}`}
-        className="w-full min-w-[440px] h-[88px]"
+        className="ea-chart-svg w-full min-w-[440px] h-[88px]"
         role="img"
         aria-label={title || nodes.map((n) => n.label).join(" then ")}
       >
@@ -93,7 +93,7 @@ export function FlowDiagram({
                     animate={enabled ? { strokeDashoffset: [24, 0] } : undefined}
                     transition={
                       enabled
-                        ? { duration: 1.6, repeat: Infinity, ease: "linear" }
+                        ? { duration: MOTION.durations.ambientFlow, repeat: Infinity, ease: "linear" }
                         : INSTANT_TRANSITION
                     }
                   />
@@ -122,7 +122,7 @@ export function FlowDiagram({
                 viewport={{ once: true, amount: 0.2 }}
                 transition={
                   enabled
-                    ? { duration: 0.36, delay: idx * 0.06, ease: CHART_EASE }
+                    ? { duration: MOTION.durations.large, delay: idx * MOTION.stagger.cards, ease: CHART_EASE }
                     : INSTANT_TRANSITION
                 }
               />
@@ -132,6 +132,7 @@ export function FlowDiagram({
                 fill="var(--ea-ink)"
                 fontSize="11.5"
                 fontWeight="600"
+                fontFamily="var(--font-sans)"
               >
                 {node.label}
               </text>
@@ -141,6 +142,7 @@ export function FlowDiagram({
                   y={y + 40}
                   fill="var(--ea-ink-muted)"
                   fontSize="10"
+                  fontFamily="var(--font-sans)"
                 >
                   {node.sublabel}
                 </text>

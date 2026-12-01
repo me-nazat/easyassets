@@ -1,4 +1,4 @@
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { createCoachStream, isAiAvailable } from "@/lib/ai";
@@ -21,6 +21,41 @@ export async function POST(req: NextRequest) {
     const ctx = await requireAuth(req);
     const body = await parseJsonBody(req, chatPostSchema);
 
+    if (!isAiAvailable()) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "AI_NOT_CONFIGURED",
+          error: "AI Coach is not configured yet. Add a Gemini or OpenRouter key to enable responses.",
+        },
+        { status: 503 }
+      );
+    }
+
+    const [history, contextSummary] = await Promise.all([
+      listChatMessagesForUser(ctx.user.id, body.sessionId, 20),
+      buildFinancialContextSummary(ctx.user.id, ctx.user.currency),
+    ]);
+
+    const promptHistory = [
+      ...history
+        .filter((m): m is typeof m & { role: "user" | "assistant" } => m.role !== "system")
+        .map((m) => ({ role: m.role, content: m.content })),
+      { role: "user" as const, content: body.message },
+    ];
+
+    const upstream = await createCoachStream(promptHistory, contextSummary);
+    if (!upstream) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "AI_UNREACHABLE",
+          error: "Unable to reach the AI model right now. Please retry shortly.",
+        },
+        { status: 503 }
+      );
+    }
+
     await insertChatMessageForUser({
       userId: ctx.user.id,
       sessionId: body.sessionId,
@@ -29,16 +64,6 @@ export async function POST(req: NextRequest) {
     });
     await unlockAchievementForUser(ctx.user.id, "ai_coach");
 
-    const [history, contextSummary] = await Promise.all([
-      listChatMessagesForUser(ctx.user.id, body.sessionId, 20),
-      buildFinancialContextSummary(ctx.user.id, ctx.user.currency),
-    ]);
-
-    const promptHistory = history
-      .filter((m): m is typeof m & { role: "user" | "assistant" } => m.role !== "system")
-      .map((m) => ({ role: m.role, content: m.content }));
-
-    const upstream = await createCoachStream(promptHistory, contextSummary);
     const [clientBranch, dbBranch] = upstream.tee();
 
     void (async () => {
@@ -69,7 +94,7 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-store",
-        "X-EasyAssets-AI-Configured": isAiAvailable() ? "1" : "0",
+        "X-EasyAssets-AI-Configured": "1",
       },
     });
   } catch (err) {

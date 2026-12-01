@@ -31,7 +31,7 @@ const VARIANT_MAP: Record<CardVariant, string> = {
   elevated: "ea-surface-hero",
   glass: "ea-glass",
   interactive:
-    "ea-surface cursor-pointer transition-[border-color,background-color] duration-200 hover:border-[var(--ea-border-interactive)]",
+    "ea-surface cursor-pointer ea-focus-outline hover:bg-[var(--ea-surface-2)]/65",
 };
 
 export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
@@ -105,7 +105,7 @@ export function CardHeader({
             {eyebrow}
           </p>
         ) : null}
-        <h3 className="font-heading text-[length:var(--text-heading)] leading-[1.3] tracking-[-0.01em] font-semibold text-[var(--ea-ink)]">
+        <h3 className="font-heading text-[length:var(--text-subheading)] leading-[1.35] tracking-[-0.01em] font-semibold text-[var(--ea-ink)]">
           {title}
         </h3>
         {subtitle ? (

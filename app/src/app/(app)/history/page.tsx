@@ -34,7 +34,7 @@ export default function HistoryAuditPage() {
         <PageHeader
           eyebrow="Security & Audit"
           title="Activity & Audit Ledger"
-          subtitle="Immutable cryptographic log of every financial mutation and security action."
+          subtitle="Inspect the chronological audit trail of ledger and security actions."
         />
       </PageSection>
 

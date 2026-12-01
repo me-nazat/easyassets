@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
@@ -18,15 +19,21 @@ import {
   formatChartCurrencyTick,
 } from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
-import { CHART_DURATIONS, resolveRechartsAnimation } from "@/lib/chart-motion";
 import { calculateFireProjection, type FireMode } from "@/lib/finance-math";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import {
+  CHART_FONT_FAMILY,
   ChartFrame,
+  ChartLegend,
   ChartTooltip,
+  ChartXAxisTick,
+  CurrencyYAxisTick,
+  createRechartsTakaLabel,
   getRechartsTooltipWrapperStyle,
   useChartTheme,
+  useRechartsPathDraw,
 } from "@/components/charts/kit";
 import { Money } from "@/components/ui/Money";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -49,6 +56,21 @@ export default function FirePlannerPage() {
   const [annualSpending, setAnnualSpending] = useState(720000);
   const [currentAge, setCurrentAge] = useState(29);
   const [targetAge, setTargetAge] = useState(45);
+  const [showPortfolio, setShowPortfolio] = useState(true);
+  const [showTarget, setShowTarget] = useState(true);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const scrubTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+    };
+  }, []);
+  const {
+    containerRef: fireChartRef,
+    markEntered: markFireEntered,
+    isDrawing: fireDrawing,
+    areaAnimProps: fireAreaAnimProps,
+  } = useRechartsPathDraw(enabled, { morphDurationMs: 240, immediate: isScrubbing });
 
   const fire = useMemo(
     () =>
@@ -70,7 +92,7 @@ export default function FirePlannerPage() {
         <PageHeader
           eyebrow="Wealth & Planning"
           title="FIRE Independence Planner"
-          subtitle="100% client-side retirement simulation across Lean, Regular, and Fat FIRE tiers."
+          subtitle="Calculate your financial independence timeline across Lean, Regular, and Fat tiers."
           actions={
             <SegmentedControl
               layoutId="fire-mode"
@@ -147,7 +169,18 @@ export default function FirePlannerPage() {
               max={15}
               step={0.5}
               value={annualReturnPct}
-              onChange={(e) => setAnnualReturnPct(Number(e.target.value))}
+              onPointerDown={() => setIsScrubbing(true)}
+              onPointerUp={() => {
+                if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+                scrubTimerRef.current = window.setTimeout(() => setIsScrubbing(false), 80);
+              }}
+              onPointerCancel={() => setIsScrubbing(false)}
+              onChange={(e) => {
+                setIsScrubbing(true);
+                if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+                scrubTimerRef.current = window.setTimeout(() => setIsScrubbing(false), 140);
+                setAnnualReturnPct(Number(e.target.value));
+              }}
               className="w-full accent-primary cursor-pointer"
             />
           </div>
@@ -169,13 +202,20 @@ export default function FirePlannerPage() {
 
         <div className="lg:col-span-8 space-y-5">
           <Card>
-            <CardHeader title="Compounding Horizon" subtitle="Projected portfolio vs FIRE target line" />
+            <CardHeader title="Compounding Horizon" subtitle={`in ${currency} — projected portfolio vs FIRE target line`} />
             {(() => {
               const domain = computeNiceAxisDomain(
-                fire.series.flatMap((s) => [s.projected, s.fireTarget]),
+                fire.series.flatMap((s) => [
+                  showPortfolio ? s.projected : 0,
+                  showTarget ? s.fireTarget : 0,
+                ]),
                 { fallbackMax: 1000000 }
               );
               const yTicks = computeNiceTicks(domain, 6);
+              const lastPt = fire.series[fire.series.length - 1];
+              const hiddenSet = new Set<string>();
+              if (!showPortfolio) hiddenSet.add("projected");
+
               return (
                 <ChartFrame
                   size="md"
@@ -191,6 +231,30 @@ export default function FirePlannerPage() {
                       : undefined
                   }
                   onRetry={() => setTargetAge(Math.max(currentAge + 10, 45))}
+                  legend={
+                    <ChartLegend
+                      items={[
+                        {
+                          key: "projected",
+                          label: "Portfolio Trajectory",
+                          color: theme.primary,
+                          active: showPortfolio,
+                          shape: "line",
+                        },
+                        {
+                          key: "target",
+                          label: "FIRE Target",
+                          color: theme.amber,
+                          active: showTarget,
+                          shape: "dashed",
+                        },
+                      ]}
+                      onToggle={(k) => {
+                        if (k === "projected") setShowPortfolio((v) => (v && !showTarget ? true : !v));
+                        else setShowTarget((v) => (v && !showPortfolio ? true : !v));
+                      }}
+                    />
+                  }
                   ariaLabel={`FIRE portfolio compounding trajectory to target ${formatCurrency(fire.fireNumber, currency, { compact: true })}`}
                   dataTable={{
                     caption: `FIRE Compounding Horizon (${mode}) in ${currency}`,
@@ -203,9 +267,16 @@ export default function FirePlannerPage() {
                     ]),
                   }}
                 >
-                  <div className="h-[280px] w-full">
+                  <motion.div
+                    ref={fireChartRef}
+                    initial={false}
+                    whileInView={{ opacity: 1 }}
+                    viewport={{ once: true, amount: 0.15 }}
+                    onViewportEnter={markFireEntered}
+                    className={cn("h-[280px] w-full", fireDrawing && "ea-chart-drawing")}
+                  >
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={fire.series} margin={{ top: 12, right: 12, left: 4, bottom: 0 }}>
+                      <AreaChart data={fire.series} margin={{ top: 16, right: 76, left: 4, bottom: 0 }}>
                         <defs>
                           <linearGradient id="eaFireFill" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor={theme.primary} stopOpacity={0.22} />
@@ -213,10 +284,11 @@ export default function FirePlannerPage() {
                           </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" stroke={theme.gridLine} vertical={false} />
+                        <ReferenceLine y={0} stroke={theme.borderStrong} strokeWidth={1.25} />
                         <XAxis
                           dataKey="age"
                           tickFormatter={(age) => `Age ${age}`}
-                          tick={{ fill: theme.inkMuted, fontSize: 11 }}
+                          tick={<ChartXAxisTick fill={theme.inkMuted} fontSize={11} stringFormatter={(age) => `Age ${age}`} />}
                           axisLine={false}
                           tickLine={false}
                           minTickGap={22}
@@ -225,7 +297,7 @@ export default function FirePlannerPage() {
                           domain={domain}
                           ticks={yTicks}
                           tickFormatter={(v: number) => formatChartCurrencyTick(v, currency)}
-                          tick={{ fill: theme.inkMuted, fontSize: 11 }}
+                          tick={<CurrencyYAxisTick fill={theme.inkMuted} fontSize={11} formatter={(v) => formatChartCurrencyTick(v, currency)} />}
                           axisLine={false}
                           tickLine={false}
                           width={66}
@@ -238,31 +310,68 @@ export default function FirePlannerPage() {
                           content={(tipProps) => (
                             <ChartTooltip
                               active={tipProps.active}
-                              label={tipProps.label ? `Age ${tipProps.label}` : ""}
+                              label={tipProps.label ? `Age ${tipProps.label} · Projected` : ""}
                               payload={tipProps.payload as never}
                               currency={currency}
+                              hiddenKeys={hiddenSet}
                             />
                           )}
                         />
-                        <ReferenceLine
-                          y={fire.fireNumber}
-                          stroke={theme.amber}
-                          strokeDasharray="6 4"
-                          label={{ value: "FIRE Target", fill: theme.amberText, fontSize: 11 }}
-                        />
+                        {showTarget ? (
+                          <ReferenceLine
+                            y={fire.fireNumber}
+                            stroke={theme.amber}
+                            strokeDasharray="6 4"
+                            strokeWidth={1.75}
+                            label={createRechartsTakaLabel({
+                              text: `FIRE Target · ${formatChartCurrencyTick(fire.fireNumber, currency)}`,
+                              fill: theme.amberText,
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              dx: 8,
+                              dy: -8,
+                              textAnchor: "start",
+                              clampBounds: { minX: 72, maxX: 480, minY: 14 },
+                            })}
+                          />
+                        ) : null}
                         <Area
                           type="monotone"
                           dataKey="projected"
                           name="Portfolio"
                           stroke={theme.primary}
-                          strokeWidth={2}
+                          strokeWidth={showPortfolio ? 2 : 0}
+                          strokeOpacity={showPortfolio ? 1 : 0}
                           fill="url(#eaFireFill)"
-                          activeDot={{ r: 4, fill: theme.primary, stroke: theme.surface, strokeWidth: 2 }}
-                          {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
+                          fillOpacity={showPortfolio ? 1 : 0}
+                          activeDot={
+                            showPortfolio
+                              ? { r: 5, fill: theme.primary, stroke: theme.primary, strokeOpacity: 0.3, strokeWidth: 6 }
+                              : false
+                          }
+                          {...fireAreaAnimProps}
                         />
+                        {lastPt && showPortfolio ? (
+                          <ReferenceDot
+                            x={lastPt.age}
+                            y={lastPt.projected}
+                            r={4.5}
+                            fill={theme.primary}
+                            stroke={theme.surface}
+                            strokeWidth={2}
+                            label={{
+                              value: "Portfolio",
+                              position: "right",
+                              fill: theme.primaryText,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              fontFamily: CHART_FONT_FAMILY,
+                            }}
+                          />
+                        ) : null}
                       </AreaChart>
                     </ResponsiveContainer>
-                  </div>
+                  </motion.div>
                 </ChartFrame>
               );
             })()}
@@ -282,7 +391,11 @@ export default function FirePlannerPage() {
                   {enabled ? (
                     <motion.span
                       animate={{ scale: [1, 1.35, 1], opacity: [0.9, 0.35, 0.9] }}
-                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                      transition={{
+                        duration: MOTION.durations.ambientPulse,
+                        repeat: Infinity,
+                        ease: "easeInOut",
+                      }}
                       className="h-2 w-2 rounded-full bg-accent-emerald"
                     />
                   ) : (
@@ -296,9 +409,9 @@ export default function FirePlannerPage() {
                 </motion.span>
               }
             />
-            <MotionList className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4" stagger={0.045}>
+            <MotionList className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4" stagger={MOTION.stagger.cards}>
               {fire.swrTable.map((row, idx) => (
-                <MotionListItem key={row.swrPct} index={idx} stagger={0.045}>
+                <MotionListItem key={row.swrPct} index={idx} stagger={MOTION.stagger.cards}>
                   <div className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-center h-full">
                     <span className="text-xs font-semibold text-[var(--ea-primary-text)]">{row.swrPct}% SWR</span>
                     <p className="font-heading text-base font-bold tabular-nums mt-1">

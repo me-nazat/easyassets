@@ -84,7 +84,9 @@
     "motionReduced": "সীমিত",
     "motionOff": "বন্ধ",
     "motionOsDefault": "সিস্টেম ডিফল্ট অনুসরণ করছে",
-    "motionResetOs": "সিস্টেম ডিফল্ট ব্যবহার করুন"
+    "motionResetOs": "সিস্টেম ডিফল্ট ব্যবহার করুন",
+    "themeLabel": "ডার্ক ওয়ার্কস্পেস থিম",
+    "themeSavedLocal": "এই ডিভাইসে সংরক্ষিত"
   },
   "surface": {
     "errorTitle": "এই অংশটি লোড করা যায়নি",
@@ -136,11 +138,11 @@
     "bentoEyebrow": "নির্দিষ্ট মডিউল",
     "bentoHeadlinePrefix": "মাসিক বাস্তব সিদ্ধান্তের জন্য",
     "bentoHeadlineAccent": "তৈরি।",
-    "bentoSub": "প্রতিটি মডিউল একই গণিত ইঞ্জিন, লাইভ কারেন্সি হার এবং AES-256-GCM এনক্রিপ্টেড লেজারের সাথে সংযুক্ত।",
+    "bentoSub": "প্রতিটি মডিউল একই হিসাব ব্যবস্থা, লাইভ মুদ্রার হার এবং সুরক্ষিত ব্যক্তিগত ভল্টের সাথে সংযুক্ত।",
     "tourEyebrow": "পণ্য পরিচিতি",
     "tourHeadlinePrefix": "তিনটি জায়গা, একীভূত",
     "tourHeadlineAccent": "হিসাব।",
-    "numbersEyebrow": "সিস্টেমের পরিধি",
+    "numbersEyebrow": "প্ল্যাটফর্মের পরিধি",
     "numbersModulesLabel": "ওয়ার্কস্পেস মডিউল",
     "numbersModulesHint": "বাজেট, আমার মাস, FIRE, ট্রিপ এবং নিরাপত্তা একসাথে",
     "numbersCurrenciesLabel": "সমর্থিত মুদ্রা",
@@ -160,18 +162,21 @@
   },
   "dashboard": {
     "heroNetWorth": "মোট নিট সম্পদ",
+    "heroNetWorthExplain": "ব্যাংক ও ওয়ালেট ব্যালেন্সের সাথে বিনিয়োগ ও সম্পদ যোগ এবং দায় বিয়োগ করে হিসাবকৃত।",
     "heroDeltaHint": "৩০ দিনের পরিবর্তন",
-    "heroAccountsLabel": "সংযুক্ত অ্যাকাউন্ট",
-    "kpiLiquid": "নগদ ও তরল অর্থ",
-    "kpiIncome": "মাসিক আয়",
-    "kpiExpense": "মাসিক ব্যয়",
+    "heroAccountsLabel": "টি অ্যাকাউন্ট",
+    "kpiLiquid": "তরল নগদ",
+    "kpiIncome": "মোট আয়",
+    "kpiExpense": "মোট ব্যয়",
     "kpiSavings": "নিট সঞ্চয়",
     "customizeTitle": "ড্যাশবোর্ড সাজান",
-    "customizeSubtitle": "আপনার কাজের ধরন অনুযায়ী অংশগুলো উপরে-নিচে বা চালু-বন্ধ করুন।"
+    "customizeSubtitle": "আপনার কাজের ধরন অনুযায়ী অংশগুলো সাজিয়ে নিন।",
+    "refreshRates": "এক্সচেঞ্জ রেট রিফ্রেশ"
   },
   "overview": {
     "heroSavingsRing": "সঞ্চয়ের হার",
-    "heroNetPosition": "সমন্বিত নিট অবস্থান",
+    "heroNetPosition": "তরল নগদ অবস্থান",
+    "heroNetPositionExplain": "ব্যাংক, মোবাইল ওয়ালেট ও নগদ অর্থের যোগফল। মোট নিট সম্পদ ড্যাশবোর্ডে দেখুন।",
     "insightsEmptyTitle": "লেনদেন শুরু হলেই বিশ্লেষণ দেখা যাবে",
     "insightsEmptyDesc": "সর্বোচ্চ ব্যয়ের দিন, সঞ্চয়ের প্রবণতা ও বাজেট চাপ দেখতে এই মাসে আয় বা ব্যয় যুক্ত করুন।"
   },

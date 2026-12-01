@@ -14,6 +14,7 @@ export interface DateRangePickerProps {
   onChange: (next: DateRangeValue) => void;
   disabled?: boolean;
   error?: string;
+  autoFocusStart?: boolean;
   className?: string;
 }
 
@@ -22,6 +23,7 @@ export function DateRangePicker({
   onChange,
   disabled,
   error,
+  autoFocusStart = false,
   className,
 }: DateRangePickerProps) {
   return (
@@ -29,6 +31,7 @@ export function DateRangePicker({
       <Input
         type="date"
         label="From"
+        autoFocus={autoFocusStart}
         disabled={disabled}
         error={error}
         leftAdornment={<MaterialIcon name="calendar_today" size={20} className="!text-[18px]" />}

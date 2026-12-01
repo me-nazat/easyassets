@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
-import { fireMilestoneConfetti, INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { fireMilestoneConfetti, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { DashboardSummary } from "@/lib/types";
 import { Sparkline } from "@/components/charts/Sparkline";
@@ -14,9 +14,8 @@ import { GoalBulletBar } from "@/components/charts/diagrams";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -25,7 +24,7 @@ import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface GoalRow {
@@ -94,6 +93,9 @@ export default function GoalsPage() {
   const [name, setName] = useState("");
   const [targetAmount, setTargetAmount] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [contributingKey, setContributingKey] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const { data, isLoading, error, mutate } = useSWR<{ goals: GoalRow[] }>(user ? "/api/goals" : null);
   const { data: dash } = useSWR<DashboardSummary>(
@@ -109,25 +111,32 @@ export default function GoalsPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/goals", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        targetAmount: Number(targetAmount),
-        currency,
-        deadline: deadline || null,
-      }),
-    });
-    toast.success("Savings goal created");
-    setName("");
-    setTargetAmount("");
-    setDeadline("");
-    setOpen(false);
-    mutate();
+    if (creating) return;
+    setCreating(true);
+    try {
+      await apiFetch("/api/goals", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          targetAmount: Number(targetAmount),
+          currency,
+          deadline: deadline || null,
+        }),
+      });
+      toast.success("Savings goal created");
+      setName("");
+      setTargetAmount("");
+      setDeadline("");
+      setOpen(false);
+      mutate();
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function handleQuickContribute(goal: GoalRow, amount: number, originEl?: HTMLElement | null) {
-    if (!user) return;
+    if (!user || contributingKey) return;
+    setContributingKey(`${goal.id}:${amount}`);
     const prev = data?.goals ?? [];
     const nextSaved = goal.savedAmount + amount;
     await mutate(
@@ -154,10 +163,14 @@ export default function GoalsPage() {
     } catch (err) {
       await mutate({ goals: prev }, false);
       toast.error(err instanceof Error ? err.message : "Contribution failed — rolled back");
+    } finally {
+      setContributingKey(null);
     }
   }
 
   async function handleDelete(id: number) {
+    if (deletingId !== null) return;
+    setDeletingId(id);
     const prev = data?.goals ?? [];
     await mutate({ goals: prev.filter((g) => g.id !== id) }, false);
     try {
@@ -167,6 +180,8 @@ export default function GoalsPage() {
     } catch (err) {
       await mutate({ goals: prev }, false);
       toast.error(err instanceof Error ? err.message : "Delete failed — goal restored");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -176,11 +191,12 @@ export default function GoalsPage() {
         <PageHeader
           eyebrow="Wealth & Planning"
           title="Savings & Wealth Goals"
-          subtitle="One-tap contributions with progress rings synced to your monthly savings rate."
+          subtitle="Fund targets and track completion synced to your monthly surplus."
           actions={
             <>
               <div className="w-48">
                 <Input
+                  compact
                   value={search}
                   leftAdornment={<MaterialIcon name="search" size={20} />}
                   onChange={(e) => setSearch(e.target.value)}
@@ -239,39 +255,46 @@ export default function GoalsPage() {
         </Card>
       </PageSection>
 
-      {isLoading && !data ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load savings goals"}
-          onRetry={() => void mutate()}
-        />
-      ) : goals.length === 0 ? (
-        <EmptyState
-          illustration="goals"
-          icon={<MaterialIcon name="flag" size={20} />}
-          title="No savings goals yet"
-          description="Set an emergency fund, travel reserve, or down-payment target."
-          actionLabel="Create First Goal"
-          onAction={() => setOpen(true)}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.05} layout="position">
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={goals.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "goals",
+          icon: <MaterialIcon name="flag" size={20} />,
+          title: "No savings goals yet",
+          description: "Set an emergency fund, travel reserve, or down-payment target.",
+          actionLabel: "Create First Goal",
+          onAction: () => setOpen(true),
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
           {goals.map((g, idx) => {
             const remaining = Math.max(0, g.targetAmount - g.savedAmount);
             const isPulsing = enabled && pulsingGoalId === g.id;
             const paceSeries = dash?.sparklines.netSavings ?? [];
+            const paceLabels = dash?.monthlyTrends.map((m) => m.month);
+            const span =
+              idx === 0 && goals.length > 1
+                ? "md:col-span-7"
+                : idx === 1
+                  ? "md:col-span-5"
+                  : "md:col-span-6";
             return (
-              <MotionListItem key={g.id} index={idx} stagger={0.05} layout="position">
+              <MotionListItem key={g.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
                 <motion.div
                   animate={isPulsing ? { scale: [1, 1.02, 1] } : { scale: 1 }}
                   transition={enabled ? SPRINGS.bouncy : INSTANT_TRANSITION}
                   className="h-full"
                 >
-                  <Card className={cn("space-y-4 h-full", isPulsing && "border-accent-emerald/50")}>
+                  <Card tier={idx === 0 ? "hero" : "standard"} className={cn("space-y-4 h-full", isPulsing && "border-accent-emerald/50")}>
                     <div className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-4 min-w-0">
                         <GoalRing saved={g.savedAmount} target={g.targetAmount} enabled={enabled} />
@@ -291,14 +314,14 @@ export default function GoalsPage() {
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Delete goal"
+                        loading={deletingId === g.id}
                         onClick={() => void handleDelete(g.id)}
-                        aria-label="Delete goal"
-                        className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                        className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                       >
                         <MaterialIcon name="delete" size={20} />
-                      </button>
+                      </IconButton>
                     </div>
 
                     <GoalBulletBar
@@ -306,7 +329,7 @@ export default function GoalsPage() {
                       saved={g.savedAmount}
                       target={g.targetAmount}
                       currency={g.currency}
-                      staggerDelay={Math.min(idx, 6) * 0.04}
+                      staggerDelay={Math.min(idx, MOTION.stagger.maxCellStagger) * MOTION.stagger.illustration}
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--ea-divider)]">
@@ -316,9 +339,10 @@ export default function GoalsPage() {
                             key={amt}
                             size="sm"
                             variant="secondary"
+                            loading={contributingKey === `${g.id}:${amt}`}
                             onClick={(e) => {
                               setPulsingGoalId(g.id);
-                              window.setTimeout(() => setPulsingGoalId(null), 550);
+                              window.setTimeout(() => setPulsingGoalId(null), MOTION.durationsMs.tintFade);
                               void handleQuickContribute(g, amt, e.currentTarget);
                             }}
                           >
@@ -328,6 +352,7 @@ export default function GoalsPage() {
                       </div>
                       <Sparkline
                         values={paceSeries}
+                        labels={paceLabels}
                         tone="emerald"
                         deltaTint
                         showReferenceLine
@@ -343,7 +368,7 @@ export default function GoalsPage() {
             );
           })}
         </MotionList>
-      )}
+      </SurfaceState>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Create Savings Goal">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -372,7 +397,7 @@ export default function GoalsPage() {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Create Goal</Button>
+            <Button type="submit" loading={creating}>Create Goal</Button>
           </div>
         </form>
       </Modal>

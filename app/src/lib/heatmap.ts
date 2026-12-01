@@ -19,7 +19,94 @@ export interface HeatmapCell {
 export interface HeatmapWeekColumn {
   weekIndex: number;
   monthLabel?: string;
+  monthKey?: string;
   cells: HeatmapCell[];
+}
+
+export interface HeatmapMonthHeader {
+  weekIndex: number;
+  monthKey: string;
+  label: string;
+  leftPx: number;
+  spanWidthPx: number;
+}
+
+/**
+ * Computes non-overlapping month label spans across the heatmap week columns.
+ * Prevents leading partial slivers (e.g. Nov 28 -> Dec 1 one cell later) from
+ * colliding into overlapping characters like "NOPEC", and disambiguates Jan across year boundaries.
+ */
+export function computeHeatmapMonthHeaders(
+  weeks: ReadonlyArray<HeatmapWeekColumn>,
+  weekPitchPx = 16,
+  minGapPx = 38,
+  rightEdgeMinPx = 28
+): HeatmapMonthHeader[] {
+  const totalGridWidth = Math.max(0, weeks.length * weekPitchPx - 4);
+  const raw: Array<{ weekIndex: number; monthKey: string; baseLabel: string; leftPx: number }> = [];
+
+  for (const w of weeks) {
+    if (!w.monthLabel) continue;
+    raw.push({
+      weekIndex: w.weekIndex,
+      monthKey: w.monthKey ?? w.monthLabel,
+      baseLabel: w.monthLabel,
+      leftPx: w.weekIndex * weekPitchPx,
+    });
+  }
+
+  // Determine year-crossing state before spacing checks so longer "Jan '26" labels never overlap neighbors
+  const yearsPresent = new Set(
+    raw.map((item) => item.monthKey.slice(0, 4)).filter((y) => /^\d{4}$/.test(y))
+  );
+  const crossesYear = yearsPresent.size > 1;
+
+  // Drop labels whose left edge is too close to the next month label or too close to right edge
+  const filtered: typeof raw = [];
+  for (let i = 0; i < raw.length; i++) {
+    const cur = raw[i];
+    const next = raw[i + 1];
+    const isJan = cur.monthKey.endsWith("-01") || cur.baseLabel.toLowerCase() === "jan";
+    const requiredEdgePx = crossesYear && isJan ? Math.max(rightEdgeMinPx, 42) : rightEdgeMinPx;
+    if (totalGridWidth - cur.leftPx < requiredEdgePx) continue;
+    const requiredGapPx = crossesYear && isJan ? Math.max(minGapPx, 44) : minGapPx;
+    if (next && next.leftPx - cur.leftPx < requiredGapPx) {
+      // Skip tight leading/adjacent sliver so the full upcoming month stands cleanly
+      continue;
+    }
+    filtered.push(cur);
+  }
+
+  const labelCounts = new Map<string, number>();
+  for (const item of filtered) {
+    labelCounts.set(item.baseLabel, (labelCounts.get(item.baseLabel) ?? 0) + 1);
+  }
+
+  const result: HeatmapMonthHeader[] = [];
+  for (let idx = 0; idx < filtered.length; idx++) {
+    const item = filtered[idx];
+    const nextLeft = filtered[idx + 1]?.leftPx ?? totalGridWidth;
+    const availableSpan = Math.max(minGapPx, nextLeft - item.leftPx);
+    const isJan = item.monthKey.endsWith("-01") || item.baseLabel.toLowerCase() === "jan";
+    const isRepeat = (labelCounts.get(item.baseLabel) ?? 0) > 1;
+    const yy = /^\d{4}/.test(item.monthKey) ? item.monthKey.slice(2, 4) : "";
+    const taggedLabel =
+      crossesYear && yy && (isJan || isRepeat) ? `${item.baseLabel} '${yy}` : item.baseLabel;
+    // Only apply the longer `'YY` suffix when the gap guarantees zero character collision
+    const label =
+      taggedLabel.length > item.baseLabel.length && availableSpan < 44
+        ? item.baseLabel
+        : taggedLabel;
+
+    result.push({
+      weekIndex: item.weekIndex,
+      monthKey: item.monthKey,
+      label,
+      leftPx: item.leftPx,
+      spanWidthPx: availableSpan,
+    });
+  }
+  return result;
 }
 
 export interface HeatmapBuildResult {
@@ -99,6 +186,7 @@ export function buildHeatmapGrid(options: {
   while (weekCursor <= gridEnd) {
     const cells: HeatmapCell[] = [];
     let monthLabel: string | undefined;
+    let weekMonthKey: string | undefined;
 
     for (let rowIdx = 0; rowIdx < 7; rowIdx++) {
       const iso = addDaysIso(weekCursor, rowIdx);
@@ -111,6 +199,7 @@ export function buildHeatmapGrid(options: {
         const mKey = iso.slice(0, 7);
         if (mKey !== lastMonthLabeled) {
           lastMonthLabeled = mKey;
+          weekMonthKey = mKey;
           monthLabel = new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
             month: "short",
             timeZone: "UTC",
@@ -130,6 +219,7 @@ export function buildHeatmapGrid(options: {
     weeks.push({
       weekIndex: weekIdx,
       monthLabel,
+      monthKey: weekMonthKey,
       cells,
     });
 

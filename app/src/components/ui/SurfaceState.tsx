@@ -1,9 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { motion } from "framer-motion";
-import { useApp } from "@/contexts/AppContext";
-import { drawIn, riseIn, useMotionSafe } from "@/lib/motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useAppCore } from "@/contexts/AppContext";
+import { drawIn, INSTANT_TRANSITION, riseIn, SPRINGS, surfaceCrossfadeVariants, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Button } from "./Button";
 import { EmptyState, type EmptyStateProps } from "./EmptyState";
@@ -63,7 +63,7 @@ export function SurfaceErrorState({
   className,
 }: SurfaceErrorStateProps) {
   const { enabled, variants } = useMotionSafe();
-  const { t } = useApp();
+  const { t } = useAppCore();
 
   const resolvedTitle = title ?? t("surface.errorTitle");
   const resolvedRetry = retryLabel ?? t("common.retry");
@@ -134,36 +134,50 @@ export function SurfaceState({
   className,
   children,
 }: SurfaceStateProps) {
-  const { t } = useApp();
+  const { enabled } = useMotionSafe();
+  const { t } = useAppCore();
 
-  if (loading) {
-    return (
-      <div className={className} aria-busy="true">
-        {skeleton ?? <RouteSkeleton preset={skeletonPreset} />}
-      </div>
-    );
-  }
+  const stateKey = loading ? "loading" : error ? "error" : isEmpty ? "empty" : "ready";
+  const errorMessage =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : t("surface.errorFallback");
 
-  if (error) {
-    const errorMessage =
-      error instanceof Error
-        ? error.message
-        : typeof error === "string"
-          ? error
-          : t("surface.errorFallback");
-    return (
-      <SurfaceErrorState
-        message={errorMessage}
-        onRetry={onRetry}
-        className={className}
-      />
-    );
-  }
-
-  if (isEmpty) {
-    if (empty) return <div className={className}>{empty}</div>;
-    if (emptyProps) return <EmptyState {...emptyProps} className={cn(emptyProps.className, className)} />;
-  }
-
-  return <>{children}</>;
+  return (
+    <motion.div
+      layout={enabled ? "size" : false}
+      transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
+      className={cn("relative", className)}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={stateKey}
+          variants={enabled ? surfaceCrossfadeVariants : undefined}
+          initial={enabled ? "hidden" : false}
+          animate={enabled ? "visible" : { opacity: 1 }}
+          exit={enabled ? "exit" : undefined}
+          transition={enabled ? undefined : INSTANT_TRANSITION}
+          aria-busy={loading || undefined}
+        >
+          {loading ? (
+            skeleton ?? <RouteSkeleton preset={skeletonPreset} />
+          ) : error ? (
+            <SurfaceErrorState message={errorMessage} onRetry={onRetry} />
+          ) : isEmpty ? (
+            empty ? (
+              empty
+            ) : emptyProps ? (
+              <EmptyState {...emptyProps} />
+            ) : (
+              children
+            )
+          ) : (
+            children
+          )}
+        </motion.div>
+      </AnimatePresence>
+    </motion.div>
+  );
 }

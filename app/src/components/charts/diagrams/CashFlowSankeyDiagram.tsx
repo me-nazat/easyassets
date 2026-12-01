@@ -1,20 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { formatCurrency } from "@/lib/currency";
 import { CHART_DURATIONS, CHART_EASE } from "@/lib/chart-motion";
 import { deriveCashFlowSankeyData, type SankeyLink, type SankeyNode } from "@/lib/diagram-data";
-import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { ChartFrame, ChartTooltipCard, useChartTheme } from "@/components/charts/kit";
+import { CHART_FONT_FAMILY, ChartFrame, ChartSvgText, FloatingChartTooltip, useChartTheme } from "@/components/charts/kit";
 
 interface PositionedNode extends SankeyNode {
   x: number;
   y: number;
   w: number;
   h: number;
+  labelY: number;
   color: string;
 }
 
@@ -41,7 +42,9 @@ export function CashFlowSankeyDiagram({
 }) {
   const { enabled } = useMotionSafe();
   const theme = useChartTheme();
+  const containerRef = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [cursorPt, setCursorPt] = useState({ x: 360, y: 40, w: 720, h: 300 });
 
   const flow = useMemo(() => deriveCashFlowSankeyData(summary), [summary]);
 
@@ -50,10 +53,12 @@ export function CashFlowSankeyDiagram({
 
     const svgW = 760;
     const svgH = 310;
-    const padY = 20;
+    const padY = 24;
     const usableH = svgH - padY * 2;
     const nodeW = 16;
-    const colX: Record<0 | 1 | 2, number> = { 0: 148, 1: 372, 2: 596 };
+    const colX: Record<0 | 1 | 2, number> = flow.collapsedSingleSource
+      ? { 0: 156, 1: 584, 2: 584 }
+      : { 0: 148, 1: 372, 2: 596 };
 
     const resolveTone = (item: { tone: SankeyNode["tone"]; label: string; colorSlot?: number }) => {
       if (item.tone === "emerald") return theme.emerald;
@@ -69,6 +74,7 @@ export function CashFlowSankeyDiagram({
     const posNodeMap = new Map<string, PositionedNode>();
     ([0, 1, 2] as const).forEach((col) => {
       const list = byCol[col];
+      if (list.length === 0) return;
       const gap = list.length > 1 ? 14 : 0;
       const totalGap = gap * Math.max(0, list.length - 1);
       const colSum = Math.max(1, list.reduce((s, n) => s + n.value, 0));
@@ -80,19 +86,41 @@ export function CashFlowSankeyDiagram({
       const normFactor = rawSum > scaleH ? scaleH / rawSum : 1;
 
       let cursorY = padY + (usableH - (rawSum * normFactor + totalGap)) / 2;
+      const colNodes: PositionedNode[] = [];
       list.forEach((n, idx) => {
         const h = rawHeights[idx] * normFactor;
-        const placed: PositionedNode = {
+        colNodes.push({
           ...n,
           x: colX[col],
           y: cursorY,
           w: nodeW,
           h,
+          labelY: cursorY + h / 2,
           color: resolveTone(n),
-        };
-        posNodeMap.set(n.id, placed);
+        });
         cursorY += h + gap;
       });
+
+      // Dynamic collision-free vertical label spacing (>= 26px vertical separation)
+      const minLabelGap = 26;
+      for (let i = 1; i < colNodes.length; i++) {
+        if (colNodes[i].labelY - colNodes[i - 1].labelY < minLabelGap) {
+          colNodes[i].labelY = colNodes[i - 1].labelY + minLabelGap;
+        }
+      }
+      if (colNodes.length > 0 && colNodes[colNodes.length - 1].labelY > svgH - 18) {
+        const overflow = colNodes[colNodes.length - 1].labelY - (svgH - 18);
+        colNodes[colNodes.length - 1].labelY -= overflow;
+        for (let i = colNodes.length - 2; i >= 0; i--) {
+          if (colNodes[i + 1].labelY - colNodes[i].labelY < minLabelGap) {
+            colNodes[i].labelY = Math.max(padY, colNodes[i + 1].labelY - minLabelGap);
+          }
+        }
+      }
+
+      for (const placed of colNodes) {
+        posNodeMap.set(placed.id, placed);
+      }
     });
 
     // Track per-node exit/entry offset accumulators so ribbons stack edge-to-edge neatly
@@ -107,7 +135,7 @@ export function CashFlowSankeyDiagram({
 
       const srcOutFrac = l.value / Math.max(1, src.value);
       const dstInFrac = l.value / Math.max(1, dst.value);
-      const ribbonH = Math.max(4, Math.min(src.h * srcOutFrac, dst.h * dstInFrac));
+      const ribbonH = Math.max(2, Math.min(src.h * srcOutFrac, dst.h * dstInFrac));
 
       const sOffset = srcUsed.get(src.id) ?? 0;
       const dOffset = dstUsed.get(dst.id) ?? 0;
@@ -163,12 +191,25 @@ export function CashFlowSankeyDiagram({
     if (!activeId) return null;
     const node = layout.nodes.find((n) => n.id === activeId);
     if (node) {
+      const mergedNote =
+        node.mergedBreakdown && node.mergedBreakdown.length > 0
+          ? `Includes: ${node.mergedBreakdown
+              .slice(0, 4)
+              .map((m) => `${m.label} (${formatCurrency(m.value, currency, { compact: true })})`)
+              .join(", ")}${node.mergedBreakdown.length > 4 ? ` +${node.mergedBreakdown.length - 4} more…` : ""}`
+          : undefined;
       return {
-        header: node.label,
+        header: node.subtitle ? `${node.label} (${node.subtitle})` : node.label,
+        footerNote: mergedNote,
         rows: [
           {
             key: node.id,
-            label: node.column === 0 ? "Inflow stream" : node.column === 1 ? "Total clearing" : "Allocation",
+            label:
+              node.column === 0
+                ? "Inflow stream"
+                : !flow.collapsedSingleSource && node.column === 1
+                  ? "Total clearing"
+                  : "Allocation",
             value: formatCurrency(node.value, currency),
             color: node.color,
           },
@@ -185,8 +226,16 @@ export function CashFlowSankeyDiagram({
     if (link) {
       const src = layout.nodes.find((n) => n.id === link.source);
       const dst = layout.nodes.find((n) => n.id === link.target);
+      const mergedNote =
+        link.mergedBreakdown && link.mergedBreakdown.length > 0
+          ? `Merged (<1%): ${link.mergedBreakdown
+              .slice(0, 4)
+              .map((m) => `${m.label} (${m.sharePct}%)`)
+              .join(", ")}${link.mergedBreakdown.length > 4 ? "…" : ""}`
+          : undefined;
       return {
         header: `${src?.label ?? ""} → ${dst?.label ?? ""}`,
+        footerNote: mergedNote,
         rows: [
           {
             key: link.id,
@@ -204,7 +253,7 @@ export function CashFlowSankeyDiagram({
       };
     }
     return null;
-  }, [activeId, layout, currency, theme.primary]);
+  }, [activeId, layout, currency, theme.primary, flow.collapsedSingleSource]);
 
   const dataTable = useMemo(
     () => ({
@@ -237,68 +286,112 @@ export function CashFlowSankeyDiagram({
       ariaLabel={flow.summaryText}
       dataTable={dataTable}
     >
-      <div className="relative min-w-0 max-w-full space-y-3 overflow-hidden">
+      <div
+        ref={containerRef}
+        onMouseMove={(e) => {
+          const rect = containerRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          setCursorPt({
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top,
+            w: rect.width,
+            h: rect.height,
+          });
+        }}
+        className="relative min-w-0 max-w-full space-y-3 overflow-hidden"
+      >
         <div className="w-full max-w-full overflow-x-auto pb-1">
           <svg
             viewBox="0 0 760 310"
-            className="h-[300px] w-full min-w-[620px]"
+            className="ea-chart-svg h-[300px] w-full min-w-[620px]"
             role="img"
             aria-label={flow.summaryText}
           >
-            {/* Column Headers */}
-            <text x="148" y="12" textAnchor="end" fill={theme.inkMuted} fontSize="10" fontWeight="600">
-              INCOME SOURCES
-            </text>
-            <text x="380" y="12" textAnchor="middle" fill={theme.inkMuted} fontSize="10" fontWeight="600">
-              CLEARING POOL
-            </text>
-            <text x="612" y="12" textAnchor="start" fill={theme.inkMuted} fontSize="10" fontWeight="600">
-              OUTFLOWS & RESERVE
-            </text>
+            {/* Column Headers (adapt cleanly when single-source left side is collapsed) */}
+            <ChartSvgText
+              x={flow.collapsedSingleSource ? "156" : "148"}
+              y="12"
+              textAnchor="end"
+              fill={theme.inkMuted}
+              fontSize="10"
+              fontWeight="600"
+              fontFamily={CHART_FONT_FAMILY}
+            >
+              {flow.collapsedSingleSource ? "INCOME" : "INCOME SOURCES"}
+            </ChartSvgText>
+            {!flow.collapsedSingleSource ? (
+              <ChartSvgText x="380" y="12" textAnchor="middle" fill={theme.inkMuted} fontSize="10" fontWeight="600" fontFamily={CHART_FONT_FAMILY}>
+                CLEARING POOL
+              </ChartSvgText>
+            ) : null}
+            <ChartSvgText
+              x={flow.collapsedSingleSource ? "600" : "612"}
+              y="12"
+              textAnchor="start"
+              fill={theme.inkMuted}
+              fontSize="10"
+              fontWeight="600"
+              fontFamily={CHART_FONT_FAMILY}
+            >
+              CATEGORIES &amp; RESERVE
+            </ChartSvgText>
 
             {/* Cubic Sankey Ribbons */}
             {layout.links.map((link, idx) => {
               const isHighlighted = !highlightedIds || highlightedIds.has(link.id);
               const baseOpacity = isHighlighted ? (highlightedIds ? 0.65 : 0.34) : 0.14;
               return (
-                <motion.path
-                  key={link.id}
-                  d={link.path}
-                  fill="none"
-                  stroke={link.color}
-                  strokeWidth={link.strokeWidth}
-                  strokeOpacity={baseOpacity}
-                  initial={enabled ? { pathLength: 0 } : false}
-                  whileInView={{ pathLength: 1 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={
-                    enabled
-                      ? {
-                          duration: CHART_DURATIONS.areaDrawSec,
-                          delay: idx * 0.032,
+                <g key={link.id}>
+                  <motion.path
+                    d={link.path}
+                    fill="none"
+                    stroke={link.color}
+                    strokeWidth={link.strokeWidth}
+                    strokeOpacity={baseOpacity}
+                    initial={enabled ? { pathLength: 0 } : false}
+                    whileInView={{ pathLength: 1 }}
+                    viewport={{ once: true, amount: 0.15 }}
+                    transition={
+                      enabled
+                        ? {
+                          duration: CHART_DURATIONS.sankeyDrawSec,
+                          delay: idx * MOTION.stagger.barStep,
                           ease: CHART_EASE,
                         }
-                      : INSTANT_TRANSITION
-                  }
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`Flow ${link.sharePct}%: ${formatCurrency(link.value, currency)}`}
-                  onMouseEnter={() => setActiveId(link.id)}
-                  onFocus={() => setActiveId(link.id)}
-                  onMouseLeave={() => setActiveId(null)}
-                  onBlur={() => setActiveId(null)}
-                  className={cn(
-                    "cursor-pointer outline-none transition-opacity duration-200 focus-visible:stroke-opacity-80"
-                  )}
-                />
+                        : INSTANT_TRANSITION
+                    }
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Flow ${link.sharePct}%: ${formatCurrency(link.value, currency)}`}
+                    onMouseEnter={() => setActiveId(link.id)}
+                    onFocus={() => setActiveId(link.id)}
+                    onMouseLeave={() => setActiveId(null)}
+                    onBlur={() => setActiveId(null)}
+                    className={cn(
+                      "cursor-pointer outline-none transition-opacity duration-[var(--duration-small)] focus-visible:stroke-opacity-80"
+                    )}
+                  />
+                  {enabled ? (
+                    <path
+                      d={link.path}
+                      fill="none"
+                      stroke="var(--ea-ink)"
+                      strokeWidth={Math.max(1.5, Math.min(4, link.strokeWidth * 0.18))}
+                      strokeOpacity={isHighlighted ? 0.06 : 0.02}
+                      strokeDasharray="8 16"
+                      strokeLinecap="round"
+                      className="ea-sankey-flow-trace pointer-events-none"
+                    />
+                  ) : null}
+                </g>
               );
             })}
 
-            {/* Nodes & Direct Amount Labels */}
+            {/* Nodes & Direct Amount Labels (fade in right after ribbon sweep) */}
             {layout.nodes.map((node) => {
               const isHighlighted = !highlightedIds || highlightedIds.has(node.id);
               return (
-                <g
+                <motion.g
                   key={node.id}
                   tabIndex={0}
                   role="button"
@@ -307,8 +400,20 @@ export function CashFlowSankeyDiagram({
                   onFocus={() => setActiveId(node.id)}
                   onMouseLeave={() => setActiveId(null)}
                   onBlur={() => setActiveId(null)}
-                  style={{ opacity: isHighlighted ? 1 : 0.4 }}
-                  className="cursor-pointer outline-none transition-opacity duration-200"
+                  initial={enabled ? { opacity: 0 } : false}
+                  whileInView={{ opacity: isHighlighted ? 1 : 0.4 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  animate={{ opacity: isHighlighted ? 1 : 0.4 }}
+                  transition={
+                    enabled
+                      ? {
+                        duration: MOTION.durations.standard,
+                        delay: CHART_DURATIONS.sankeyDrawSec * 0.75,
+                        ease: CHART_EASE,
+                      }
+                      : INSTANT_TRANSITION
+                  }
+                  className="cursor-pointer outline-none"
                 >
                   <rect
                     x={node.x}
@@ -320,58 +425,63 @@ export function CashFlowSankeyDiagram({
                   />
                   {node.column === 0 ? (
                     <g textAnchor="end">
-                      <text
+                      <ChartSvgText
                         x={node.x - 10}
-                        y={node.y + node.h / 2 - 3}
+                        y={node.labelY - 3}
                         fill={theme.ink}
                         fontSize="11.5"
                         fontWeight="600"
+                        fontFamily={CHART_FONT_FAMILY}
                       >
                         {node.label}
-                      </text>
-                      <text
+                      </ChartSvgText>
+                      <ChartSvgText
                         x={node.x - 10}
-                        y={node.y + node.h / 2 + 10}
+                        y={node.labelY + 10}
                         fill={theme.inkMuted}
                         fontSize="10.5"
+                        fontFamily={CHART_FONT_FAMILY}
                       >
-                        {formatCurrency(node.value, currency, { compact: true })} ({node.sharePct}%)
-                      </text>
+                        {`${node.subtitle ? `${node.subtitle} · ` : ""}${formatCurrency(node.value, currency, { compact: true })} (${node.sharePct}%)`}
+                      </ChartSvgText>
                     </g>
-                  ) : node.column === 1 ? (
+                  ) : !flow.collapsedSingleSource && node.column === 1 ? (
                     <g textAnchor="middle">
-                      <text
+                      <ChartSvgText
                         x={node.x + node.w / 2}
                         y={node.y + node.h + 15}
                         fill={theme.inkSecondary}
                         fontSize="11"
                         fontWeight="600"
+                        fontFamily={CHART_FONT_FAMILY}
                       >
                         {formatCurrency(node.value, currency, { compact: true })}
-                      </text>
+                      </ChartSvgText>
                     </g>
                   ) : (
                     <g textAnchor="start">
-                      <text
+                      <ChartSvgText
                         x={node.x + node.w + 10}
-                        y={node.y + node.h / 2 - 3}
+                        y={node.labelY - 3}
                         fill={theme.ink}
                         fontSize="11.5"
                         fontWeight="600"
+                        fontFamily={CHART_FONT_FAMILY}
                       >
                         {node.label}
-                      </text>
-                      <text
+                      </ChartSvgText>
+                      <ChartSvgText
                         x={node.x + node.w + 10}
-                        y={node.y + node.h / 2 + 10}
+                        y={node.labelY + 10}
                         fill={theme.inkMuted}
                         fontSize="10.5"
+                        fontFamily={CHART_FONT_FAMILY}
                       >
-                        {formatCurrency(node.value, currency, { compact: true })} ({node.sharePct}%)
-                      </text>
+                        {`${formatCurrency(node.value, currency, { compact: true })} (${node.sharePct}%)${node.mergedBreakdown?.length ? " …" : ""}`}
+                      </ChartSvgText>
                     </g>
                   )}
-                </g>
+                </motion.g>
               );
             })}
           </svg>
@@ -397,11 +507,16 @@ export function CashFlowSankeyDiagram({
             </span>
           )}
         </div>
-        {activeDetails ? (
-          <div className="pointer-events-none hidden sm:block absolute top-2 right-2 z-20">
-            <ChartTooltipCard header={activeDetails.header} rows={activeDetails.rows} />
-          </div>
-        ) : null}
+        <FloatingChartTooltip
+          visible={Boolean(activeDetails)}
+          x={cursorPt.x}
+          y={cursorPt.y}
+          containerWidth={cursorPt.w}
+          containerHeight={cursorPt.h}
+          header={activeDetails?.header}
+          rows={activeDetails?.rows ?? []}
+          footerNote={activeDetails?.footerNote}
+        />
       </div>
     </ChartFrame>
   );

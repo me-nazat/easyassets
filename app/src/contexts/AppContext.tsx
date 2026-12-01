@@ -2,14 +2,15 @@
 
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { flushSync } from "react-dom";
 import { apiFetch } from "@/lib/client-api";
 import { FALLBACK_USD_RATES } from "@/lib/currency";
 import { MOTION, type MotionPreference } from "@/lib/motion";
@@ -22,6 +23,7 @@ type LocaleCode = "en" | "bn";
 export interface ThemeRevealOrigin {
   clientX?: number;
   clientY?: number;
+  currentTarget?: EventTarget | null;
 }
 
 function resolveDictKey(dict: Record<string, unknown>, path: string): string {
@@ -63,7 +65,16 @@ export interface AppContextValue {
   t: (key: string) => string;
 }
 
-const AppContext = createContext<AppContextValue | null>(null);
+export type AppCoreContextValue = Omit<AppContextValue, "theme">;
+
+export interface ThemeContextValue {
+  theme: ThemeMode;
+  setTheme: (next: ThemeMode, origin?: ThemeRevealOrigin) => void;
+  toggleTheme: (origin?: ThemeRevealOrigin) => void;
+}
+
+const AppCoreContext = createContext<AppCoreContextValue | null>(null);
+const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const THEME_STORAGE_KEY = "easyassets-theme";
 const LOCALE_STORAGE_KEY = "easyassets-locale";
@@ -107,6 +118,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loadingUser, setLoadingUser] = useState(true);
   const [guestMode, setGuestMode] = useState(false);
   const [theme, setThemeState] = useState<ThemeMode>("dark");
+  const themeRef = useRef<ThemeMode>("dark");
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
   const [currency, setCurrencyState] = useState("BDT");
   const [locale, setLocaleState] = useState<LocaleCode>("en");
   const [privacyMode, setPrivacyMode] = useState(false);
@@ -133,7 +148,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const html = document.documentElement;
       if (motionPreference !== "off") {
         html.classList.add("ea-theme-fade");
-        window.setTimeout(() => html.classList.remove("ea-theme-fade"), 300);
+        window.setTimeout(() => html.classList.remove("ea-theme-fade"), MOTION.durationsMs.fxDigit);
       }
       writeThemeClass(next);
     },
@@ -146,20 +161,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setThemeState(next);
         return;
       }
-      const motionAllowed = motionPreference === "full";
+      const prefersReducedOs =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const motionAllowed = motionPreference === "full" && (motionHasOverride || !prefersReducedOs);
       const docWithVt = document as Document & {
         startViewTransition?: (cb: () => void) => { ready: Promise<void> };
       };
 
       if (docWithVt.startViewTransition && motionAllowed) {
-        const x =
-          typeof origin?.clientX === "number" && origin.clientX > 0
-            ? origin.clientX
-            : window.innerWidth - 40;
-        const y =
-          typeof origin?.clientY === "number" && origin.clientY > 0
-            ? origin.clientY
-            : 32;
+        let x = window.innerWidth - 40;
+        let y = 32;
+        if (
+          typeof origin?.clientX === "number" &&
+          typeof origin?.clientY === "number" &&
+          (origin.clientX > 0 || origin.clientY > 0)
+        ) {
+          x = origin.clientX;
+          y = origin.clientY;
+        } else {
+          const originEl =
+            origin?.currentTarget instanceof HTMLElement
+              ? origin.currentTarget
+              : (document.querySelector('[data-theme-toggle-trigger="true"]') as HTMLElement | null);
+          if (originEl) {
+            const rect = originEl.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              x = rect.left + rect.width / 2;
+              y = rect.top + rect.height / 2;
+            }
+          }
+        }
         const maxRadius = Math.hypot(
           Math.max(x, window.innerWidth - x),
           Math.max(y, window.innerHeight - y)
@@ -167,9 +199,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         try {
           const transition = docWithVt.startViewTransition(() => {
-            flushSync(() => {
-              setThemeState(next);
-            });
             writeThemeClass(next);
           });
 
@@ -190,6 +219,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
               );
             })
             .catch(() => { });
+          startTransition(() => {
+            setThemeState(next);
+          });
           return;
         } catch {
           // Fall through cleanly to class crossfade
@@ -199,14 +231,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setThemeState(next);
       applyThemeDom(next);
     },
-    [applyThemeDom, motionPreference, writeThemeClass]
+    [applyThemeDom, motionHasOverride, motionPreference, writeThemeClass]
   );
 
   const toggleTheme = useCallback(
     (origin?: ThemeRevealOrigin) => {
-      setTheme(theme === "dark" ? "light" : "dark", origin);
+      setTheme(themeRef.current === "dark" ? "light" : "dark", origin);
     },
-    [theme, setTheme]
+    [setTheme]
   );
 
   const refreshUser = useCallback(async () => {
@@ -338,6 +370,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setLocale = useCallback(
     (next: LocaleCode) => {
       setLocaleState(next);
+      setUser((prev) => (prev ? { ...prev, locale: next } : prev));
       if (typeof document !== "undefined") {
         document.documentElement.lang = next;
       }
@@ -422,12 +455,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [locale, bnDictState]
   );
 
-  const value = useMemo<AppContextValue>(
+  const coreValue = useMemo<AppCoreContextValue>(
     () => ({
       user,
       loadingUser,
       guestMode,
-      theme,
       currency,
       locale,
       privacyMode,
@@ -452,7 +484,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       user,
       loadingUser,
       guestMode,
-      theme,
       currency,
       locale,
       privacyMode,
@@ -474,17 +505,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  const themeValue = useMemo<ThemeContextValue>(
+    () => ({ theme, setTheme, toggleTheme }),
+    [theme, setTheme, toggleTheme]
+  );
+
+  return (
+    <ThemeContext.Provider value={themeValue}>
+      <AppCoreContext.Provider value={coreValue}>{children}</AppCoreContext.Provider>
+    </ThemeContext.Provider>
+  );
 }
 
-export function useApp(): AppContextValue {
-  const ctx = useContext(AppContext);
+export function useTheme(): ThemeContextValue {
+  const ctx = useContext(ThemeContext);
   if (!ctx) {
-    throw new Error("useApp must be used inside AppProvider");
+    throw new Error("useTheme must be used inside AppProvider");
   }
   return ctx;
 }
 
+export function useAppCore(): AppCoreContextValue {
+  const ctx = useContext(AppCoreContext);
+  if (!ctx) {
+    throw new Error("useAppCore must be used inside AppProvider");
+  }
+  return ctx;
+}
+
+export function useOptionalAppCore(): AppCoreContextValue | null {
+  return useContext(AppCoreContext);
+}
+
+export function useApp(): AppContextValue {
+  const core = useAppCore();
+  const { theme } = useTheme();
+  return useMemo(() => ({ ...core, theme }), [core, theme]);
+}
+
 export function useOptionalApp(): AppContextValue | null {
-  return useContext(AppContext);
+  const core = useContext(AppCoreContext);
+  const themeCtx = useContext(ThemeContext);
+  return useMemo(
+    () => (core && themeCtx ? { ...core, theme: themeCtx.theme } : null),
+    [core, themeCtx]
+  );
 }

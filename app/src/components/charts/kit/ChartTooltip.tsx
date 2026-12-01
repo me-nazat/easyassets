@@ -2,9 +2,10 @@
 
 import { useEffect, type CSSProperties } from "react";
 import { motion, useSpring } from "framer-motion";
-import { CHART_EASE, CHART_TOOLTIP_SPRING } from "@/lib/chart-motion";
+import { CHART_DURATIONS, CHART_EASE, CHART_TOOLTIP_SPRING } from "@/lib/chart-motion";
 import { formatCurrency } from "@/lib/currency";
-import { useMotionSafe } from "@/lib/motion";
+import { deltaSemantics, type DeltaMetricKind } from "@/lib/finance-math";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ChartTooltipRow {
@@ -13,6 +14,7 @@ export interface ChartTooltipRow {
   value: string;
   color: string;
   deltaPct?: number | null;
+  deltaMetric?: DeltaMetricKind;
 }
 
 export function getRechartsTooltipWrapperStyle(enabled: boolean): CSSProperties {
@@ -20,7 +22,7 @@ export function getRechartsTooltipWrapperStyle(enabled: boolean): CSSProperties 
     pointerEvents: "none",
     zIndex: 30,
     transition: enabled
-      ? `transform 180ms cubic-bezier(${CHART_EASE.join(", ")})`
+      ? `transform ${CHART_DURATIONS.tooltipMs}ms cubic-bezier(${CHART_EASE.join(", ")})`
       : "none",
   };
 }
@@ -43,10 +45,12 @@ function renderFormattedTooltipValue(val: string) {
 export function ChartTooltipCard({
   header,
   rows,
+  footerNote,
   className,
 }: {
   header?: string;
   rows: ReadonlyArray<ChartTooltipRow>;
+  footerNote?: string;
   className?: string;
 }) {
   const capped = rows.slice(0, 6);
@@ -81,24 +85,38 @@ export function ChartTooltipCard({
             <span className="inline-flex items-center gap-1.5 shrink-0 font-semibold tabular-nums text-[var(--ea-ink)]">
               <span>{renderFormattedTooltipValue(row.value)}</span>
               {typeof row.deltaPct === "number" && Number.isFinite(row.deltaPct) ? (
-                <span
-                  className={cn(
-                    "text-[10px] font-bold tabular-nums",
-                    row.deltaPct > 0
-                      ? "text-[var(--ea-emerald-text)]"
-                      : row.deltaPct < 0
-                        ? "text-[var(--ea-rose-text)]"
-                        : "text-[var(--ea-ink-muted)]"
-                  )}
-                >
-                  {row.deltaPct > 0 ? "↑" : row.deltaPct < 0 ? "↓" : "→"}
-                  {Math.abs(row.deltaPct)}%
-                </span>
+                (() => {
+                  const inferredMetric: DeltaMetricKind =
+                    row.deltaMetric ??
+                    (/expense|outflow|spend/i.test(row.key) ? "expense" : "income");
+                  const sem = deltaSemantics(inferredMetric, row.deltaPct);
+                  return (
+                    <span
+                      title={sem.title}
+                      className={cn(
+                        "text-[10px] font-bold tabular-nums",
+                        sem.tone === "emerald"
+                          ? "text-[var(--ea-emerald-text)]"
+                          : sem.tone === "rose"
+                            ? "text-[var(--ea-rose-text)]"
+                            : "text-[var(--ea-amber-text)]"
+                      )}
+                    >
+                      {row.deltaPct > 0 ? "↑" : row.deltaPct < 0 ? "↓" : "→"}
+                      {Math.abs(row.deltaPct)}%
+                    </span>
+                  );
+                })()
               ) : null}
             </span>
           </div>
         ))}
       </div>
+      {footerNote ? (
+        <div className="mt-2 border-t border-[var(--ea-divider)] pt-1.5 text-[10px] leading-snug text-[var(--ea-ink-muted)]">
+          {footerNote}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -115,6 +133,7 @@ export function FloatingChartTooltip({
   containerHeight,
   header,
   rows,
+  footerNote,
 }: {
   visible: boolean;
   x: number;
@@ -123,6 +142,7 @@ export function FloatingChartTooltip({
   containerHeight: number;
   header?: string;
   rows: ReadonlyArray<ChartTooltipRow>;
+  footerNote?: string;
 }) {
   const { enabled } = useMotionSafe();
   const estWidth = 224;
@@ -151,15 +171,21 @@ export function FloatingChartTooltip({
   return (
     <motion.div
       style={{
-        left: enabled ? springLeft : targetLeft,
-        top: enabled ? springTop : targetTop,
+        left: 0,
+        top: 0,
+        x: enabled ? springLeft : targetLeft,
+        y: enabled ? springTop : targetTop,
       }}
       initial={enabled ? { opacity: 0, scale: 0.96 } : false}
       animate={{ opacity: 1, scale: 1 }}
-      transition={enabled ? { duration: 0.14, ease: CHART_EASE } : { duration: 0 }}
+      transition={
+        enabled
+          ? { duration: MOTION.durations.chartTooltip, ease: CHART_EASE }
+          : INSTANT_TRANSITION
+      }
       className="pointer-events-none absolute z-30"
     >
-      <ChartTooltipCard header={header} rows={rows} />
+      <ChartTooltipCard header={header} rows={rows} footerNote={footerNote} />
     </motion.div>
   );
 }
@@ -182,6 +208,7 @@ export interface UnifiedRechartsTooltipProps {
   formatValue?: (value: number, entry: RechartsPayloadEntry) => string;
   resolveDeltaPct?: (entry: RechartsPayloadEntry) => number | null | undefined;
   headerFormatter?: (label: string, payload: ReadonlyArray<RechartsPayloadEntry>) => string;
+  footerNote?: string | ((label: string, payload: ReadonlyArray<RechartsPayloadEntry>) => string | undefined);
   hiddenKeys?: ReadonlySet<string>;
 }
 
@@ -197,6 +224,7 @@ export function ChartTooltip({
   formatValue,
   resolveDeltaPct,
   headerFormatter,
+  footerNote,
   hiddenKeys,
 }: UnifiedRechartsTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
@@ -238,5 +266,8 @@ export function ChartTooltip({
     };
   });
 
-  return <ChartTooltipCard header={header} rows={rows} />;
+  const resolvedFooter =
+    typeof footerNote === "function" ? footerNote(rawHeader, filtered) : footerNote;
+
+  return <ChartTooltipCard header={header} rows={rows} footerNote={resolvedFooter} />;
 }

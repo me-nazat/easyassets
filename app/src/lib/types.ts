@@ -86,6 +86,7 @@ export interface DashboardSummary {
   }>;
   netWorthTimeline: Array<{
     month: string;
+    monthKey?: string;
     actual: number | null;
     projected: number | null;
   }>;

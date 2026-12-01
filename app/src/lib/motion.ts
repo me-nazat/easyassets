@@ -23,9 +23,15 @@ export const SPRINGS = {
   gentle: { type: "spring", stiffness: 180, damping: 26, mass: 1.1 },
   // bouncy — celebratory moments (achievements, badges, confetti, ~8% overshoot)
   bouncy: { type: "spring", stiffness: 380, damping: 14, mass: 0.8 },
+  // cursor — pointer-tracking surface tilt & specular reflection (~200 stiffness)
+  cursor: { type: "spring", stiffness: 200, damping: 24, mass: 0.85 },
   // specialized scroll & numeric counter physics
   parallax: { stiffness: 180, damping: 28, mass: 0.9 },
   counter: { type: "spring", stiffness: 160, damping: 26, mass: 1 },
+  // chart choreography physics
+  chart: { type: "spring", stiffness: 120, damping: 22 },
+  chartHover: { type: "spring", stiffness: 340, damping: 26 },
+  chartTooltip: { stiffness: 320, damping: 30, mass: 0.45 },
 } as const satisfies Record<string, Transition>;
 
 /**
@@ -35,27 +41,67 @@ export const SPRINGS = {
 export const MOTION = {
   durations: {
     instant: 0,
+    tooltip: 0.06,
+    chartTooltip: 0.08,
     feedback: 0.12,
+    pageIn: 0.13,
+    pageOut: 0.11,
+    focusRing: 0.14,
+    hoverLift: 0.16,
     small: 0.18,
+    backdrop: 0.2,
     standard: 0.24,
+    collapse: 0.28,
+    crossfade: 0.28,
+    fxDigit: 0.3,
     large: 0.36,
+    chartMorph: 0.32,
+    chartLabelFade: 0.22,
+    fillFade: 0.4,
+    barGrow: 0.44,
+    donutDraw: 0.56,
     hero: 0.52,
-    draw: 0.85,
+    diagramSlow: 0.65,
+    processDraw: 0.72,
     sheen: 0.6,
+    sankeyDraw: 0.6,
+    tintFade: 0.6,
+    draw: 0.9,
     chart: 0.45,
+    ambientFlow: 1.6,
+    progressOver: 1.5,
     sparkPulse: 2,
+    progressIdle: 2.1,
+    ambientPulse: 2.2,
+    orbitPulse: 2.6,
+    ambientMedium: 3.4,
+    logoFloat: 4.2,
+    illustrationBreathe: 6,
+    ambientSlow: 7,
+    sankeyFlow: 7.5,
+    anchorScroll: 1.2,
     exitFeedback: 0.08,
-    exitSmall: 0.12,
+    exitSmall: 0.1,
     exitStandard: 0.14,
-    exitLarge: 0.22,
+    exitLarge: 0.16,
   },
   durationsMs: {
+    tooltip: 60,
+    chartTooltip: 80,
     feedback: 120,
+    hoverLift: 160,
     small: 180,
+    backdrop: 200,
     standard: 240,
+    crossfade: 280,
+    fxDigit: 300,
+    chartMorph: 320,
     large: 360,
+    counterReroll: 400,
     hero: 520,
-    draw: 850,
+    tintFade: 600,
+    sankeyDraw: 600,
+    draw: 900,
     chart: 450,
     toast: 240,
     submitMorph: 300,
@@ -65,27 +111,38 @@ export const MOTION = {
     standard: [0.4, 0, 0.2, 1] as [number, number, number, number],
     decelerate: [0.05, 0.7, 0.1, 1] as [number, number, number, number],
     overshoot: [0.34, 1.56, 0.64, 1] as [number, number, number, number],
+    chart: [0.22, 1, 0.36, 1] as [number, number, number, number],
+    chartOvershoot: [0.34, 1.32, 0.64, 1] as [number, number, number, number],
   },
   springs: SPRINGS,
   stagger: {
-    cards: 0.055,
-    fast: 0.02,
+    cards: 0.05,
+    fast: 0.025,
     delayChildren: 0.02,
     chartsDelay: 0.12,
-    maxRowStagger: 16,
+    maxRowStagger: 12,
+    maxCellStagger: 8,
+    microBarStep: 0.008,
+    donutSlice: 0.04,
+    divergingBar: 0.04,
+    illustration: 0.04,
+    waterfallStep: 0.05,
+    barStep: 0.032,
   },
   viewport: {
-    standard: { once: true, margin: "-60px" } as const,
+    standard: { once: true, margin: "-80px" } as const,
     hero: { once: true, amount: 0.25 } as const,
   },
   drag: {
-    dismissVelocity: 480,
+    dismissVelocity: 500,
     dismissOffset: 100,
     sheetConstraints: { top: 0 } as const,
-    sheetElastic: { top: 0.05, bottom: 0.52 } as const,
+    sheetElastic: { top: 0.08, bottom: 0.52 } as const,
+    sheetBounce: { bounceStiffness: 360, bounceDamping: 28 } as const,
   },
   countUp: {
-    durationMs: 560,
+    durationMs: 480,
+    rerollMs: 400,
     spring: { stiffness: 160, damping: 26, mass: 1 } as const,
   },
 } as const;
@@ -115,7 +172,7 @@ export function useMotionVariants<T extends Variants>(variants: T): T | undefine
  * Unified reduced-motion & preference-aware hook.
  * Guarantees content stays visible when reduced motion is active or unresolved (SSR).
  */
-const emptySubscribe = () => () => {};
+const emptySubscribe = () => () => { };
 
 /**
  * Returns `false` on SSR and initial hydration pass, then `true` once hydrated.
@@ -410,7 +467,7 @@ export const errorShakeVariants: Variants = {
   shake: {
     x: [0, -6, 6, -4, 4, 0],
     transition: {
-      duration: 0.24,
+      duration: MOTION.durations.standard,
       ease: MOTION.easings.standard,
     },
   },
@@ -429,7 +486,7 @@ export const pageTransitionVariants: Variants = {
     opacity: 1,
     y: 0,
     transition: {
-      duration: 0.13,
+      duration: MOTION.durations.pageIn,
       ease: MOTION.easings.emphasized,
     },
   },
@@ -437,7 +494,7 @@ export const pageTransitionVariants: Variants = {
     opacity: 0,
     y: -4,
     transition: {
-      duration: 0.11,
+      duration: MOTION.durations.pageOut,
       ease: MOTION.easings.standard,
     },
   },
@@ -449,14 +506,81 @@ export const modalPanelVariants: Variants = {
     opacity: 1,
     scale: 1,
     y: 0,
-    transition: SPRINGS.smooth,
+    transition: SPRINGS.gentle,
   },
   exit: {
     opacity: 0,
     scale: 0.96,
-    y: 8,
+    y: 6,
     transition: {
       duration: MOTION.durations.exitSmall,
+      ease: MOTION.easings.standard,
+    },
+  },
+};
+
+/** Directional 240ms GPU blur-slide panel swap for Tabs, SegmentedControls, and Hub views. */
+export const tabBlurSlideVariants: Variants = {
+  enter: (dir: number = 1) => ({
+    opacity: 0,
+    x: dir * 8,
+    filter: "blur(4px)",
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+    filter: "blur(0px)",
+    transition: {
+      duration: MOTION.durations.standard,
+      ease: MOTION.easings.emphasized,
+    },
+  },
+  exit: (dir: number = 1) => ({
+    opacity: 0,
+    x: dir * -8,
+    filter: "blur(4px)",
+    transition: {
+      duration: MOTION.durations.exitStandard,
+      ease: MOTION.easings.standard,
+    },
+  }),
+};
+
+/** Anchored popover entrance (scale 0.95 -> 1 from origin corner, 180ms). */
+export const popoverOriginVariants: Variants = {
+  hidden: { opacity: 0, scale: 0.95 },
+  visible: {
+    opacity: 1,
+    scale: 1,
+    transition: {
+      duration: MOTION.durations.small,
+      ease: MOTION.easings.emphasized,
+    },
+  },
+  exit: {
+    opacity: 0,
+    scale: 0.95,
+    transition: {
+      duration: MOTION.durations.exitFeedback,
+      ease: MOTION.easings.standard,
+    },
+  },
+};
+
+/** 280ms GPU crossfade for empty <-> data <-> loading surface settle. */
+export const surfaceCrossfadeVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      duration: MOTION.durations.crossfade,
+      ease: MOTION.easings.emphasized,
+    },
+  },
+  exit: {
+    opacity: 0,
+    transition: {
+      duration: MOTION.durations.exitStandard,
       ease: MOTION.easings.standard,
     },
   },

@@ -15,6 +15,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   helperText?: string;
   error?: string;
+  compact?: boolean;
   leftAdornment?: ReactNode;
   rightAdornment?: ReactNode;
   clearable?: boolean;
@@ -26,6 +27,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     label,
     helperText,
     error,
+    compact = false,
     leftAdornment,
     rightAdornment,
     clearable,
@@ -73,7 +75,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         <label
           htmlFor={inputId}
           className={cn(
-            "block text-[length:var(--text-small)] font-semibold tracking-wide transition-[color,transform] duration-150",
+            "block text-[length:var(--text-small)] font-semibold tracking-wide transition-[color,transform] duration-[var(--duration-hover)]",
             error
               ? "text-[var(--ea-rose-text)]"
               : "text-[var(--ea-ink-secondary)] group-focus-within:text-[var(--ea-primary-text)] group-focus-within:-translate-y-px"
@@ -86,24 +88,25 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 
       <div
         className={cn(
-          "relative flex items-center gap-2.5 rounded-[var(--radius-control)] border bg-[var(--ea-surface)] px-3.5 h-12",
-          "transition-[border-color,box-shadow,background-color] duration-150",
+          "ea-focus-outline relative flex items-center gap-2.5 rounded-[var(--radius-control)] border bg-[var(--ea-surface)] px-3.5",
+          compact ? "h-10" : "h-12",
+          "transition-[border-color,background-color] duration-[var(--duration-hover)]",
           disabled
             ? "opacity-55 cursor-not-allowed bg-[var(--ea-surface-2)]"
             : "hover:border-[var(--ea-border-strong)]",
           error
-            ? "border-accent-rose focus-within:border-accent-rose focus-within:shadow-[0_0_0_2px_var(--ea-bg),0_0_0_4px_rgba(255,42,95,0.45)]"
-            : "border-[var(--ea-border)] focus-within:border-primary focus-within:shadow-[var(--ea-focus-ring)]"
+            ? "border-accent-rose focus-within:border-accent-rose"
+            : "border-[var(--ea-border)] focus-within:border-primary"
         )}
       >
         {supportsFloating && label ? (
           <label
             htmlFor={inputId}
             className={cn(
-              "pointer-events-none absolute left-3 transition-all duration-150 ease-out rounded px-1",
+              "pointer-events-none absolute left-3 top-1/2 origin-left transition-[transform,color,background-color] duration-[var(--duration-hover)] ease-out rounded px-1",
               isFloated
-                ? "-top-2 text-[11px] font-semibold bg-[var(--ea-surface)] leading-none"
-                : "top-1/2 -translate-y-1/2 text-sm font-medium bg-transparent",
+                ? "-translate-y-[1.85rem] scale-[0.82] font-semibold bg-[var(--ea-surface)] leading-none"
+                : "-translate-y-1/2 scale-100 text-sm font-medium bg-transparent",
               error
                 ? "text-[var(--ea-rose-text)]"
                 : focused
@@ -117,7 +120,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ) : null}
 
         {leftAdornment ? (
-          <span className="shrink-0 flex items-center text-[var(--ea-ink-muted)] transition-colors duration-150 group-focus-within:text-[var(--ea-primary-text)]">
+          <span className="shrink-0 flex items-center text-[var(--ea-ink-muted)] transition-colors duration-[var(--duration-hover)] group-focus-within:text-[var(--ea-primary-text)]">
             {leftAdornment}
           </span>
         ) : null}
@@ -155,7 +158,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             type="button"
             onClick={onClear}
             aria-label="Clear input"
-            className="shrink-0 flex h-6 w-6 items-center justify-center rounded-full text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+            className="ea-focus-outline shrink-0 flex h-6 w-6 items-center justify-center rounded-full text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] transition-colors duration-[var(--duration-hover)] cursor-pointer"
           >
             <AppIcon name="close" size={16} />
           </button>

@@ -1,18 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
+import { MOTION } from "@/lib/motion";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 
 interface NotifRow {
   id: number;
@@ -25,6 +26,8 @@ interface NotifRow {
 
 export default function NotificationsPage() {
   const { user } = useApp();
+  const [markingAll, setMarkingAll] = useState(false);
+  const [markingId, setMarkingId] = useState<number | null>(null);
   const { data, isLoading, error, mutate } = useSWR<{ notifications: NotifRow[]; unreadCount: number }>(
     user ? "/api/notifications" : null
   );
@@ -32,19 +35,31 @@ export default function NotificationsPage() {
   const items = data?.notifications ?? [];
 
   async function markAll() {
-    await apiFetch("/api/notifications", {
-      method: "PATCH",
-      body: JSON.stringify({ markAll: true }),
-    });
-    mutate();
+    if (markingAll) return;
+    setMarkingAll(true);
+    try {
+      await apiFetch("/api/notifications", {
+        method: "PATCH",
+        body: JSON.stringify({ markAll: true }),
+      });
+      mutate();
+    } finally {
+      setMarkingAll(false);
+    }
   }
 
   async function markOne(id: number) {
-    await apiFetch("/api/notifications", {
-      method: "PATCH",
-      body: JSON.stringify({ id }),
-    });
-    mutate();
+    if (markingId !== null) return;
+    setMarkingId(id);
+    try {
+      await apiFetch("/api/notifications", {
+        method: "PATCH",
+        body: JSON.stringify({ id }),
+      });
+      mutate();
+    } finally {
+      setMarkingId(null);
+    }
   }
 
   return (
@@ -53,12 +68,13 @@ export default function NotificationsPage() {
         <PageHeader
         eyebrow="System"
         title="Alerts & Notifications"
-        subtitle="Budget thresholds, renewal reminders, and security alerts."
+        subtitle="Review budget thresholds, upcoming renewals, and security alerts."
         actions={
           items.some((i) => !i.read) ? (
             <Button
               size="sm"
               variant="secondary"
+              loading={markingAll}
               onClick={markAll}
               leftIcon={<MaterialIcon name="check" size={20} />}
             >
@@ -69,27 +85,27 @@ export default function NotificationsPage() {
       />
       </PageSection>
 
-      {isLoading && !data ? (
-        <div className="space-y-3">
-          <Skeleton className="h-20 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-20 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load notifications"}
-          onRetry={() => void mutate()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          illustration="notifications"
-          icon={<MaterialIcon name="notifications" size={20} />}
-          title="All caught up"
-          description="You have zero unread budget or renewal alerts."
-        />
-      ) : (
-        <MotionList className="space-y-3" stagger={0.04} layout="position">
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={items.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="space-y-3">
+            <Skeleton className="h-20 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-20 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "notifications",
+          icon: <MaterialIcon name="notifications" size={20} />,
+          title: "All caught up",
+          description: "You have zero unread budget or renewal alerts.",
+        }}
+      >
+        <MotionList className="space-y-3" stagger={MOTION.stagger.fast} layout="position">
           {items.map((n, idx) => (
-            <MotionListItem key={n.id} index={idx} stagger={0.04} layout="position">
+            <MotionListItem key={n.id} index={idx} stagger={MOTION.stagger.fast} layout="position">
               <Card className="flex items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -102,7 +118,7 @@ export default function NotificationsPage() {
                   <p className="text-xs text-[var(--ea-ink-secondary)]">{n.message}</p>
                 </div>
                 {!n.read ? (
-                  <Button size="sm" variant="ghost" onClick={() => markOne(n.id)}>
+                  <Button size="sm" variant="ghost" loading={markingId === n.id} onClick={() => void markOne(n.id)}>
                     Mark read
                   </Button>
                 ) : null}
@@ -110,7 +126,7 @@ export default function NotificationsPage() {
             </MotionListItem>
           ))}
         </MotionList>
-      )}
+      </SurfaceState>
     </PageIntro>
   );
 }

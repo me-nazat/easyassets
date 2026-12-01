@@ -25,19 +25,20 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
+      data-page-header="true"
       className={cn(
-        "flex flex-wrap items-end justify-between gap-[var(--space-4)] border-b border-[var(--ea-divider)] pb-[var(--space-6)]",
+        "flex flex-col gap-[var(--space-4)] border-b border-[var(--ea-divider)] pb-[var(--space-6)] lg:flex-row lg:items-end lg:justify-between",
         className
       )}
     >
-      <div className="min-w-0 space-y-1.5">
+      <div className="min-w-0 flex-1 space-y-1.5">
         {eyebrow ? (
           <p className="ea-eyebrow text-[var(--ea-primary-text)]">
             {eyebrow}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-heading text-[length:var(--text-title)] leading-[1.15] font-bold tracking-[-0.02em] text-[var(--ea-ink)]">
+          <h1 className="font-heading text-[1.5rem] leading-[1.2] font-bold tracking-[-0.02em] text-[var(--ea-ink)]">
             {title}
           </h1>
           {badge}
@@ -50,7 +51,12 @@ export function PageHeader({
       </div>
 
       {actions ? (
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2.5">{actions}</div>
+        <div
+          data-page-header-actions="true"
+          className="flex min-w-0 w-full lg:w-auto max-w-full flex-wrap lg:flex-nowrap items-center justify-start lg:justify-end gap-2.5 shrink-0 [&>*]:shrink-0 [&>*]:max-w-full [&>button]:h-10 [&>a>button]:h-10 [&>select]:h-10"
+        >
+          {actions}
+        </div>
       ) : null}
     </header>
   );

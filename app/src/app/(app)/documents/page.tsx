@@ -4,12 +4,12 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
+import { MOTION } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { FlowDiagram } from "@/components/illustrations";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -17,7 +17,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface VaultDoc {
@@ -96,7 +96,7 @@ export default function DocumentsVaultPage() {
         <PageHeader
           eyebrow="Automation & Vault"
           title="AI Document Vault"
-          subtitle="Store receipts, tax certificates, and warranties with natural-language AI search and Drive sync."
+          subtitle="Upload receipts, certificates, and warranties for natural-language search."
           actions={
             <Button
               size="sm"
@@ -152,30 +152,32 @@ export default function DocumentsVaultPage() {
         </Button>
       </div>
 
-      {error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not search document vault"}
-          onRetry={() => void mutate()}
-        />
-      ) : isLoading && docs.length === 0 ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : docs.length === 0 ? (
-        <EmptyState
-          illustration="documents"
-          icon={<MaterialIcon name="folder" size={20} />}
-          title={search ? "No matching vault documents" : "Document vault is empty"}
-          description="Scanned transaction receipts auto-collect here, or upload statements to query with AI Search."
-          actionLabel="Index First Document"
-          onAction={() => setOpen(true)}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.045} layout="position">
-          {docs.map((doc, idx) => (
-            <MotionListItem key={doc.id} index={idx} stagger={0.045} layout="position">
-              <Card className="space-y-2.5 h-full">
+      <SurfaceState
+        loading={isLoading && docs.length === 0}
+        error={error}
+        isEmpty={docs.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-32 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "documents",
+          icon: <MaterialIcon name="folder" size={20} />,
+          title: search ? "No matching vault documents" : "Document vault is empty",
+          description: "Scanned transaction receipts auto-collect here, or upload statements to query with AI Search.",
+          actionLabel: "Index First Document",
+          onAction: () => setOpen(true),
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
+          {docs.map((doc, idx) => {
+            const span = idx === 0 && docs.length > 1 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
+            return (
+              <MotionListItem key={doc.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
+                <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-2.5 h-full">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)] truncate">
                     {doc.fileName}
@@ -191,11 +193,12 @@ export default function DocumentsVaultPage() {
                   {doc.ocrText || "No extracted text preview."}
                 </p>
                 <p className="text-[11px] text-[var(--ea-ink-muted)] tabular-nums">{doc.createdAt.slice(0, 10)}</p>
-              </Card>
-            </MotionListItem>
-          ))}
+                </Card>
+              </MotionListItem>
+            );
+          })}
         </MotionList>
-      )}
+      </SurfaceState>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Index Vault Document">
         <form onSubmit={handleCreate} className="space-y-4">

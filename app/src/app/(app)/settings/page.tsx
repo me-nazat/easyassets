@@ -6,8 +6,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { startRegistration } from "@simplewebauthn/browser";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
-import { CURRENCY_CATALOG, SUPPORTED_CURRENCIES } from "@/lib/currency";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { CURRENCY_CATALOG, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import type { DashboardSummary } from "@/lib/types";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +17,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { Money } from "@/components/ui/Money";
+import { MotionTabPanel } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -53,6 +56,8 @@ interface PasskeyItem {
   createdAt: string;
 }
 
+const SETTINGS_TABS = ["profile", "security", "data"] as const;
+
 export default function SettingsPage() {
   const { enabled } = useMotionSafe();
   const {
@@ -73,7 +78,8 @@ export default function SettingsPage() {
     t,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<"profile" | "security" | "data">("profile");
+  const [activeTab, setActiveTab] = useState<(typeof SETTINGS_TABS)[number]>("profile");
+  const [tabDir, setTabDir] = useState<1 | -1>(1);
   const [displayName, setDisplayName] = useState(user?.name ?? "");
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -96,6 +102,9 @@ export default function SettingsPage() {
   const [revokeOthersOpen, setRevokeOthersOpen] = useState(false);
   const [revokeConfirmText, setRevokeConfirmText] = useState("");
   const [revokingOthers, setRevokingOthers] = useState(false);
+  const [revokingSessionId, setRevokingSessionId] = useState<number | null>(null);
+  const [deletingPasskey, setDeletingPasskey] = useState(false);
+  const [generatingSnapshot, setGeneratingSnapshot] = useState(false);
 
   const [snapshotLink, setSnapshotLink] = useState<string | null>(null);
 
@@ -117,6 +126,10 @@ export default function SettingsPage() {
   } = useSWR<{
     passkeys: PasskeyItem[];
   }>(user ? "/api/auth/passkeys" : null);
+
+  const { data: dashData } = useSWR<DashboardSummary>(
+    user ? `/api/dashboard?currency=${currency}` : null
+  );
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
@@ -242,6 +255,8 @@ export default function SettingsPage() {
   }
 
   async function handleDeletePasskey(id: number) {
+    if (deletingPasskey) return;
+    setDeletingPasskey(true);
     try {
       await apiFetch("/api/auth/passkeys", {
         method: "DELETE",
@@ -252,16 +267,22 @@ export default function SettingsPage() {
       toast.success("Passkey removed");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove passkey");
+    } finally {
+      setDeletingPasskey(false);
     }
   }
 
   async function handleRevokeSession(id: number) {
+    if (revokingSessionId !== null) return;
+    setRevokingSessionId(id);
     try {
       await apiFetch(`/api/auth/sessions/${id}`, { method: "DELETE" });
       await mutateSessions();
       toast.success("Session revoked");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to revoke session");
+    } finally {
+      setRevokingSessionId(null);
     }
   }
 
@@ -285,12 +306,16 @@ export default function SettingsPage() {
   }
 
   async function handleGenerateSnapshot() {
+    if (generatingSnapshot) return;
+    setGeneratingSnapshot(true);
     try {
       const res = await apiFetch<{ shareToken: string }>("/api/snapshot", { method: "POST" });
       setSnapshotLink(`${window.location.origin}/snapshot/${res.shareToken}`);
       toast.success("30-day read-only snapshot created");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create snapshot");
+    } finally {
+      setGeneratingSnapshot(false);
     }
   }
 
@@ -305,7 +330,10 @@ export default function SettingsPage() {
             <Tabs
               layoutId="settings-tabs"
               value={activeTab}
-              onChange={setActiveTab}
+              onChange={(next) => {
+                setTabDir(SETTINGS_TABS.indexOf(next) >= SETTINGS_TABS.indexOf(activeTab) ? 1 : -1);
+                setActiveTab(next);
+              }}
               items={[
                 {
                   id: "profile",
@@ -334,17 +362,13 @@ export default function SettingsPage() {
         </GuestGuard>
       ) : null}
 
-      <AnimatePresence mode="wait" initial={false}>
+      <MotionTabPanel
+        panelKey={activeTab}
+        direction={tabDir}
+      >
         {activeTab === "profile" ? (
-          <motion.div
-            key="tab-profile"
-            initial={enabled ? { opacity: 0, y: 6 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            exit={enabled ? { opacity: 0, y: -4 } : { opacity: 0 }}
-            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-            className="grid grid-cols-1 gap-5 lg:grid-cols-12"
-          >
-            <Card className="lg:col-span-7">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <Card className="lg:col-span-8">
               <CardHeader
                 title="Identity & Localization"
                 subtitle="Customize base currency, language, theme, motion, and privacy defaults."
@@ -382,8 +406,8 @@ export default function SettingsPage() {
                   <Toggle
                     checked={theme === "dark"}
                     onChange={(isDark) => setTheme(isDark ? "dark" : "light")}
-                    label="Dark workspace theme"
-                    description="Persisted locally under easyassets-theme"
+                    label={t("settings.themeLabel")}
+                    description={t("settings.themeSavedLocal")}
                   />
                   <Toggle
                     checked={privacyMode}
@@ -392,9 +416,9 @@ export default function SettingsPage() {
                     description="Mask monetary balances across dashboards until toggled off"
                   />
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--ea-divider)]">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-2 border-t border-[var(--ea-divider)]">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium text-[var(--ea-ink)]">
                           {t("settings.motionLabel")}
                         </span>
@@ -404,7 +428,7 @@ export default function SettingsPage() {
                           <button
                             type="button"
                             onClick={resetMotionPreference}
-                            className="text-[11px] font-semibold text-[var(--ea-primary-text)] hover:underline cursor-pointer"
+                            className="ea-focus-outline rounded-[var(--ea-radius-xs)] text-[11px] font-semibold text-[var(--ea-primary-text)] hover:underline cursor-pointer"
                           >
                             {t("settings.motionResetOs")}
                           </button>
@@ -414,16 +438,18 @@ export default function SettingsPage() {
                         Respects OS prefers-reduced-motion automatically unless overridden here.
                       </p>
                     </div>
-                    <SegmentedControl
-                      layoutId="settings-motion-pref"
-                      value={motionPreference}
-                      onChange={setMotionPreference}
-                      options={[
-                        { value: "full", label: t("settings.motionFull") },
-                        { value: "reduced", label: t("settings.motionReduced") },
-                        { value: "off", label: t("settings.motionOff") },
-                      ]}
-                    />
+                    <div className="shrink-0 max-w-full overflow-x-auto">
+                      <SegmentedControl
+                        layoutId="settings-motion-pref"
+                        value={motionPreference}
+                        onChange={setMotionPreference}
+                        options={[
+                          { value: "full", label: t("settings.motionFull") },
+                          { value: "reduced", label: t("settings.motionReduced") },
+                          { value: "off", label: t("settings.motionOff") },
+                        ]}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -436,335 +462,367 @@ export default function SettingsPage() {
             </Card>
 
             {/* Live Locale & Currency Format Preview */}
-            <Card elevated className="lg:col-span-5 space-y-4 h-fit">
-              <CardHeader
-                title="Live Format Preview"
-                subtitle="Updates immediately as you toggle currency, language, motion, or privacy blur."
-              />
-              <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 space-y-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
-                  Ledger Display ({locale.toUpperCase()} · {currency})
-                </span>
-                <p className="font-heading text-2xl font-bold tabular-nums text-[var(--ea-ink)]">
-                  {privacyMode ? "••••••" : `${CURRENCY_CATALOG[currency as keyof typeof CURRENCY_CATALOG]?.symbol ?? currency} 1,92,000.00`}
-                </p>
-                <p className="text-xs text-[var(--ea-ink-muted)]">
-                  {theme === "dark" ? "Obsidian Vault Palette" : "Alabaster Vault Palette"} · Motion:{" "}
-                  <span className="font-semibold text-[var(--ea-ink-secondary)] capitalize">
-                    {motionPreference}
-                  </span>
-                </p>
-              </div>
-            </Card>
-          </motion.div>
+            {(() => {
+              const catalogMeta =
+                CURRENCY_CATALOG[currency as keyof typeof CURRENCY_CATALOG] ?? CURRENCY_CATALOG.BDT;
+              const isSample = !user || typeof dashData?.netWorth !== "number";
+              const previewValue = isSample ? 192000 : dashData.netWorth;
+              const localeTag = locale === "bn" ? "bn-BD" : catalogMeta.locale;
+              const groupingSample = formatCurrency(192000, currency, {
+                decimals: catalogMeta.decimals,
+                numerals: locale === "bn" ? "bengali" : "latin",
+              });
+              return (
+                <Card elevated className="lg:col-span-4 space-y-4 lg:sticky lg:top-20 self-start">
+                  <CardHeader
+                    title="Live Format Preview"
+                    subtitle="Reflects active currency, language numerals, motion, and privacy mask in real time."
+                    action={
+                      <Badge tone={isSample ? "neutral" : "emerald"}>
+                        {isSample ? "Sample valuation" : "Live balance"}
+                      </Badge>
+                    }
+                  />
+                  <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4 space-y-2.5">
+                    <span className="ea-eyebrow text-[var(--ea-ink-muted)] block">
+                      {isSample ? "Sample Format Preview" : "Your Total Net Worth"} ({localeTag} · {currency})
+                    </span>
+                    <p
+                      data-settings-preview-amount="true"
+                      className="font-heading text-2xl font-bold tabular-nums text-[var(--ea-ink)]"
+                    >
+                      <Money
+                        value={previewValue}
+                        currency={currency}
+                        decimals={catalogMeta.decimals}
+                        numerals={locale === "bn" ? "bengali" : "latin"}
+                        maskPrivacy
+                      />
+                    </p>
+                    <dl className="grid grid-cols-1 gap-y-1.5 pt-2 border-t border-[var(--ea-divider)] text-[11px]">
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--ea-ink-muted)]">Locale</dt>
+                        <dd className="font-semibold text-[var(--ea-ink-secondary)] font-mono">{localeTag}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--ea-ink-muted)]">Decimals</dt>
+                        <dd className="font-semibold text-[var(--ea-ink-secondary)] tabular-nums">{catalogMeta.decimals}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--ea-ink-muted)]">Grouping</dt>
+                        <dd className="font-semibold text-[var(--ea-ink-secondary)] tabular-nums truncate">{groupingSample}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-[var(--ea-ink-muted)]">Theme / Motion</dt>
+                        <dd className="font-semibold text-[var(--ea-ink-secondary)] capitalize">
+                          {theme} · {motionPreference}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                </Card>
+              );
+            })()}
+          </div>
         ) : activeTab === "security" ? (
-          <motion.div
-            key="tab-security"
-            initial={enabled ? { opacity: 0, y: 6 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            exit={enabled ? { opacity: 0, y: -4 } : { opacity: 0 }}
-            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-            className="grid grid-cols-1 gap-5 lg:grid-cols-12"
-          >
-          <Card className="lg:col-span-7">
-            <CardHeader
-              title="Two-Factor Authentication (TOTP)"
-              subtitle="Protect sign-in with an authenticator app and one-time recovery codes."
-              action={
-                <Badge tone={user?.totpEnabled ? "emerald" : "neutral"}>
-                  {user?.totpEnabled ? "Enabled" : "Not Enabled"}
-                </Badge>
-              }
-            />
-            {user ? (
-              <div className="mt-4 space-y-4">
-                {!user.totpEnabled ? (
-                  <>
-                    {!qrUrl ? (
-                      <Button
-                        variant="secondary"
-                        loading={twoFaBusy}
-                        onClick={handleSetup2fa}
-                        leftIcon={<MaterialIcon name="qr_code_2" size={20} />}
-                      >
-                        Set up Authenticator App
-                      </Button>
-                    ) : (
-                      <form onSubmit={handleEnable2fa} className="space-y-4 max-w-md">
-                        <div className="flex flex-col sm:flex-row items-center gap-4 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-4 bg-[var(--ea-surface-2)]/40">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={qrUrl}
-                            alt="EasyAssets 2FA QR Code"
-                            width={160}
-                            height={160}
-                            className="rounded-[var(--radius-control)] bg-white p-2"
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <Card className="lg:col-span-7">
+              <CardHeader
+                title="Two-Factor Authentication (TOTP)"
+                subtitle="Protect sign-in with an authenticator app and one-time recovery codes."
+                action={
+                  <Badge tone={user?.totpEnabled ? "emerald" : "neutral"}>
+                    {user?.totpEnabled ? "Enabled" : "Not Enabled"}
+                  </Badge>
+                }
+              />
+              {user ? (
+                <div className="mt-4 space-y-4">
+                  {!user.totpEnabled ? (
+                    <>
+                      {!qrUrl ? (
+                        <Button
+                          variant="secondary"
+                          loading={twoFaBusy}
+                          onClick={handleSetup2fa}
+                          leftIcon={<MaterialIcon name="qr_code_2" size={20} />}
+                        >
+                          Set up Authenticator App
+                        </Button>
+                      ) : (
+                        <form onSubmit={handleEnable2fa} className="space-y-4 max-w-md">
+                          <div className="flex flex-col sm:flex-row items-center gap-4 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-4 bg-[var(--ea-surface-2)]/40">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={qrUrl}
+                              alt="EasyAssets 2FA QR Code"
+                              width={160}
+                              height={160}
+                              className="rounded-[var(--radius-control)] bg-white p-2"
+                            />
+                            <div className="space-y-1 text-xs">
+                              <p className="font-semibold text-[var(--ea-ink)]">Scan QR or enter secret</p>
+                              <code className="block break-all rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2.5 py-1.5 font-mono text-[11px]">
+                                {totpSecret}
+                              </code>
+                            </div>
+                          </div>
+                          <Input
+                            label="6-digit verification code"
+                            value={totpVerifyCode}
+                            onChange={(e) => setTotpVerifyCode(e.target.value)}
+                            placeholder="123456"
+                            required
                           />
-                          <div className="space-y-1 text-xs">
-                            <p className="font-semibold text-[var(--ea-ink)]">Scan QR or enter secret</p>
-                            <code className="block break-all rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2.5 py-1.5 font-mono text-[11px]">
-                              {totpSecret}
-                            </code>
+                          <Button type="submit" loading={twoFaBusy}>
+                            Verify &amp; Enable 2FA
+                          </Button>
+                        </form>
+                      )}
+
+                      {recoveryCodes ? (
+                        <div className="rounded-[var(--ea-radius-md)] border border-accent-emerald/30 bg-accent-emerald/10 p-4 space-y-2">
+                          <p className="text-xs font-semibold text-[var(--ea-emerald-text)]">
+                            Save these one-time recovery codes securely:
+                          </p>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+                            {recoveryCodes.map((c) => (
+                              <span key={c} className="rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2 py-1 text-center">
+                                {c}
+                              </span>
+                            ))}
                           </div>
                         </div>
-                        <Input
-                          label="6-digit verification code"
-                          value={totpVerifyCode}
-                          onChange={(e) => setTotpVerifyCode(e.target.value)}
-                          placeholder="123456"
-                          required
-                        />
-                        <Button type="submit" loading={twoFaBusy}>
-                          Verify &amp; Enable 2FA
-                        </Button>
-                      </form>
-                    )}
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button variant="danger" onClick={() => setDisable2faConfirmOpen(true)}>
+                        Disable 2FA
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </Card>
 
-                    {recoveryCodes ? (
-                      <div className="rounded-[var(--ea-radius-md)] border border-accent-emerald/30 bg-accent-emerald/10 p-4 space-y-2">
-                        <p className="text-xs font-semibold text-[var(--ea-emerald-text)]">
-                          Save these one-time recovery codes securely:
-                        </p>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
-                          {recoveryCodes.map((c) => (
-                            <span key={c} className="rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2 py-1 text-center">
-                              {c}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                  </>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button variant="danger" onClick={() => setDisable2faConfirmOpen(true)}>
-                      Disable 2FA
+            <Card className="lg:col-span-5">
+              <CardHeader
+                title="Change Password"
+                subtitle="Updating your password invalidates all active sessions."
+              />
+              {user ? (
+                <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
+                  <Input
+                    label="Current password"
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                  <Input
+                    label="New password"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    loading={pwBusy}
+                    leftIcon={<MaterialIcon name="key" size={20} />}
+                  >
+                    Update Password
+                  </Button>
+                </form>
+              ) : null}
+            </Card>
+
+            <Card className="lg:col-span-6">
+              <CardHeader
+                title="Biometric Passkeys (WebAuthn)"
+                subtitle="Sign in with Touch ID, Face ID, or hardware security keys."
+              />
+              {user ? (
+                <div className="mt-4 space-y-4">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="flex-1 min-w-[200px]">
+                      <Input
+                        label="Passkey label"
+                        value={passkeyName}
+                        onChange={(e) => setPasskeyName(e.target.value)}
+                        placeholder="e.g. MacBook Touch ID"
+                      />
+                    </div>
+                    <Button
+                      loading={pkBusy}
+                      onClick={handleRegisterPasskey}
+                      leftIcon={<MaterialIcon name="fingerprint" size={20} />}
+                    >
+                      Register Passkey
                     </Button>
                   </div>
-                )}
-              </div>
-            ) : null}
-          </Card>
 
-          <Card className="lg:col-span-5">
-            <CardHeader
-              title="Change Password"
-              subtitle="Updating your password invalidates all active sessions."
-            />
-            {user ? (
-              <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
-                <Input
-                  label="Current password"
-                  type="password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                />
-                <Input
-                  label="New password"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                />
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  loading={pwBusy}
-                  leftIcon={<MaterialIcon name="key" size={20} />}
-                >
-                  Update Password
-                </Button>
-              </form>
-            ) : null}
-          </Card>
-
-          <Card className="lg:col-span-6">
-            <CardHeader
-              title="Biometric Passkeys (WebAuthn)"
-              subtitle="Sign in with Touch ID, Face ID, or hardware security keys."
-            />
-            {user ? (
-              <div className="mt-4 space-y-4">
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="flex-1 min-w-[200px]">
-                    <Input
-                      label="Passkey label"
-                      value={passkeyName}
-                      onChange={(e) => setPasskeyName(e.target.value)}
-                      placeholder="e.g. MacBook Touch ID"
+                  {passkeyError ? (
+                    <SurfaceErrorState
+                      message="Could not load registered passkeys"
+                      onRetry={() => void mutatePasskeys()}
+                      className="p-4"
                     />
-                  </div>
-                  <Button
-                    loading={pkBusy}
-                    onClick={handleRegisterPasskey}
-                    leftIcon={<MaterialIcon name="fingerprint" size={20} />}
-                  >
-                    Register Passkey
-                  </Button>
+                  ) : loadingPasskeys && !passkeyData ? (
+                    <div className="space-y-2">
+                      <Skeleton className="h-12 w-full" />
+                      <Skeleton className="h-12 w-full" />
+                    </div>
+                  ) : (passkeyData?.passkeys ?? []).length === 0 ? (
+                    <EmptyState
+                      illustration="vault"
+                      title="No passkeys registered"
+                      description="Register Touch ID or a security key for passwordless sign-in."
+                      className="p-5"
+                    />
+                  ) : (
+                    <div className="divide-y divide-[var(--ea-divider)]">
+                      {(passkeyData?.passkeys ?? []).map((pk) => (
+                        <div key={pk.id} className="flex items-center justify-between py-3 text-sm">
+                          <div>
+                            <p className="font-semibold text-[var(--ea-ink)]">{pk.name}</p>
+                            <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
+                              Added {pk.createdAt.slice(0, 10)}
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setConfirmPasskey(pk)}
+                            leftIcon={<MaterialIcon name="delete" size={20} className="text-[var(--ea-rose-text)]" />}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
+              ) : null}
+            </Card>
 
-                {passkeyError ? (
+            <Card className="lg:col-span-6">
+              <CardHeader
+                title="Active Sessions"
+                subtitle="Monitor and revoke signed-in devices."
+                action={
+                  user ? (
+                    <Button size="sm" variant="outline" onClick={() => setRevokeOthersOpen(true)}>
+                      Revoke all others
+                    </Button>
+                  ) : null
+                }
+              />
+              <div className="mt-4">
+                {sessionError ? (
                   <SurfaceErrorState
-                    message="Could not load registered passkeys"
-                    onRetry={() => void mutatePasskeys()}
+                    message="Could not load active sessions"
+                    onRetry={() => void mutateSessions()}
                     className="p-4"
                   />
-                ) : loadingPasskeys && !passkeyData ? (
+                ) : loadingSessions && !sessionData ? (
                   <div className="space-y-2">
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-14 w-full" />
+                    <Skeleton className="h-14 w-full" />
                   </div>
-                ) : (passkeyData?.passkeys ?? []).length === 0 ? (
+                ) : (sessionData?.sessions ?? []).length === 0 ? (
                   <EmptyState
                     illustration="vault"
-                    title="No passkeys registered"
-                    description="Register Touch ID or a security key for passwordless sign-in."
+                    title="No active device sessions"
+                    description="Sign-in sessions will appear here."
                     className="p-5"
                   />
                 ) : (
                   <div className="divide-y divide-[var(--ea-divider)]">
-                    {(passkeyData?.passkeys ?? []).map((pk) => (
-                      <div key={pk.id} className="flex items-center justify-between py-3 text-sm">
-                        <div>
-                          <p className="font-semibold text-[var(--ea-ink)]">{pk.name}</p>
-                          <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
-                            Added {pk.createdAt.slice(0, 10)}
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setConfirmPasskey(pk)}
-                          leftIcon={<MaterialIcon name="delete" size={20} className="text-[var(--ea-rose-text)]" />}
+                    <AnimatePresence initial={false}>
+                      {(sessionData?.sessions ?? []).map((s, idx) => (
+                        <motion.div
+                          key={s.id}
+                          layout={enabled ? "position" : false}
+                          initial={enabled ? { opacity: 0, y: 8 } : false}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={
+                            enabled
+                              ? { opacity: 0, y: -4, transition: { duration: MOTION.durations.exitStandard } }
+                              : { opacity: 0 }
+                          }
+                          transition={
+                            enabled
+                              ? { ...SPRINGS.smooth, delay: Math.min(idx, MOTION.stagger.maxRowStagger) * MOTION.stagger.barStep }
+                              : INSTANT_TRANSITION
+                          }
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-3 text-sm"
                         >
-                          Remove
-                        </Button>
-                      </div>
-                    ))}
+                          <div className="flex items-center gap-3 min-w-0">
+                            <MaterialIcon name="computer" size={20} className="text-[var(--ea-primary-text)] shrink-0" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="truncate font-semibold text-[var(--ea-ink)]">{s.deviceName}</span>
+                                {s.current ? <Badge tone="emerald">Current</Badge> : null}
+                              </div>
+                              <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums truncate">
+                                IP {s.ipAddress} · Last active {s.lastUsedAt.slice(0, 16).replace("T", " ")}
+                              </p>
+                            </div>
+                          </div>
+                          {!s.current ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              loading={revokingSessionId === s.id}
+                              onClick={() => void handleRevokeSession(s.id)}
+                            >
+                              Revoke
+                            </Button>
+                          ) : null}
+                        </motion.div>
+                      ))}
+                    </AnimatePresence>
                   </div>
                 )}
               </div>
-            ) : null}
-          </Card>
+            </Card>
 
-          <Card className="lg:col-span-6">
-            <CardHeader
-              title="Active Sessions"
-              subtitle="Monitor and revoke signed-in devices."
-              action={
-                user ? (
-                  <Button size="sm" variant="outline" onClick={() => setRevokeOthersOpen(true)}>
-                    Revoke all others
-                  </Button>
-                ) : null
-              }
-            />
-            <div className="mt-4">
-              {sessionError ? (
-                <SurfaceErrorState
-                  message="Could not load active sessions"
-                  onRetry={() => void mutateSessions()}
-                  className="p-4"
-                />
-              ) : loadingSessions && !sessionData ? (
-                <div className="space-y-2">
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
-                </div>
-              ) : (sessionData?.sessions ?? []).length === 0 ? (
-                <EmptyState
-                  illustration="vault"
-                  title="No active device sessions"
-                  description="Sign-in sessions will appear here."
-                  className="p-5"
-                />
-              ) : (
-                <div className="divide-y divide-[var(--ea-divider)]">
-                  <AnimatePresence initial={false}>
-                    {(sessionData?.sessions ?? []).map((s, idx) => (
-                      <motion.div
-                        key={s.id}
-                        layout={enabled ? "position" : false}
-                        initial={enabled ? { opacity: 0, y: 8 } : false}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={
-                          enabled
-                            ? { opacity: 0, y: -4, transition: { duration: 0.14 } }
-                            : { opacity: 0 }
-                        }
-                        transition={
-                          enabled
-                            ? { ...SPRINGS.smooth, delay: Math.min(idx, 12) * 0.035 }
-                            : INSTANT_TRANSITION
-                        }
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-3 text-sm"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <MaterialIcon name="computer" size={20} className="text-[var(--ea-primary-text)] shrink-0" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate font-semibold text-[var(--ea-ink)]">{s.deviceName}</span>
-                              {s.current ? <Badge tone="emerald">Current</Badge> : null}
-                            </div>
-                            <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums truncate">
-                              IP {s.ipAddress} · Last active {s.lastUsedAt.slice(0, 16).replace("T", " ")}
-                            </p>
-                          </div>
-                        </div>
-                        {!s.current ? (
-                          <Button size="sm" variant="ghost" onClick={() => handleRevokeSession(s.id)}>
-                            Revoke
-                          </Button>
-                        ) : null}
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
-              )}
-            </div>
-          </Card>
-
-          <Card className="lg:col-span-12">
-            <CardHeader title="Recent Login Activity" subtitle="Latest authentication events." />
-            <div className="mt-4 divide-y divide-[var(--ea-divider)]">
-              {(sessionData?.activity ?? []).length === 0 ? (
-                <p className="py-6 text-center text-xs text-[var(--ea-ink-muted)]">
-                  No recent authentication activity recorded.
-                </p>
-              ) : (
-                (sessionData?.activity ?? []).map((ev) => (
-                  <div key={ev.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 py-3 text-xs">
-                    <div>
-                      <span className="font-semibold text-[var(--ea-ink)]">
-                        {ev.reason || (ev.success ? "Sign in" : "Failed attempt")}
-                      </span>
-                      <span className="ml-2 text-[var(--ea-ink-muted)] tabular-nums">IP {ev.ipAddress}</span>
+            <Card className="lg:col-span-12">
+              <CardHeader title="Recent Login Activity" subtitle="Latest authentication events." />
+              <div className="mt-4 divide-y divide-[var(--ea-divider)]">
+                {(sessionData?.activity ?? []).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--ea-ink-muted)]">
+                    No recent authentication activity recorded.
+                  </p>
+                ) : (
+                  (sessionData?.activity ?? []).map((ev) => (
+                    <div key={ev.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 py-3 text-xs">
+                      <div>
+                        <span className="font-semibold text-[var(--ea-ink)]">
+                          {ev.reason || (ev.success ? "Sign in" : "Failed attempt")}
+                        </span>
+                        <span className="ml-2 text-[var(--ea-ink-muted)] tabular-nums">IP {ev.ipAddress}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge tone={ev.success ? "emerald" : "rose"}>
+                          {ev.success ? "Success" : "Failed"}
+                        </Badge>
+                        <span className="text-[var(--ea-ink-muted)] tabular-nums">
+                          {ev.createdAt.slice(0, 16).replace("T", " ")}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge tone={ev.success ? "emerald" : "rose"}>
-                        {ev.success ? "Success" : "Failed"}
-                      </Badge>
-                      <span className="text-[var(--ea-ink-muted)] tabular-nums">
-                        {ev.createdAt.slice(0, 16).replace("T", " ")}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </Card>
-          </motion.div>
+                  ))
+                )}
+              </div>
+            </Card>
+          </div>
         ) : (
-          <motion.div
-            key="tab-data"
-            initial={enabled ? { opacity: 0, y: 6 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            exit={enabled ? { opacity: 0, y: -4 } : { opacity: 0 }}
-            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-            className="grid grid-cols-1 gap-5 lg:grid-cols-12"
-          >
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <Card className="lg:col-span-7">
               <CardHeader
                 title="Portable Ledger Exports"
@@ -795,7 +853,7 @@ export default function SettingsPage() {
                 subtitle="Generate a read-only progress link without exposing account numbers."
               />
               <div className="mt-5 space-y-3">
-                <Button variant="outline" onClick={handleGenerateSnapshot} disabled={!user}>
+                <Button variant="outline" loading={generatingSnapshot} onClick={handleGenerateSnapshot} disabled={!user}>
                   Generate Snapshot Link
                 </Button>
                 {snapshotLink ? (
@@ -805,9 +863,9 @@ export default function SettingsPage() {
                 ) : null}
               </div>
             </Card>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </MotionTabPanel>
 
       {/* Confirm Disable 2FA Dialog */}
       <Modal
@@ -852,6 +910,7 @@ export default function SettingsPage() {
           </Button>
           <Button
             variant="danger"
+            loading={deletingPasskey}
             onClick={() => {
               if (confirmPasskey) void handleDeletePasskey(confirmPasskey.id);
             }}

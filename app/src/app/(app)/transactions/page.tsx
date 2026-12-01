@@ -9,15 +9,16 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { getMonthBounds, getMonthDropdownOptions, toMonthKey } from "@/lib/dateUtils";
+import { computePercentDelta, deltaSemantics } from "@/lib/finance-math";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
-import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, popoverOriginVariants, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { QuickAddModal } from "@/components/layout/QuickAddModal";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { MaterialIcon } from "@/components/ui/Icon";
@@ -31,7 +32,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { Table } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 
@@ -114,6 +115,7 @@ export default function TransactionsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [highlightedTxId, setHighlightedTxId] = useState<number | null>(null);
   const [editTarget, setEditTarget] = useState<TxRow | null>(null);
   const [editType, setEditType] = useState<"expense" | "earning" | "transfer">("expense");
   const [editAmount, setEditAmount] = useState("");
@@ -399,8 +401,11 @@ export default function TransactionsPage() {
           date: editDate,
         }),
       });
+      const savedId = editTarget.id;
       toast.success("Transaction updated");
       setEditTarget(null);
+      setHighlightedTxId(savedId);
+      window.setTimeout(() => setHighlightedTxId((cur) => (cur === savedId ? null : cur)), MOTION.durationsMs.tintFade);
       await mutate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update entry");
@@ -501,7 +506,7 @@ export default function TransactionsPage() {
         <PageHeader
           eyebrow="Ledger Command Center"
           title="Transactions Ledger"
-          subtitle="Field-encrypted inflows and outflows with receipt attachments, Smart Scan, and bulk triage."
+          subtitle="Record, scan receipts, filter categories, and reconcile multi-currency entries."
           actions={
             <>
               <Button
@@ -538,10 +543,11 @@ export default function TransactionsPage() {
                 <AnimatePresence>
                   {exportMenuOpen ? (
                     <motion.div
-                      initial={enabled ? { opacity: 0, y: 6, scale: 0.96 } : false}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={enabled ? { opacity: 0, y: 4, scale: 0.96 } : { opacity: 0 }}
-                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                      variants={enabled ? popoverOriginVariants : undefined}
+                      initial={enabled ? "hidden" : false}
+                      animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
+                      exit={enabled ? "exit" : undefined}
+                      style={{ transformOrigin: "top right" }}
                       className="absolute right-0 mt-2 w-52 rounded-[var(--ea-radius-md)] ea-surface-elevated p-2 space-y-1 z-30"
                     >
                       {[
@@ -553,7 +559,7 @@ export default function TransactionsPage() {
                           key={item.fmt}
                           href={`/api/export?format=${item.fmt}`}
                           onClick={() => setExportMenuOpen(false)}
-                          className="block rounded-[var(--radius-control)] px-3 py-2 text-xs hover:bg-[var(--ea-surface-hover)] transition-colors"
+                          className="ea-focus-outline block rounded-[var(--radius-control)] px-3 py-2 text-xs hover:bg-[var(--ea-surface-hover)] transition-colors duration-[var(--duration-hover)]"
                         >
                           <p className="font-semibold text-[var(--ea-ink)]">{item.label}</p>
                           <p className="text-[11px] text-[var(--ea-ink-muted)]">{item.desc}</p>
@@ -584,57 +590,65 @@ export default function TransactionsPage() {
       ) : null}
 
       {/* Asymmetric Tiered Summary Strip: Hero Net Flow + Supporting Metrics + Sunken Top Category */}
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2 lg:grid-cols-12">
-        <StatCard
-          tier="hero"
-          className="lg:col-span-4"
-          label="Net Flow"
-          value={kpis.net}
-          currency={currency}
-          delta={`${rows.length} entries`}
-          deltaTone={kpis.net >= 0 ? "emerald" : "rose"}
-          iconTone={kpis.net >= 0 ? "primary" : "rose"}
-          icon={<MaterialIcon name="savings" size={20} />}
-        />
-        <StatCard
-          className="lg:col-span-2"
-          label="Earnings"
-          value={kpis.earnings}
-          currency={currency}
-          delta="Inflows"
-          deltaTone="emerald"
-          iconTone="emerald"
-          icon={<MaterialIcon name="trending_up" size={20} />}
-        />
-        <StatCard
-          className="lg:col-span-2"
-          label="Expenses"
-          value={kpis.expenses}
-          currency={currency}
-          delta="Outflows"
-          deltaTone="rose"
-          iconTone="rose"
-          icon={<MaterialIcon name="credit_card" size={20} />}
-        />
-        <StatCard
-          className="lg:col-span-2"
-          label="Largest Outflow"
-          value={kpis.largestExpense}
-          currency={currency}
-          delta={periodStamp.split(" ")[0]}
-          deltaTone="amber"
-          iconTone="amber"
-        />
-        <div className="lg:col-span-2 ea-surface-sunken rounded-[var(--radius-card)] p-[var(--space-5)] flex flex-col justify-between gap-2">
-          <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
-            Top Category
-          </span>
-          <p className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)] truncate">
-            {kpis.frequentCategory}
-          </p>
-          <Badge tone="neutral">{kpis.frequentCount} entries</Badge>
-        </div>
-      </PageSection>
+      {(() => {
+        const netFlowPct = computePercentDelta(kpis.earnings, kpis.expenses);
+        const netSem = deltaSemantics("savings", kpis.expenses === 0 && kpis.earnings === 0 ? 0 : netFlowPct, "expenses");
+        return (
+          <PageSection stage="kpi" className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-2 lg:grid-cols-12">
+            <StatCard
+              tier="hero"
+              className="lg:col-span-4"
+              label="Net Flow"
+              value={kpis.net}
+              currency={currency}
+              delta={`${rows.length} entries`}
+              deltaTone={rows.length === 0 ? "neutral" : netSem.tone}
+              deltaArrow={kpis.net > 0 ? "trending_up" : kpis.net < 0 ? "trending_down" : "arrow_forward"}
+              deltaTitle={netSem.title}
+              iconTone={netSem.tone === "rose" ? "rose" : netSem.tone === "amber" ? "amber" : "primary"}
+              icon={<MaterialIcon name="savings" size={20} />}
+            />
+            <StatCard
+              className="lg:col-span-2"
+              label="Earnings"
+              value={kpis.earnings}
+              currency={currency}
+              delta="Inflows"
+              deltaTone="neutral"
+              iconTone="emerald"
+              icon={<MaterialIcon name="trending_up" size={20} />}
+            />
+            <StatCard
+              className="lg:col-span-2"
+              label="Expenses"
+              value={kpis.expenses}
+              currency={currency}
+              delta="Outflows"
+              deltaTone="neutral"
+              iconTone="rose"
+              icon={<MaterialIcon name="credit_card" size={20} />}
+            />
+            <StatCard
+              className="lg:col-span-2"
+              label="Largest Outflow"
+              value={kpis.largestExpense}
+              currency={currency}
+              delta={periodStamp.split(" ")[0]}
+              deltaTone="neutral"
+              iconTone="amber"
+            />
+            <div className="lg:col-span-2 ea-surface-sunken rounded-[var(--radius-card)] p-[var(--space-5)] flex flex-col justify-between gap-2">
+              <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                Top Category
+              </span>
+              <p className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)] truncate">
+                {kpis.frequentCategory}
+              </p>
+              <Badge tone="neutral">{kpis.frequentCount} entries</Badge>
+            </div>
+          </PageSection>
+        );
+      })()}
 
       {/* Sticky Glass Filter Dock */}
       <div className="sticky top-[68px] z-20 ea-glass rounded-[var(--ea-radius-lg)] p-4 space-y-3">
@@ -688,44 +702,53 @@ export default function TransactionsPage() {
                 </span>
               </button>
 
-              {catMenuOpen ? (
-                <div className="absolute left-0 mt-2 w-64 rounded-[var(--ea-radius-md)] ea-surface-elevated p-3 space-y-2.5 z-30">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[var(--ea-ink)]">Filter Categories</span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCategories([])}
-                      className="text-[var(--ea-primary-text)] hover:underline cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {TX_CATEGORIES.map((cat) => {
-                      const active = selectedCategories.includes(cat);
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() =>
-                            setSelectedCategories((prev) =>
-                              prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
-                            )
-                          }
-                          className={cn(
-                            "rounded-[var(--radius-pill)] px-2.5 py-1 text-[11px] font-semibold cursor-pointer",
-                            active
-                              ? "bg-primary text-white"
-                              : "border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
-                          )}
-                        >
-                          {cat}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
+              <AnimatePresence>
+                {catMenuOpen ? (
+                  <motion.div
+                    variants={enabled ? popoverOriginVariants : undefined}
+                    initial={enabled ? "hidden" : false}
+                    animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
+                    exit={enabled ? "exit" : undefined}
+                    style={{ transformOrigin: "top left" }}
+                    className="absolute left-0 mt-2 w-64 rounded-[var(--ea-radius-md)] ea-surface-elevated p-3 space-y-2.5 z-30"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[var(--ea-ink)]">Filter Categories</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCategories([])}
+                        className="text-[var(--ea-primary-text)] hover:underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TX_CATEGORIES.map((cat) => {
+                        const active = selectedCategories.includes(cat);
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() =>
+                              setSelectedCategories((prev) =>
+                                prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+                              )
+                            }
+                            className={cn(
+                              "ea-focus-outline rounded-[var(--radius-pill)] px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                              active
+                                ? "bg-primary text-white"
+                                : "border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
+                            )}
+                          >
+                            {cat}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
             </div>
           </div>
 
@@ -752,88 +775,89 @@ export default function TransactionsPage() {
         {scope === "custom" ? <DateRangePicker value={range} onChange={setRange} /> : null}
       </div>
 
-      {isLoading ? (
-        <TableSkeleton rows={6} />
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load transactions"}
-          onRetry={() => void mutate()}
-        />
-      ) : rows.length === 0 ? (
-        /* Designed Empty State with 3 Starter Actions */
-        <div className="ea-surface rounded-[var(--ea-radius-lg)] p-6 sm:p-8 space-y-6">
-          <div className="space-y-1 text-center max-w-lg mx-auto">
-            <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
-              {t("transactions.emptyTitle")}
-            </h2>
-            <p className="text-xs text-[var(--ea-ink-muted)] leading-relaxed">
-              {t("transactions.emptySubtitle")}
-            </p>
+      <SurfaceState
+        loading={isLoading}
+        error={error}
+        onRetry={() => void mutate()}
+        skeleton={<TableSkeleton rows={6} />}
+        isEmpty={rows.length === 0}
+        empty={
+          /* Designed Empty State with 3 Starter Actions */
+          <div className="ea-surface rounded-[var(--ea-radius-lg)] p-6 sm:p-8 space-y-6">
+            <div className="space-y-1 text-center max-w-lg mx-auto">
+              <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
+                {t("transactions.emptyTitle")}
+              </h2>
+              <p className="text-xs text-[var(--ea-ink-muted)] leading-relaxed">
+                {t("transactions.emptySubtitle")}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <motion.button
+                type="button"
+                {...cardMotion}
+                onClick={() => setQuickAddOpen(true)}
+                className="ea-focus-outline lg:col-span-6 rounded-[var(--ea-radius-md)] border border-primary/25 bg-primary/6 p-5 text-left space-y-3 cursor-pointer hover:shadow-[var(--ea-elev-3)]"
+              >
+                <StarterIllustration kind="quick" />
+                <div>
+                  <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
+                    {t("transactions.starterQuickAdd")}
+                  </p>
+                  <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
+                    {t("transactions.starterQuickAddDesc")}
+                  </p>
+                </div>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                {...cardMotion}
+                onClick={() => {
+                  setScanNotice(null);
+                  setScanOpen(true);
+                }}
+                className="ea-focus-outline lg:col-span-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:shadow-[var(--ea-elev-3)]"
+              >
+                <StarterIllustration kind="scan" />
+                <div>
+                  <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
+                    {t("transactions.starterScan")}
+                  </p>
+                  <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
+                    {t("transactions.starterScanDesc")}
+                  </p>
+                </div>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                {...cardMotion}
+                onClick={() => router.push("/bank-import")}
+                className="ea-focus-outline lg:col-span-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:shadow-[var(--ea-elev-3)]"
+              >
+                <StarterIllustration kind="csv" />
+                <div>
+                  <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
+                    {t("transactions.starterCsv")}
+                  </p>
+                  <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
+                    {t("transactions.starterCsvDesc")}
+                  </p>
+                </div>
+              </motion.button>
+            </div>
           </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <motion.button
-              type="button"
-              {...cardMotion}
-              onClick={() => setQuickAddOpen(true)}
-              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)] transition-colors"
-            >
-              <StarterIllustration kind="quick" />
-              <div>
-                <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
-                  {t("transactions.starterQuickAdd")}
-                </p>
-                <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
-                  {t("transactions.starterQuickAddDesc")}
-                </p>
-              </div>
-            </motion.button>
-
-            <motion.button
-              type="button"
-              {...cardMotion}
-              onClick={() => {
-                setScanNotice(null);
-                setScanOpen(true);
-              }}
-              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)] transition-colors"
-            >
-              <StarterIllustration kind="scan" />
-              <div>
-                <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
-                  {t("transactions.starterScan")}
-                </p>
-                <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
-                  {t("transactions.starterScanDesc")}
-                </p>
-              </div>
-            </motion.button>
-
-            <motion.button
-              type="button"
-              {...cardMotion}
-              onClick={() => router.push("/bank-import")}
-              className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-5 text-left space-y-3 cursor-pointer hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)] transition-colors"
-            >
-              <StarterIllustration kind="csv" />
-              <div>
-                <p className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
-                  {t("transactions.starterCsv")}
-                </p>
-                <p className="text-xs text-[var(--ea-ink-muted)] mt-1">
-                  {t("transactions.starterCsvDesc")}
-                </p>
-              </div>
-            </motion.button>
-          </div>
-        </div>
-      ) : (
+        }
+      >
         <>
           <div className="hidden md:block">
             <Table
               rows={rows}
               getRowKey={(r) => r.id}
               isRowSelected={(r) => selectedIds.includes(r.id)}
+              highlightedRowKey={highlightedTxId}
               footer={
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
@@ -950,28 +974,25 @@ export default function TransactionsPage() {
                   isAction: true,
                   render: (tx) => (
                     <div className="inline-flex items-center justify-end gap-1">
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Edit"
                         aria-label="Edit transaction"
-                        title="Edit"
                         onClick={() => handleOpenEdit(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] cursor-pointer"
+                        className="h-8 w-8 text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)]"
                       >
                         <MaterialIcon name="edit" size={20} />
-                      </button>
-                      <button
-                        type="button"
+                      </IconButton>
+                      <IconButton
+                        label="Duplicate"
                         aria-label="Duplicate transaction"
-                        title="Duplicate"
                         onClick={() => handleDuplicate(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-emerald-text)] cursor-pointer"
+                        className="h-8 w-8 text-[var(--ea-ink-muted)] hover:text-[var(--ea-emerald-text)]"
                       >
                         <MaterialIcon name="content_copy" size={20} />
-                      </button>
-                      <button
-                        type="button"
+                      </IconButton>
+                      <IconButton
+                        label="Attach Receipt"
                         aria-label="Attach receipt"
-                        title="Attach Receipt"
                         onClick={() => {
                           if (!user) {
                             toast.error("Sign in to attach receipts");
@@ -980,29 +1001,28 @@ export default function TransactionsPage() {
                           setAttachingTxId(tx.id);
                           attachInputRef.current?.click();
                         }}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-primary-text)] cursor-pointer"
+                        className="h-8 w-8 text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)]"
                       >
                         <MaterialIcon name="attach_file" size={20} />
-                      </button>
+                      </IconButton>
                       {tx.attachments && tx.attachments.length > 0 ? (
-                        <Link
-                          href={`/transactions/tx-${tx.id}/file/${tx.attachments[0].fileToken}`}
+                        <IconButton
+                          label="View File"
                           aria-label="View attachment"
-                          title="View File"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-primary-text)] hover:bg-primary/10"
+                          onClick={() => router.push(`/transactions/tx-${tx.id}/file/${tx.attachments![0].fileToken}`)}
+                          className="h-8 w-8 text-[var(--ea-primary-text)] hover:bg-primary/10"
                         >
                           <MaterialIcon name="visibility" size={20} />
-                        </Link>
+                        </IconButton>
                       ) : null}
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Delete"
                         aria-label="Delete transaction"
-                        title="Delete"
                         onClick={() => handleDeleteWithUndo(tx)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] cursor-pointer"
+                        className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                       >
                         <MaterialIcon name="delete" size={20} />
-                      </button>
+                      </IconButton>
                     </div>
                   ),
                 },
@@ -1023,13 +1043,13 @@ export default function TransactionsPage() {
                     !enabled
                       ? { opacity: 0, transition: INSTANT_TRANSITION }
                       : {
-                          opacity: 0,
-                          scaleY: 0.85,
-                          transition: {
-                            duration: MOTION.durations.exitStandard,
-                            ease: MOTION.easings.standard,
-                          },
-                        }
+                        opacity: 0,
+                        scaleY: 0.85,
+                        transition: {
+                          duration: MOTION.durations.exitStandard,
+                          ease: MOTION.easings.standard,
+                        },
+                      }
                   }
                   className="relative overflow-hidden rounded-[var(--ea-radius-md)] bg-accent-rose/15 origin-top"
                 >
@@ -1070,14 +1090,14 @@ export default function TransactionsPage() {
                         {tx.type === "earning" ? "+" : "−"}
                         <PrivacyAmount amount={tx.amountMajor} currency={tx.currency} />
                       </span>
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Edit"
                         aria-label="Edit transaction"
                         onClick={() => handleOpenEdit(tx)}
-                        className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)] cursor-pointer"
+                        className="h-11 w-11 text-[var(--ea-ink-muted)] hover:text-[var(--ea-primary-text)]"
                       >
                         <MaterialIcon name="edit" size={20} />
-                      </button>
+                      </IconButton>
                     </div>
                   </motion.div>
                 </motion.div>
@@ -1088,7 +1108,7 @@ export default function TransactionsPage() {
             </p>
           </div>
         </>
-      )}
+      </SurfaceState>
 
       {/* Bulk-Select Action Bar sliding up from bottom */}
       <AnimatePresence>

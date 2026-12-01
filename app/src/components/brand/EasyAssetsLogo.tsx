@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { motion } from "framer-motion";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 interface EasyAssetsLogoProps {
@@ -102,7 +102,7 @@ export function EasyAssetsLogo({
           }
           transition={
             runHeroMotion
-              ? { duration: 4.2, repeat: Infinity, ease: "easeInOut" }
+              ? { duration: MOTION.durations.logoFloat, repeat: Infinity, ease: "easeInOut" }
               : undefined
           }
         />
@@ -117,7 +117,7 @@ export function EasyAssetsLogo({
           )}
         >
           <span>Easy</span>
-          <span className="font-bold tracking-[-0.025em] text-[var(--ea-primary-text)] ml-[0.5px]">
+          <span className="font-semibold tracking-[-0.02em] text-[var(--ea-primary-text)] ml-[1px]">
             Assets
           </span>
         </span>

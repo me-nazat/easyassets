@@ -12,7 +12,7 @@ import {
 import { bottomSheetVariants, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
-import { useTactileProps } from "./motion-primitives";
+import { IconButton } from "./Button";
 
 const SHEET_FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -37,7 +37,6 @@ export function BottomSheet({
   className,
 }: BottomSheetProps) {
   const { enabled, variants } = useMotionSafe();
-  const closeButtonMotion = useTactileProps("iconButton");
   const dragControls = useDragControls();
   const y = useMotionValue(0);
   const scrimOpacity = useTransform(y, [0, 260], [1, 0.2]);
@@ -127,15 +126,25 @@ export function BottomSheet({
           <motion.div
             initial={enabled ? { opacity: 0 } : false}
             animate={{ opacity: 1 }}
-            exit={enabled ? { opacity: 0 } : undefined}
+            exit={
+              enabled
+                ? {
+                  opacity: 0,
+                  transition: { duration: MOTION.durations.exitSmall, ease: MOTION.easings.standard },
+                }
+                : undefined
+            }
             style={enabled ? { opacity: scrimOpacity } : undefined}
             transition={
               enabled
-                ? { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+                ? { duration: MOTION.durations.backdrop, ease: MOTION.easings.standard }
                 : INSTANT_TRANSITION
             }
             onClick={onClose}
-            className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
+            className={cn(
+              "fixed inset-0 bg-[var(--ea-scrim)]",
+              enabled && "backdrop-blur-[5px]"
+            )}
           />
 
           <motion.div
@@ -152,7 +161,7 @@ export function BottomSheet({
             dragListener={false}
             dragConstraints={MOTION.drag.sheetConstraints}
             dragElastic={MOTION.drag.sheetElastic}
-            dragTransition={{ bounceStiffness: 360, bounceDamping: 28 }}
+            dragTransition={MOTION.drag.sheetBounce}
             transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
             onDragEnd={(_, info) => {
               if (
@@ -194,15 +203,14 @@ export function BottomSheet({
                     <p className="text-xs text-[var(--ea-ink-muted)]">{subtitle}</p>
                   ) : null}
                 </div>
-                <motion.button
-                  type="button"
+                <IconButton
+                  label="Close panel"
+                  tooltipSide="bottom"
                   onClick={onClose}
-                  aria-label="Close panel"
-                  {...closeButtonMotion}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+                  className="h-9 w-9 shrink-0 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
                 >
                   <MaterialIcon name="close" size={20} />
-                </motion.button>
+                </IconButton>
               </div>
             )}
             <div className="flex-1 overflow-y-auto pt-4">{children}</div>

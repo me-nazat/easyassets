@@ -1,12 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import {
   assignCategoryColorSlots,
-  CHART_SERIES_OKLCH,
   CHART_SERIES_VARS,
   hashCategorySlot,
-  readCssToken,
 } from "@/lib/design-tokens";
 
 export interface ChartThemeTokens {
@@ -34,7 +31,7 @@ export interface ChartThemeTokens {
 }
 
 function buildServerSnapshot(): ChartThemeTokens {
-  const series = [...CHART_SERIES_OKLCH];
+  const series = [...CHART_SERIES_VARS];
   return buildTokenApi(false, series, {
     ink: "var(--ea-ink)",
     inkSecondary: "var(--ea-ink-secondary)",
@@ -87,71 +84,13 @@ function buildTokenApi(
   };
 }
 
-const SERVER_SNAPSHOT = buildServerSnapshot();
-
-let cachedKey = "";
-let cachedSnapshot: ChartThemeTokens | null = null;
-
-function readClientSnapshot(): ChartThemeTokens {
-  if (typeof document === "undefined") return SERVER_SNAPSHOT;
-  const html = document.documentElement;
-  const isDark = html.classList.contains("dark");
-  const cacheKey = `${isDark ? "dark" : "light"}::${html.getAttribute("data-theme") ?? ""}`;
-  if (cachedSnapshot && cachedKey === cacheKey) {
-    return cachedSnapshot;
-  }
-
-  const series = CHART_SERIES_VARS.map((cssVar, idx) =>
-    readCssToken(cssVar.slice(4, -1), CHART_SERIES_OKLCH[idx] ?? "var(--color-primary)")
-  );
-
-  cachedKey = cacheKey;
-  cachedSnapshot = buildTokenApi(isDark, series, {
-    ink: readCssToken("--ea-ink", "var(--ea-ink)"),
-    inkSecondary: readCssToken("--ea-ink-secondary", "var(--ea-ink-secondary)"),
-    inkMuted: readCssToken("--ea-ink-muted", "var(--ea-ink-muted)"),
-    surface: readCssToken("--ea-surface", "var(--ea-surface)"),
-    surface2: readCssToken("--ea-surface-2", "var(--ea-surface-2)"),
-    border: readCssToken("--ea-border", "var(--ea-border)"),
-    borderStrong: readCssToken("--ea-border-strong", "var(--ea-border-strong)"),
-    gridLine: readCssToken("--ea-grid-line", "var(--ea-grid-line)"),
-    glass: readCssToken("--ea-glass", "var(--ea-glass)"),
-    primary: readCssToken("--color-primary", "var(--color-primary)"),
-    primaryText: readCssToken("--ea-primary-text", "var(--ea-primary-text)"),
-    emerald: readCssToken("--color-accent-emerald", "var(--color-accent-emerald)"),
-    emeraldText: readCssToken("--ea-emerald-text", "var(--ea-emerald-text)"),
-    rose: readCssToken("--color-accent-rose", "var(--color-accent-rose)"),
-    roseText: readCssToken("--ea-rose-text", "var(--ea-rose-text)"),
-    amber: readCssToken("--color-accent-amber", "var(--color-accent-amber)"),
-    amberText: readCssToken("--ea-amber-text", "var(--ea-amber-text)"),
-  });
-
-  return cachedSnapshot;
-}
-
-function subscribeThemeChanges(onStoreChange: () => void): () => void {
-  if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
-    return () => {};
-  }
-  const observer = new MutationObserver(() => {
-    cachedSnapshot = null;
-    onStoreChange();
-  });
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class", "data-theme"],
-  });
-  return () => observer.disconnect();
-}
+const CHART_THEME_TOKENS = buildServerSnapshot();
 
 /**
- * Reactive theme pipeline reading CSS custom properties directly from `document.documentElement`.
- * Updates SVG & Recharts colors instantaneously when `html.dark` toggles without remounting charts.
+ * Token-driven SVG theme pipeline referencing `--ea-*` CSS custom properties directly.
+ * Theme flips (`html.dark`) update every chart stroke, fill, grid line, and label
+ * cleanly via CSS cascade with zero `getComputedStyle` style flushes or chart remounts.
  */
 export function useChartTheme(): ChartThemeTokens {
-  return useSyncExternalStore(
-    subscribeThemeChanges,
-    readClientSnapshot,
-    () => SERVER_SNAPSHOT
-  );
+  return CHART_THEME_TOKENS;
 }

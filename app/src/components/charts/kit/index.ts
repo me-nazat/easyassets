@@ -21,3 +21,13 @@ export {
   type ChartSkeletonKind,
 } from "./states";
 export { useChartTheme, type ChartThemeTokens } from "./useChartTheme";
+export {
+  CHART_FONT_FAMILY,
+  TAKA_FONT_FAMILY,
+  ChartSvgText,
+  ChartXAxisTick,
+  CurrencyYAxisTick,
+  createRechartsTakaLabel,
+  renderSvgTextWithTaka,
+} from "./CurrencyTick";
+export { useRechartsPathDraw } from "./useRechartsPathDraw";

@@ -7,12 +7,11 @@ import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
 import { motion } from "framer-motion";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Money } from "@/components/ui/Money";
@@ -21,7 +20,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface SplitItem {
@@ -42,6 +41,10 @@ export default function BillSplitPage() {
   const [splitMode, setSplitMode] = useState<"equal" | "percentage" | "exact">("equal");
   const [namesRaw, setNamesRaw] = useState("You, Rafiq, Tanvir");
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [savingSplit, setSavingSplit] = useState(false);
+  const [loggingShare, setLoggingShare] = useState(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const { data, isLoading, error, mutate } = useSWR<{ splits: SplitItem[] }>(
     user ? "/api/bill-splits" : null
@@ -78,36 +81,46 @@ export default function BillSplitPage() {
 
   async function handleSaveSplit(e: FormEvent) {
     e.preventDefault();
-    if (!user) return;
-    await apiFetch("/api/bill-splits", {
-      method: "POST",
-      body: JSON.stringify({
-        title: title || "Shared Bill",
-        total: Number(total) || 0,
-        currency,
-        splitMode,
-        participants: computedShares,
-      }),
-    });
-    toast.success("Bill split saved");
-    setTitle("");
-    mutate();
+    if (!user || savingSplit) return;
+    setSavingSplit(true);
+    try {
+      await apiFetch("/api/bill-splits", {
+        method: "POST",
+        body: JSON.stringify({
+          title: title || "Shared Bill",
+          total: Number(total) || 0,
+          currency,
+          splitMode,
+          participants: computedShares,
+        }),
+      });
+      toast.success("Bill split saved");
+      setTitle("");
+      mutate();
+    } finally {
+      setSavingSplit(false);
+    }
   }
 
   async function handleAddMyShare() {
-    if (!user || !computedShares[0]) return;
-    await apiFetch("/api/transactions", {
-      method: "POST",
-      body: JSON.stringify({
-        type: "expense",
-        amount: computedShares[0].shareAmount,
-        currency,
-        category: "Food",
-        description: title || "Bill Split Share",
-        date: toIsoDate(),
-      }),
-    });
-    toast.success("Your share logged as an expense");
+    if (!user || !computedShares[0] || loggingShare) return;
+    setLoggingShare(true);
+    try {
+      await apiFetch("/api/transactions", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "expense",
+          amount: computedShares[0].shareAmount,
+          currency,
+          category: "Food",
+          description: title || "Bill Split Share",
+          date: toIsoDate(),
+        }),
+      });
+      toast.success("Your share logged as an expense");
+    } finally {
+      setLoggingShare(false);
+    }
   }
 
   function handleCopySummary() {
@@ -120,16 +133,28 @@ export default function BillSplitPage() {
   }
 
   async function toggleSettled(item: SplitItem) {
-    await apiFetch("/api/bill-splits", {
-      method: "PATCH",
-      body: JSON.stringify({ id: item.id, settled: !item.settled }),
-    });
-    mutate();
+    if (togglingId !== null) return;
+    setTogglingId(item.id);
+    try {
+      await apiFetch("/api/bill-splits", {
+        method: "PATCH",
+        body: JSON.stringify({ id: item.id, settled: !item.settled }),
+      });
+      mutate();
+    } finally {
+      setTogglingId(null);
+    }
   }
 
   async function handleDelete(id: number) {
-    await apiFetch(`/api/bill-splits?id=${id}`, { method: "DELETE" });
-    mutate();
+    if (deletingId !== null) return;
+    setDeletingId(id);
+    try {
+      await apiFetch(`/api/bill-splits?id=${id}`, { method: "DELETE" });
+      mutate();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -138,7 +163,7 @@ export default function BillSplitPage() {
         <PageHeader
           eyebrow="Collaboration"
           title="Quick Bill Splitter"
-          subtitle="Split bills equally, by percentage, or by exact amount — copy to chat or log your share in one tap."
+          subtitle="Divide shared costs equally, by percentage, or by exact amount."
         />
       </PageSection>
 
@@ -201,7 +226,7 @@ export default function BillSplitPage() {
               </div>
             )}
             <div className="flex flex-wrap gap-2 pt-2">
-              <Button type="submit" disabled={!user} leftIcon={<MaterialIcon name="add" size={20} />}>
+              <Button type="submit" loading={savingSplit} disabled={!user} leftIcon={<MaterialIcon name="add" size={20} />}>
                 Save Split
               </Button>
               <Button
@@ -212,7 +237,7 @@ export default function BillSplitPage() {
               >
                 Copy Summary
               </Button>
-              <Button type="button" variant="outline" disabled={!user} onClick={handleAddMyShare}>
+              <Button type="button" variant="outline" loading={loggingShare} disabled={!user} onClick={handleAddMyShare}>
                 Add as Transaction
               </Button>
             </div>
@@ -237,7 +262,7 @@ export default function BillSplitPage() {
                     <motion.div
                       initial={enabled ? { scaleX: 0 } : false}
                       animate={{ scaleX: shareRatio }}
-                      transition={enabled ? { ...SPRINGS.smooth, delay: idx * 0.04 } : INSTANT_TRANSITION}
+                      transition={enabled ? { ...SPRINGS.smooth, delay: idx * MOTION.stagger.fast } : INSTANT_TRANSITION}
                       style={{ transformOrigin: "left center" }}
                       className="h-full w-full rounded-[var(--radius-pill)] bg-primary"
                     />
@@ -249,25 +274,23 @@ export default function BillSplitPage() {
         </Card>
       </div>
 
-      {error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load saved bill splits"}
-          onRetry={() => void mutate()}
-        />
-      ) : isLoading && !data ? (
-        <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
-      ) : (data?.splits ?? []).length === 0 ? (
-        <EmptyState
-          illustration="ledger"
-          title="No saved splits yet"
-          description="Save a split above to track settled shares or log your portion to your ledger."
-        />
-      ) : (
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={(data?.splits ?? []).length === 0}
+        onRetry={() => void mutate()}
+        skeleton={<Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />}
+        emptyProps={{
+          illustration: "ledger",
+          title: "No saved splits yet",
+          description: "Save a split above to track settled shares or log your portion to your ledger.",
+        }}
+      >
         <Card>
           <CardHeader title="Saved Splits History" />
           <div className="mt-4 divide-y divide-[var(--ea-divider)]">
             {(data?.splits ?? []).map((sp, idx) => (
-              <MotionListItem key={sp.id} index={idx} stagger={0.04} layout="position">
+              <MotionListItem key={sp.id} index={idx} stagger={MOTION.stagger.fast} layout="position">
                 <div className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                   <div>
                     <div className="flex items-center gap-2">
@@ -284,24 +307,29 @@ export default function BillSplitPage() {
                     <span className="font-bold tabular-nums mr-2">
                       <Money value={sp.total} currency={sp.currency} />
                     </span>
-                    <Button size="sm" variant="secondary" onClick={() => toggleSettled(sp)}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={togglingId === sp.id}
+                      onClick={() => void toggleSettled(sp)}
+                    >
                       {sp.settled ? "Reopen" : "Mark Settled"}
                     </Button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(sp.id)}
-                      aria-label="Delete"
-                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    <IconButton
+                      label="Delete"
+                      loading={deletingId === sp.id}
+                      onClick={() => void handleDelete(sp.id)}
+                      className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                     >
                       <MaterialIcon name="delete" size={20} />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               </MotionListItem>
             ))}
           </div>
         </Card>
-      )}
+      </SurfaceState>
     </PageIntro>
   );
 }

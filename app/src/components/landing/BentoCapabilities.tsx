@@ -14,9 +14,22 @@ import { useTactileProps } from "@/components/ui/motion-primitives";
 export function BentoCapabilities() {
   const { enabled, variants } = useMotionSafe();
   const chipMotion = useTactileProps("chip");
-  const [calendarFlipped, setCalendarFlipped] = useState(false);
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(10);
+  const [vaultHovered, setVaultHovered] = useState(false);
   const [fireSavings, setFireSavings] = useState(45000);
   const [settleStep, setSettleStep] = useState<0 | 1>(0);
+
+  const CALENDAR_SAMPLES = Array.from({ length: 14 }, (_, idx) => {
+    const dayLabel = `${idx + 5} Nov`;
+    const hasIn = idx === 2 || idx === 9 || idx === 10;
+    const hasOut = idx % 2 === 1 || idx === 10;
+    const incomeBdt = idx === 10 ? 42000 : idx === 2 ? 18500 : idx === 9 ? 12000 : 0;
+    const expenseBdt = idx === 10 ? 4250 : idx % 2 === 1 ? 1450 + idx * 180 : 0;
+    const titleIn = idx === 10 ? "Advisory Retainer" : idx === 2 ? "Client Deposit" : "Dividend Credit";
+    const titleOut = idx === 10 ? "Unimart Groceries" : "Daily Spend";
+    return { idx, dayLabel, hasIn, hasOut, incomeBdt, expenseBdt, titleIn, titleOut };
+  });
+  const activeDay = CALENDAR_SAMPLES[selectedDayIdx] ?? CALENDAR_SAMPLES[10];
 
   const projectedFireAge = Math.max(
     36,
@@ -101,87 +114,99 @@ export function BentoCapabilities() {
 
       {/* 2. Tall Vertical Card (4 cols × 2 rows): Interactive My Month Matrix */}
       <FeatureCard3D delay={0.06} className="lg:col-span-4 lg:row-span-2">
-        <div className="flex h-full flex-col justify-between gap-5">
+        <div className="flex h-full flex-col justify-between gap-4">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+            <div className="flex items-center gap-2">
+              <TrustSchematicMark kind="local" className="text-[var(--ea-primary-text)]" />
+              <span className="ea-eyebrow text-[var(--ea-primary-text)]">
                 Daily Calendar Grid
               </span>
-              <TrustSchematicMark kind="local" className="text-[var(--ea-primary-text)]" />
             </div>
-            <h3 className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)]">
+            <h3 className="font-heading text-[length:var(--text-subheading)] font-semibold text-[var(--ea-ink)]">
               My Month
             </h3>
             <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed">
-              Every day displays inflows, outflows, and a 3px cash-ratio bar before expanding the day drawer with full inline editing.
+              Click any date cell to inspect inflows, outflows, and its cash-flow ratio bar inline.
             </p>
           </div>
 
-          <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/55 p-3.5 grid grid-cols-7 gap-1.5" aria-hidden="true">
-            {Array.from({ length: 14 }, (_, idx) => {
-              const hasIn = idx === 2 || idx === 9;
-              const hasOut = idx % 2 === 1;
-              return (
-                <div
-                  key={idx}
-                  className={cn(
-                    "rounded-[var(--ea-radius-sm)] border px-1.5 py-1.5 text-center space-y-1",
-                    idx === 10
-                      ? "border-primary/40 bg-primary/10"
-                      : "border-[var(--ea-border)] bg-[var(--ea-surface)]"
-                  )}
-                >
-                  <span className="block text-[10px] font-bold tabular-nums text-[var(--ea-ink)]">
-                    {idx + 5}
-                  </span>
-                  <span className="block h-[3px] w-full rounded-full bg-[var(--ea-surface-2)] overflow-hidden">
-                    {hasIn ? (
-                      <span className="block h-full w-full bg-accent-emerald" />
-                    ) : hasOut ? (
-                      <span className="block h-full w-full bg-accent-rose" />
-                    ) : null}
-                  </span>
-                </div>
-              );
-            })}
+          <div className="space-y-2.5">
+            <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/55 p-3 grid grid-cols-7 gap-1.5">
+              {CALENDAR_SAMPLES.map((cell) => {
+                const isSelected = cell.idx === selectedDayIdx;
+                return (
+                  <motion.button
+                    key={cell.idx}
+                    type="button"
+                    aria-pressed={isSelected}
+                    aria-label={`Inspect ${cell.dayLabel}`}
+                    {...chipMotion}
+                    onClick={() => setSelectedDayIdx(cell.idx)}
+                    className={cn(
+                      "ea-focus-outline rounded-[var(--ea-radius-sm)] border px-1.5 py-1.5 text-center space-y-1 cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                      isSelected
+                        ? "border-primary bg-primary/14 shadow-[var(--shadow-soft)]"
+                        : "border-[var(--ea-border)] bg-[var(--ea-surface)] hover:border-[var(--ea-border-interactive)]"
+                    )}
+                  >
+                    <span className="block text-[11px] font-bold tabular-nums text-[var(--ea-ink)]">
+                      {cell.idx + 5}
+                    </span>
+                    <span className="flex h-[3px] w-full rounded-full bg-[var(--ea-surface-2)] overflow-hidden">
+                      {cell.hasIn ? (
+                        <span className="h-full flex-1 bg-accent-emerald" />
+                      ) : null}
+                      {cell.hasOut ? (
+                        <span className="h-full flex-1 bg-accent-rose" />
+                      ) : null}
+                    </span>
+                  </motion.button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between px-1 text-[11px] text-[var(--ea-ink-muted)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-accent-emerald" aria-hidden="true" />
+                Income
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-accent-rose" aria-hidden="true" />
+                Expense
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex h-2 w-3 overflow-hidden rounded-full" aria-hidden="true">
+                  <span className="flex-1 bg-accent-emerald" />
+                  <span className="flex-1 bg-accent-rose" />
+                </span>
+                Both
+              </span>
+            </div>
           </div>
 
-          <motion.button
-            type="button"
-            {...chipMotion}
-            onClick={() => setCalendarFlipped((v) => !v)}
-            className="w-full text-left rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)]/70 p-4 space-y-2.5 cursor-pointer hover:border-[var(--ea-border-interactive)] transition-colors focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
-          >
+          <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)]/70 p-3.5 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold tabular-nums text-[var(--ea-ink)]">15 Nov · Click to inspect</span>
-              <AppIcon name="swap_horiz" size={16} className="text-[var(--ea-primary-text)]" />
+              <span className="font-bold tabular-nums text-[var(--ea-ink)]">{activeDay.dayLabel} Ledger</span>
+              <span className="ea-eyebrow text-[var(--ea-primary-text)]">
+                Selected
+              </span>
             </div>
-            {calendarFlipped ? (
-              <div className="space-y-1 text-xs">
-                <p className="font-semibold text-[var(--ea-emerald-text)] tabular-nums">
-                  +<Money value={42000} currency="BDT" decimals={0} /> · Advisory Retainer
+            <div className="space-y-1 text-xs tabular-nums">
+              {activeDay.incomeBdt > 0 ? (
+                <p className="font-semibold text-[var(--ea-emerald-text)]">
+                  +<Money value={activeDay.incomeBdt} currency="BDT" decimals={0} /> · {activeDay.titleIn}
                 </p>
-                <p className="font-semibold text-[var(--ea-rose-text)] tabular-nums">
-                  −<Money value={4250} currency="BDT" decimals={0} /> · Unimart Groceries
+              ) : null}
+              {activeDay.expenseBdt > 0 ? (
+                <p className="font-semibold text-[var(--ea-rose-text)]">
+                  −<Money value={activeDay.expenseBdt} currency="BDT" decimals={0} /> · {activeDay.titleOut}
                 </p>
-              </div>
-            ) : (
-              <div className="space-y-1 text-xs tabular-nums">
-                <div className="flex justify-between">
-                  <span className="text-[var(--ea-emerald-text)] font-semibold">
-                    +<Money value={42000} currency="BDT" compact />
-                  </span>
-                  <span className="text-[var(--ea-rose-text)] font-semibold">
-                    −<Money value={4250} currency="BDT" compact />
-                  </span>
-                </div>
-                <div className="h-[4px] w-full rounded-full overflow-hidden flex bg-[var(--ea-surface)]">
-                  <span style={{ width: "89%" }} className="h-full bg-accent-emerald" />
-                  <span style={{ width: "11%" }} className="h-full bg-accent-rose" />
-                </div>
-              </div>
-            )}
-          </motion.button>
+              ) : null}
+              {activeDay.incomeBdt === 0 && activeDay.expenseBdt === 0 ? (
+                <p className="text-[var(--ea-ink-muted)]">No entries scheduled on {activeDay.dayLabel}</p>
+              ) : null}
+            </div>
+          </div>
         </div>
       </FeatureCard3D>
 
@@ -189,13 +214,13 @@ export function BentoCapabilities() {
       <FeatureCard3D delay={0.1} className="lg:col-span-4">
         <div className="flex h-full flex-col justify-between gap-4">
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+            <div className="flex items-center gap-2">
+              <TrustSchematicMark kind="ai" className="text-[var(--ea-primary-text)]" />
+              <span className="ea-eyebrow text-[var(--ea-primary-text)]">
                 BYOK Intelligence
               </span>
-              <TrustSchematicMark kind="ai" className="text-[var(--ea-primary-text)]" />
             </div>
-            <h3 className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)]">
+            <h3 className="font-heading text-[length:var(--text-subheading)] font-semibold text-[var(--ea-ink)]">
               Gemini Vision &amp; AI Coach
             </h3>
             <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed">
@@ -204,31 +229,56 @@ export function BentoCapabilities() {
           </div>
 
           <div className="space-y-2 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-3 text-xs">
-            <div className="ml-auto max-w-[85%] rounded-[var(--radius-control)] bg-primary px-3 py-2 text-white">
-              Scanned Unimart · <Money value={2850} currency="BDT" decimals={0} />
-            </div>
-            <div className="mr-auto max-w-[90%] rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 py-2 text-[var(--ea-ink)] flex items-center gap-2">
-              <span className="truncate">Categorized under Food (82% of cap)</span>
-            </div>
+            <motion.div
+              initial={enabled ? { opacity: 0, y: 6 } : false}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={MOTION.viewport.standard}
+              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+              className="w-full rounded-[var(--radius-control)] bg-primary px-3 py-2 text-white flex items-center justify-between gap-2"
+            >
+              <span className="truncate font-medium">Scanned Unimart</span>
+              <span className="font-bold tabular-nums shrink-0">
+                <Money value={2850} currency="BDT" decimals={0} />
+              </span>
+            </motion.div>
+            <motion.div
+              initial={enabled ? { opacity: 0, y: 6 } : false}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={MOTION.viewport.standard}
+              transition={enabled ? { ...SPRINGS.snappy, delay: 0.14 } : INSTANT_TRANSITION}
+              className="w-full rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 py-2 text-[var(--ea-ink)] flex items-center justify-between gap-2"
+            >
+              <span className="truncate">Categorized under Food</span>
+              <span className="text-[11px] font-semibold text-[var(--ea-amber-text)] tabular-nums shrink-0">82% cap</span>
+            </motion.div>
           </div>
         </div>
       </FeatureCard3D>
 
-      {/* 4. Narrow Mid-Center (4 cols): Passkey / FIDO2 Scanning Shield */}
-      <FeatureCard3D delay={0.14} className="lg:col-span-4">
-        <div className="flex items-center justify-between gap-4 h-full">
+      {/* 4. Narrow Mid-Center (4 cols): Passkey / FIDO2 Scanning Shield (hover scan only) */}
+      <FeatureCard3D
+        delay={0.14}
+        className="lg:col-span-4"
+      >
+        <div
+          onMouseEnter={() => setVaultHovered(true)}
+          onMouseLeave={() => setVaultHovered(false)}
+          onFocus={() => setVaultHovered(true)}
+          onBlur={() => setVaultHovered(false)}
+          className="flex items-center justify-between gap-4 h-full"
+        >
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <TrustSchematicMark kind="vault" className="text-[var(--ea-emerald-text)]" />
-              <span className="ea-eyebrow text-[var(--ea-emerald-text)]">
-                Cryptographic Vault
+              <TrustSchematicMark kind="vault" className="text-[var(--ea-primary-text)]" />
+              <span className="ea-eyebrow text-[var(--ea-primary-text)]">
+                Private Vault
               </span>
             </div>
-            <h3 className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)]">
-              Passkeys &amp; AES-256-GCM
+            <h3 className="font-heading text-[length:var(--text-subheading)] font-semibold text-[var(--ea-ink)]">
+              Passkeys &amp; Encrypted Vault
             </h3>
             <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed">
-              WebAuthn FIDO2 passkeys, 6-digit authenticators, and authenticated field encryption.
+              Biometric passkeys, authenticator-app verification, and private balance protection built in.
             </p>
           </div>
 
@@ -237,9 +287,18 @@ export function BentoCapabilities() {
             {enabled ? (
               <motion.div
                 aria-hidden="true"
-                animate={{ y: [-26, 26, -26] }}
-                transition={{ duration: 3.4, repeat: Infinity, ease: MOTION.easings.standard }}
-                className="absolute inset-x-2 h-px bg-gradient-to-r from-transparent via-accent-emerald to-transparent opacity-80"
+                initial={false}
+                animate={
+                  vaultHovered
+                    ? { y: [-26, 26, -26], opacity: [0.35, 1, 0.35] }
+                    : { y: 0, opacity: 0.25 }
+                }
+                transition={
+                  vaultHovered
+                    ? { duration: 1.15, ease: MOTION.easings.standard }
+                    : { duration: MOTION.durations.small }
+                }
+                className="absolute inset-x-2 h-px bg-gradient-to-r from-transparent via-accent-emerald to-transparent"
               />
             ) : null}
           </div>
@@ -251,12 +310,12 @@ export function BentoCapabilities() {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-12 items-center h-full">
           <div className="md:col-span-6 space-y-3">
             <div className="flex items-center gap-2">
-              <TrustSchematicMark kind="fx" className="text-[var(--ea-emerald-text)]" />
-              <span className="ea-eyebrow text-[var(--ea-emerald-text)]">
-                Client Simulation
+              <TrustSchematicMark kind="fx" className="text-[var(--ea-primary-text)]" />
+              <span className="ea-eyebrow text-[var(--ea-primary-text)]">
+                Interactive Scenarios
               </span>
             </div>
-            <h3 className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)]">
+            <h3 className="font-heading text-[length:var(--text-subheading)] font-semibold text-[var(--ea-ink)]">
               Interactive FIRE Horizon Modeling
             </h3>
             <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed">
@@ -309,7 +368,7 @@ export function BentoCapabilities() {
                 strokeLinecap="round"
                 initial={enabled ? { pathLength: 0.2 } : false}
                 animate={{ pathLength: 1 }}
-                transition={enabled ? { duration: 0.55, ease: CHART_EASE } : INSTANT_TRANSITION}
+                transition={enabled ? { duration: MOTION.durations.donutDraw, ease: CHART_EASE } : INSTANT_TRANSITION}
               />
             </svg>
           </div>
@@ -327,7 +386,7 @@ export function BentoCapabilities() {
                   Shared Workspaces
                 </span>
               </div>
-              <h3 className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)]">
+              <h3 className="font-heading text-[length:var(--text-subheading)] font-semibold text-[var(--ea-ink)]">
                 Bill Splits &amp; Trip Ledgers
               </h3>
               <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed">

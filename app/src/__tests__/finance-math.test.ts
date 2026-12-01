@@ -3,6 +3,7 @@ import {
   calculateFireProjection,
   computeHealthScore,
   computePercentDelta,
+  deltaSemantics,
   simulateDebtPayoff,
   simulateWhatIfYear,
   solveMinimalSettlements,
@@ -229,5 +230,42 @@ describe("EasyAssets financial, chart, heatmap & insights engines", () => {
     expect(computeUserTier(3)).toBe("Silver");
     expect(computeUserTier(7)).toBe("Gold");
     expect(computeUserTier(11)).toBe("Platinum");
+  });
+
+  it("enforces zero-delta invariant on What-If forecast when all slider deltas are 0", () => {
+    const simZero = simulateWhatIfYear({
+      baseNetWorth: 1920000.45,
+      monthlyIncome: 123456.78,
+      monthlyExpense: 78901.23,
+      incomeDeltaPct: 0,
+      diningDeltaPct: 0,
+      transportDeltaPct: 0,
+      shoppingDeltaPct: 0,
+      extraMonthlySavings: 0,
+      oneTimeEvent: 0,
+    });
+    expect(simZero.simulatedSurplus).toBe(simZero.baseSurplus);
+    expect(simZero.projected12MDelta).toBe(0);
+    for (const pt of simZero.months) {
+      expect(pt.simulated).toBe(pt.baseline);
+    }
+  });
+
+  it("maps directional delta semantics uniformly across income, expenses, savings, and net worth", () => {
+    const expDown = deltaSemantics("expense", -3.4);
+    expect(expDown.tone).toBe("emerald");
+    expect(expDown.arrow).toBe("trending_down");
+    expect(expDown.title).toContain("Spending fell 3.4%");
+
+    const expUp = deltaSemantics("expense", 8.2);
+    expect(expUp.tone).toBe("rose");
+    expect(expUp.arrow).toBe("trending_up");
+
+    const incDown = deltaSemantics("income", -6.5);
+    expect(incDown.tone).toBe("rose");
+    expect(incDown.arrow).toBe("trending_down");
+
+    const flat = deltaSemantics("savings", -1.4);
+    expect(flat.tone).toBe("amber");
   });
 });

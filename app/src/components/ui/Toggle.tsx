@@ -56,8 +56,7 @@ export function Toggle({
         transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
         onClick={() => onChange(!checked)}
         className={cn(
-          "group relative inline-flex h-7 w-12 shrink-0 items-center rounded-[var(--radius-pill)] border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer px-1",
-          "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+          "ea-focus-outline group relative inline-flex h-7 w-12 shrink-0 items-center rounded-[var(--radius-pill)] border transition-[background-color,border-color] duration-[var(--duration-hover)] cursor-pointer px-1",
           "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
           checked
             ? "bg-primary border-primary hover:brightness-110"

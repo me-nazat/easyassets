@@ -7,6 +7,7 @@ import {
   toIsoDate,
 } from "@/lib/dateUtils";
 import { computeHealthScore, computePercentDelta } from "@/lib/finance-math";
+import { formatChartTimeSeriesLabels } from "@/lib/chart-format";
 import { synthesizeFinancialInsights } from "@/lib/insights-engine";
 import { getUsdExchangeRates } from "@/lib/rates";
 import type { DashboardSummary } from "@/lib/types";
@@ -214,22 +215,21 @@ export async function buildDashboardSummary(
     snapByMonth.set(s.recordedDate.slice(0, 7), Math.round(toBase(s.amountMinor, s.currency)));
   }
 
-  const timeline: DashboardSummary["netWorthTimeline"] = [];
+  const rawTimeline: Array<{ mKey: string; actual: number | null; projected: number | null }> = [];
   const baseRefDate = new Date(`${ranges.targetMonth}-01T00:00:00Z`);
   for (let i = -11; i <= 0; i++) {
     const d = new Date(
       Date.UTC(baseRefDate.getUTCFullYear(), baseRefDate.getUTCMonth() + i, 1)
     );
     const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-    const label = d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
     const snapVal = snapByMonth.get(mKey);
     const fallbackActual = Math.max(
       0,
       Math.round(netWorth + i * Math.max(0, avgMonthlyNet * 0.72))
     );
     const actualVal = i === 0 ? Math.round(netWorth) : snapVal ?? fallbackActual;
-    timeline.push({
-      month: label,
+    rawTimeline.push({
+      mKey,
       actual: actualVal,
       projected: i === 0 ? actualVal : null,
     });
@@ -239,14 +239,24 @@ export async function buildDashboardSummary(
     const d = new Date(
       Date.UTC(baseRefDate.getUTCFullYear(), baseRefDate.getUTCMonth() + i, 1)
     );
-    const label = d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+    const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
     const projectedVal = Math.max(0, Math.round(netWorth + i * Math.max(0, projRate)));
-    timeline.push({
-      month: label,
+    rawTimeline.push({
+      mKey,
       actual: null,
       projected: projectedVal,
     });
   }
+  const timelineLabels = formatChartTimeSeriesLabels(
+    rawTimeline.map((pt) => pt.mKey),
+    "month"
+  );
+  const timeline: DashboardSummary["netWorthTimeline"] = rawTimeline.map((pt, idx) => ({
+    month: timelineLabels[idx],
+    monthKey: pt.mKey,
+    actual: pt.actual,
+    projected: pt.projected,
+  }));
 
   const periodDailyActivity = dailyActivity.filter(
     (d) => d.date >= ranges.start && d.date <= ranges.end

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { useApp } from "@/contexts/AppContext";
+import { useAppCore } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
@@ -55,7 +55,7 @@ export function QuickAddModal({
   initialValues?: QuickAddInitialValues | null;
 }) {
   const { enabled } = useMotionSafe();
-  const { user, currency } = useApp();
+  const { user, currency } = useAppCore();
   const [nlText, setNlText] = useState("");
   const [parsing, setParsing] = useState(false);
   const [type, setType] = useState<"expense" | "earning" | "transfer">("expense");

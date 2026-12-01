@@ -1,11 +1,17 @@
 "use client";
 
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, type HTMLMotionProps } from "framer-motion";
-import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "./Icon";
-import { useTactileProps } from "./motion-primitives";
+import { Tooltip } from "./Tooltip";
+import {
+  AnimatedFocusRing,
+  ICON_GLYPH_HOVER,
+  ICON_GLYPH_REST,
+  useTactileProps,
+} from "./motion-primitives";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
@@ -17,6 +23,8 @@ export interface ButtonProps extends Omit<HTMLMotionProps<"button">, "children">
   success?: boolean;
   successLabel?: string;
   sheen?: boolean;
+  tooltip?: ReactNode;
+  tooltipSide?: "top" | "bottom";
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   children?: ReactNode;
@@ -26,15 +34,15 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: [
     "bg-[linear-gradient(180deg,var(--ea-primary-top),var(--color-primary))] text-white",
     "border border-transparent shadow-[var(--shadow-soft)]",
-    "hover:brightness-110 hover:shadow-[var(--ea-primary-glow)]",
+    "hover:shadow-[var(--ea-primary-glow)]",
   ].join(" "),
   secondary: [
     "bg-[var(--ea-surface-2)] text-[var(--ea-ink)] border border-[var(--ea-border)]",
-    "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-strong)] hover:shadow-[var(--shadow-soft)]",
+    "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-strong)]",
   ].join(" "),
   outline: [
     "bg-transparent text-[var(--ea-ink)] border border-[var(--ea-border-strong)]",
-    "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--shadow-soft)]",
+    "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-interactive)]",
   ].join(" "),
   ghost: [
     "bg-transparent text-[var(--ea-ink-secondary)] border border-transparent",
@@ -42,7 +50,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   ].join(" "),
   danger: [
     "bg-[#C81442] text-white border border-transparent shadow-[var(--shadow-soft)]",
-    "hover:brightness-110 hover:shadow-[var(--ea-rose-glow)]",
+    "hover:shadow-[var(--ea-rose-glow)]",
   ].join(" "),
 };
 
@@ -80,17 +88,25 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     success = false,
     successLabel = "Saved",
     sheen = false,
+    tooltip,
+    tooltipSide = "top",
     leftIcon,
     rightIcon,
     disabled,
     className,
     children,
     type = "button",
+    onHoverStart,
+    onHoverEnd,
+    onFocus,
+    onBlur,
     ...rest
   },
   ref
 ) {
   const { enabled } = useMotionSafe();
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocusVisible, setIsFocusVisible] = useState(false);
   const isDisabled = Boolean(disabled || loading || success);
   const tactileKind =
     size === "icon"
@@ -100,18 +116,34 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         : "button";
   const tactileProps = useTactileProps(tactileKind, isDisabled);
 
-  return (
+  const buttonNode = (
     <motion.button
       ref={ref}
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
       {...tactileProps}
+      onHoverStart={(e, info) => {
+        setIsHovered(true);
+        onHoverStart?.(e, info);
+      }}
+      onHoverEnd={(e, info) => {
+        setIsHovered(false);
+        onHoverEnd?.(e, info);
+      }}
+      onFocus={(e) => {
+        setIsFocusVisible(e.currentTarget.matches(":focus-visible"));
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setIsFocusVisible(false);
+        onBlur?.(e);
+      }}
       className={cn(
-        "group relative inline-flex items-center justify-center font-semibold tracking-tight cursor-pointer select-none",
-        "transition-[opacity,background-color,border-color,box-shadow,filter,transform] duration-150",
-        "disabled:cursor-not-allowed disabled:pointer-events-none disabled:bg-[var(--ea-surface-2)] disabled:bg-none disabled:text-[var(--ea-ink-muted)] disabled:border-[var(--ea-border)] disabled:shadow-none disabled:opacity-65",
-        "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+        "group relative inline-flex items-center justify-center font-semibold tracking-tight cursor-pointer select-none whitespace-nowrap",
+        "transition-[opacity,background-color,border-color,color] duration-[var(--duration-hover)]",
+        "disabled:cursor-not-allowed disabled:bg-[var(--ea-surface-2)] disabled:bg-none disabled:text-[var(--ea-ink-muted)] disabled:border-[var(--ea-border)] disabled:shadow-none disabled:opacity-40 disabled:hover:border-[var(--ea-border-strong)] disabled:hover:shadow-none",
+        "focus-visible:outline-none",
         sheen && variant === "primary" && !isDisabled && "ea-btn-sheen",
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
@@ -119,27 +151,57 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       )}
       {...rest}
     >
-      {/* Width-locking label slot: stays in flow (invisible when loading/success) so width never shifts */}
-      <span
+      {sheen && variant === "primary" && !isDisabled ? (
+        <span aria-hidden="true" className="ea-btn-sheen-layer" />
+      ) : null}
+
+      <AnimatedFocusRing visible={isFocusVisible} />
+
+      {/* Width-locking label slot: stays in flow and crossfades over 120ms so button width is always reserved */}
+      <motion.span
+        animate={{ opacity: loading || success ? 0 : 1 }}
+        transition={
+          enabled
+            ? { duration: MOTION.durations.feedback, ease: MOTION.easings.standard }
+            : INSTANT_TRANSITION
+        }
         className={cn(
-          "inline-flex items-center justify-center",
-          (loading || success) && "invisible"
+          "relative z-10 inline-flex items-center justify-center",
+          (loading || success) && "pointer-events-none select-none"
         )}
         style={{ gap: "inherit" }}
         aria-hidden={loading || success ? "true" : undefined}
       >
         {leftIcon ? (
-          <span className="inline-flex shrink-0 transition-transform duration-200 group-hover:translate-x-0.5">
+          <motion.span
+            className="inline-flex shrink-0"
+            animate={enabled && !isDisabled && isHovered ? { x: 2 } : { x: 0 }}
+            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+          >
             {leftIcon}
-          </span>
+          </motion.span>
         ) : null}
-        {children}
+        {size === "icon" ? (
+          <motion.span
+            className="inline-flex shrink-0 items-center justify-center"
+            animate={enabled && !isDisabled && isHovered ? ICON_GLYPH_HOVER : ICON_GLYPH_REST}
+            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+          >
+            {children}
+          </motion.span>
+        ) : (
+          children
+        )}
         {rightIcon ? (
-          <span className="inline-flex shrink-0 transition-transform duration-200 group-hover:translate-x-0.5">
+          <motion.span
+            className="inline-flex shrink-0"
+            animate={enabled && !isDisabled && isHovered ? { x: 2 } : { x: 0 }}
+            transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+          >
             {rightIcon}
-          </span>
+          </motion.span>
         ) : null}
-      </span>
+      </motion.span>
 
       <AnimatePresence mode="popLayout" initial={false}>
         {success ? (
@@ -153,7 +215,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
                 ? { duration: MOTION.durations.feedback, ease: MOTION.easings.emphasized }
                 : INSTANT_TRANSITION
             }
-            className="absolute inset-0 inline-flex items-center justify-center gap-1.5"
+            className="absolute inset-0 z-10 inline-flex items-center justify-center gap-1.5"
           >
             <AppIcon name="check" size={16} />
             <span>{successLabel}</span>
@@ -169,7 +231,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
                 ? { duration: MOTION.durations.feedback, ease: MOTION.easings.standard }
                 : INSTANT_TRANSITION
             }
-            className="absolute inset-0 inline-flex items-center justify-center"
+            className="absolute inset-0 z-10 inline-flex items-center justify-center"
           >
             <InlineSpinner />
             <span className="sr-only">Loading</span>
@@ -177,5 +239,32 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         ) : null}
       </AnimatePresence>
     </motion.button>
+  );
+
+  if (tooltip) {
+    return (
+      <Tooltip content={tooltip} side={tooltipSide}>
+        {buttonNode}
+      </Tooltip>
+    );
+  }
+
+  return buttonNode;
+});
+
+/** Convenience wrapper for accessible icon-only actions with 9° icon spring hover, 1px press, and optional tooltip fade-in. */
+export const IconButton = forwardRef<
+  HTMLButtonElement,
+  Omit<ButtonProps, "size"> & { label: string }
+>(function IconButton({ label, tooltip, variant = "ghost", ...rest }, ref) {
+  return (
+    <Button
+      ref={ref}
+      variant={variant}
+      size="icon"
+      aria-label={label}
+      tooltip={tooltip ?? label}
+      {...rest}
+    />
   );
 });

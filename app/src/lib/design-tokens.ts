@@ -35,16 +35,16 @@ export const CHART_SERIES_VARS = [
 ] as const;
 
 export const CHART_SERIES_OKLCH = [
-  "oklch(0.56 0.19 256)",
-  "oklch(0.60 0.095 218)",
-  "oklch(0.59 0.10 188)",
-  "oklch(0.59 0.13 158)",
-  "oklch(0.60 0.13 124)",
-  "oklch(0.62 0.12 74)",
-  "oklch(0.60 0.16 38)",
-  "oklch(0.57 0.19 12)",
-  "oklch(0.57 0.18 316)",
-  "oklch(0.56 0.17 280)",
+  "oklch(0.50 0.19 256)",
+  "oklch(0.52 0.11 218)",
+  "oklch(0.51 0.11 188)",
+  "oklch(0.51 0.14 158)",
+  "oklch(0.52 0.14 124)",
+  "oklch(0.53 0.13 74)",
+  "oklch(0.52 0.17 38)",
+  "oklch(0.51 0.20 12)",
+  "oklch(0.51 0.19 316)",
+  "oklch(0.50 0.18 280)",
 ] as const;
 
 /** Print-safe sRGB equivalents matching CHART_SERIES_OKLCH for server PDF vector rendering. */

@@ -234,18 +234,11 @@ export async function generateOpenRouterInsights(prompt: string): Promise<string
 export async function createCoachStream(
   messages: Array<{ role: "user" | "assistant"; content: string }>,
   contextSummary: string
-): Promise<ReadableStream<Uint8Array>> {
+): Promise<ReadableStream<Uint8Array> | null> {
   const encoder = new TextEncoder();
 
   if (!isAiAvailable()) {
-    const notice =
-      "AI Coach is not configured yet. Add `OPENROUTER_API_KEY` or `GEMINI_API_KEY` in your server environment to enable live financial coaching.";
-    return new ReadableStream({
-      start(controller) {
-        controller.enqueue(encoder.encode(notice));
-        controller.close();
-      },
-    });
+    return null;
   }
 
   const systemContent = `${EASYASSETS_COACH_SYSTEM_PROMPT}\n\nVerified Account Context:\n${contextSummary}`;
@@ -320,13 +313,13 @@ export async function createCoachStream(
 
   const lastUser = messages[messages.length - 1]?.content ?? "Summarize my financial health.";
   const gem = await generateGeminiText(`<user_input>${lastUser}</user_input>`, systemContent);
-  const reply =
-    gem?.text ??
-    "EasyAssets Coach could not reach the AI model right now. Please retry in a moment.";
+  if (!gem?.text) {
+    return null;
+  }
 
   return new ReadableStream({
     start(controller) {
-      controller.enqueue(encoder.encode(reply));
+      controller.enqueue(encoder.encode(gem.text));
       controller.close();
     },
   });

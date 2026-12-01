@@ -6,15 +6,15 @@ import useSWR from "swr";
 import { motion } from "framer-motion";
 import { apiFetch } from "@/lib/client-api";
 import { toIsoDate } from "@/lib/dateUtils";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { CategoryAllocationDonut } from "@/components/charts/WealthCharts";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Money } from "@/components/ui/Money";
-import { MotionListItem } from "@/components/ui/MotionList";
+import { MotionListItem, MotionTabPanel } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -54,11 +54,17 @@ function ActivityTypeIcon({ type }: { type: string }) {
   return <MaterialIcon name="event" size={20} className="text-[var(--ea-primary-text)]" />;
 }
 
+const TOUR_TABS = ["expenses", "itinerary", "checklist", "settlements"] as const;
+
 export default function TourDetailPage() {
   const params = useParams<{ id: string }>();
   const { enabled } = useMotionSafe();
   const tourId = params.id;
-  const [tab, setTab] = useState<"expenses" | "itinerary" | "checklist" | "settlements">("expenses");
+  const [tab, setTab] = useState<(typeof TOUR_TABS)[number]>("expenses");
+  const [tabDir, setTabDir] = useState<1 | -1>(1);
+  const [submittingAction, setSubmittingAction] = useState<
+    "spending" | "itinerary" | "edit" | "checklist" | "essentials" | null
+  >(null);
 
   const { data, isLoading, error, mutate } = useSWR<TourDetailPayload>(`/api/tours/${tourId}`);
 
@@ -135,95 +141,123 @@ export default function TourDetailPage() {
   async function addSpending(e: FormEvent) {
     e.preventDefault();
     const payerId = Number(spPayer) || participants[0]?.id;
-    if (!payerId) return;
-    await apiFetch(`/api/tours/${tourId}`, {
-      method: "POST",
-      body: JSON.stringify({
-        action: "add_spending",
-        paidByParticipantId: payerId,
-        amount: Number(spAmount),
-        category: spCat,
-        description: spDesc,
-        date: toIsoDate(),
-      }),
-    });
-    setSpAmount("");
-    setSpDesc("");
-    toast.success("Expense added");
-    mutate();
+    if (!payerId || submittingAction) return;
+    setSubmittingAction("spending");
+    try {
+      await apiFetch(`/api/tours/${tourId}`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "add_spending",
+          paidByParticipantId: payerId,
+          amount: Number(spAmount),
+          category: spCat,
+          description: spDesc,
+          date: toIsoDate(),
+        }),
+      });
+      setSpAmount("");
+      setSpDesc("");
+      toast.success("Expense added");
+      mutate();
+    } finally {
+      setSubmittingAction(null);
+    }
   }
 
   async function addItinerary(e: FormEvent) {
     e.preventDefault();
-    await apiFetch(`/api/tours/${tourId}`, {
-      method: "POST",
-      body: JSON.stringify({
-        action: "add_itinerary",
-        day: 1,
-        groupTitle: itGroup,
-        type: itType,
-        time: itTime,
-        timeEnd: itTimeEnd.trim() || null,
-        title: itTitle,
-        costDisplay: itCostRange,
-      }),
-    });
-    setItTitle("");
-    toast.success("Itinerary step added");
-    mutate();
+    if (submittingAction) return;
+    setSubmittingAction("itinerary");
+    try {
+      await apiFetch(`/api/tours/${tourId}`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "add_itinerary",
+          day: 1,
+          groupTitle: itGroup,
+          type: itType,
+          time: itTime,
+          timeEnd: itTimeEnd.trim() || null,
+          title: itTitle,
+          costDisplay: itCostRange,
+        }),
+      });
+      setItTitle("");
+      toast.success("Itinerary step added");
+      mutate();
+    } finally {
+      setSubmittingAction(null);
+    }
   }
 
   async function saveEditedItinerary(e: FormEvent) {
     e.preventDefault();
-    if (!editItem) return;
-    await apiFetch(`/api/tours/${tourId}`, {
-      method: "POST",
-      body: JSON.stringify({
-        action: "update_itinerary",
-        itemId: editItem.id,
-        groupTitle: editItem.groupTitle,
-        type: editItem.type,
-        time: editItem.time,
-        timeEnd: editItem.timeEnd || null,
-        title: editItem.title,
-        costDisplay: editItem.costDisplay,
-      }),
-    });
-    setEditItem(null);
-    toast.success("Itinerary step updated");
-    mutate();
+    if (!editItem || submittingAction) return;
+    setSubmittingAction("edit");
+    try {
+      await apiFetch(`/api/tours/${tourId}`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "update_itinerary",
+          itemId: editItem.id,
+          groupTitle: editItem.groupTitle,
+          type: editItem.type,
+          time: editItem.time,
+          timeEnd: editItem.timeEnd || null,
+          title: editItem.title,
+          costDisplay: editItem.costDisplay,
+        }),
+      });
+      setEditItem(null);
+      toast.success("Itinerary step updated");
+      mutate();
+    } finally {
+      setSubmittingAction(null);
+    }
   }
 
   async function addChecklistItem(e: FormEvent) {
     e.preventDefault();
-    await apiFetch(`/api/tours/${tourId}`, {
-      method: "POST",
-      body: JSON.stringify({
-        action: "add_checklist",
-        name: chkName,
-        category: chkCat,
-        assignedTo: "Everyone",
-      }),
-    });
-    setChkName("");
-    mutate();
+    if (submittingAction) return;
+    setSubmittingAction("checklist");
+    try {
+      await apiFetch(`/api/tours/${tourId}`, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "add_checklist",
+          name: chkName,
+          category: chkCat,
+          assignedTo: "Everyone",
+        }),
+      });
+      setChkName("");
+      mutate();
+    } finally {
+      setSubmittingAction(null);
+    }
   }
 
   async function generateEssentials() {
-    const essentials = [
-      { name: "National ID / Passport", category: "Documents" },
-      { name: "Power Bank & Cables", category: "Electronics" },
-      { name: "First Aid & Medications", category: "Toiletries" },
-      { name: "Weather-ready Jacket", category: "Clothing" },
-    ];
-    for (const item of essentials) {
-      await apiFetch(`/api/tours/${tourId}`, {
-        method: "POST",
-        body: JSON.stringify({ action: "add_checklist", ...item, assignedTo: "Everyone" }),
-      });
+    if (submittingAction) return;
+    setSubmittingAction("essentials");
+    try {
+      const essentials = [
+        { name: "National ID / Passport", category: "Documents" },
+        { name: "Power Bank & Cables", category: "Electronics" },
+        { name: "First Aid & Medications", category: "Toiletries" },
+        { name: "Weather-ready Jacket", category: "Clothing" },
+      ];
+      for (const item of essentials) {
+        await apiFetch(`/api/tours/${tourId}`, {
+          method: "POST",
+          body: JSON.stringify({ action: "add_checklist", ...item, assignedTo: "Everyone" }),
+        });
+      }
+      toast.success("Essentials generated");
+      mutate();
+    } finally {
+      setSubmittingAction(null);
     }
-    toast.success("Essentials generated");
-    mutate();
   }
 
   async function toggleChecklist(itemId: number, completed: boolean) {
@@ -267,7 +301,10 @@ export default function TourDetailPage() {
       <Tabs
         layoutId="tour-tabs"
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          setTabDir(TOUR_TABS.indexOf(next) >= TOUR_TABS.indexOf(tab) ? 1 : -1);
+          setTab(next);
+        }}
         items={[
           { id: "expenses", label: "Expenses", badge: spendings.length },
           { id: "itinerary", label: "Itinerary", badge: itinerary.length },
@@ -276,6 +313,7 @@ export default function TourDetailPage() {
         ]}
       />
 
+      <MotionTabPanel panelKey={tab} direction={tabDir}>
       {tab === "expenses" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <Card className="lg:col-span-5">
@@ -290,7 +328,9 @@ export default function TourDetailPage() {
               <Input label="Amount" type="number" step="0.01" required value={spAmount} onChange={(e) => setSpAmount(e.target.value)} />
               <Input label="Category" value={spCat} onChange={(e) => setSpCat(e.target.value)} />
               <Input label="Description" value={spDesc} onChange={(e) => setSpDesc(e.target.value)} />
-              <Button type="submit" className="w-full">Add Trip Expense</Button>
+              <Button type="submit" className="w-full" loading={submittingAction === "spending"}>
+                Add Trip Expense
+              </Button>
             </form>
           </Card>
           <Card className="lg:col-span-7 space-y-4">
@@ -298,7 +338,7 @@ export default function TourDetailPage() {
             <CategoryAllocationDonut data={byCategory} currency={tour.currency} />
             <div className="divide-y divide-[var(--ea-border)]">
               {spendings.map((s, idx) => (
-                <MotionListItem key={s.id} index={idx} stagger={0.04} layout="position">
+                <MotionListItem key={s.id} index={idx} stagger={MOTION.stagger.divergingBar} layout="position">
                   <div className="flex justify-between py-2.5 text-sm">
                     <span>{s.description || s.category}</span>
                     <span className="font-bold tabular-nums"><Money value={s.amount} currency={tour.currency} /></span>
@@ -346,7 +386,9 @@ export default function TourDetailPage() {
               </div>
               <Input label="Activity Title" required value={itTitle} onChange={(e) => setItTitle(e.target.value)} />
               <Input label="Est. Cost Range" value={itCostRange} onChange={(e) => setItCostRange(e.target.value)} />
-              <Button type="submit" className="w-full">Add to Itinerary</Button>
+              <Button type="submit" className="w-full" loading={submittingAction === "itinerary"}>
+                Add to Itinerary
+              </Button>
             </form>
           </Card>
 
@@ -388,11 +430,11 @@ export default function TourDetailPage() {
                             </div>
                             <div className="flex justify-end gap-2">
                               <Button type="button" size="sm" variant="ghost" onClick={() => setEditItem(null)}>Cancel</Button>
-                              <Button type="submit" size="sm">Save</Button>
+                              <Button type="submit" size="sm" loading={submittingAction === "edit"}>Save</Button>
                             </div>
                           </form>
                         ) : (
-                          <MotionListItem key={item.id} index={idx} stagger={0.04} variant="slideLeft">
+                          <MotionListItem key={item.id} index={idx} stagger={MOTION.stagger.divergingBar} variant="slideLeft">
                             <div className="flex items-center justify-between rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-3 text-sm">
                               <div className="flex items-center gap-3">
                                 <span className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)]">
@@ -409,14 +451,13 @@ export default function TourDetailPage() {
                                 {item.costDisplay ? (
                                   <Badge tone="emerald">Est. {item.costDisplay}</Badge>
                                 ) : null}
-                              <button
-                                type="button"
-                                aria-label={`Edit ${item.title}`}
+                              <IconButton
+                                label={`Edit ${item.title}`}
                                 onClick={() => setEditItem(item)}
-                                className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
+                                className="h-8 w-8 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
                               >
                                 <MaterialIcon name="edit" size={20} />
-                              </button>
+                              </IconButton>
                             </div>
                           </div>
                           </MotionListItem>
@@ -447,7 +488,12 @@ export default function TourDetailPage() {
           <CardHeader
             title="Group Packing Checklist"
             action={
-              <Button size="sm" variant="secondary" onClick={generateEssentials}>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={submittingAction === "essentials"}
+                onClick={generateEssentials}
+              >
                 Generate Essentials
               </Button>
             }
@@ -456,11 +502,11 @@ export default function TourDetailPage() {
           <form onSubmit={addChecklistItem} className="flex flex-wrap gap-2">
             <Input value={chkName} onChange={(e) => setChkName(e.target.value)} placeholder="Item name..." required />
             <Input value={chkCat} onChange={(e) => setChkCat(e.target.value)} placeholder="Category" />
-            <Button type="submit">Add Item</Button>
+            <Button type="submit" loading={submittingAction === "checklist"}>Add Item</Button>
           </form>
           <div className="divide-y divide-[var(--ea-border)]">
             {checklist.map((item, idx) => (
-              <MotionListItem key={item.id} index={idx} stagger={0.03} layout="position">
+              <MotionListItem key={item.id} index={idx} stagger={MOTION.stagger.barStep} layout="position">
                 <motion.label
                   animate={{ opacity: item.completed ? 0.72 : 1 }}
                   transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
@@ -486,11 +532,11 @@ export default function TourDetailPage() {
       )}
 
       {tab === "settlements" && (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <Card className="space-y-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Card tier="sunken" className="lg:col-span-5 space-y-3">
             <CardHeader title="Participant Balances" />
             {balances.map((b, idx) => (
-              <MotionListItem key={b.participantId} index={idx} stagger={0.04}>
+              <MotionListItem key={b.participantId} index={idx} stagger={MOTION.stagger.divergingBar}>
                 <div className="flex justify-between py-2 text-sm border-b border-[var(--ea-border)]">
                   <span>{b.name}</span>
                   <span className={b.netPaid >= 0 ? "text-accent-emerald font-bold tabular-nums" : "text-accent-rose font-bold tabular-nums"}>
@@ -500,14 +546,14 @@ export default function TourDetailPage() {
               </MotionListItem>
             ))}
           </Card>
-          <Card className="space-y-3">
+          <Card className="lg:col-span-7 space-y-3">
             <CardHeader title="Minimal Settlement Transfers" />
             {settlements.length === 0 ? (
               <p className="text-xs text-[var(--ea-ink-muted)]">All balances are settled.</p>
             ) : (
               settlements.map((s, i) => (
-                <MotionListItem key={`${s.from}-${s.to}-${i}`} index={i} stagger={0.045} variant="scaleIn">
-                  <div className="flex items-center justify-between rounded-xl border border-[var(--ea-border)] p-3 text-sm">
+                <MotionListItem key={`${s.from}-${s.to}-${i}`} index={i} stagger={MOTION.stagger.divergingBar} variant="scaleIn">
+                  <div className="flex items-center justify-between rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-3 text-sm">
                     <span>
                       <strong>{s.from}</strong> → <strong>{s.to}</strong>
                     </span>
@@ -521,6 +567,7 @@ export default function TourDetailPage() {
           </Card>
         </div>
       )}
+      </MotionTabPanel>
     </PageIntro>
   );
 }

@@ -37,7 +37,7 @@ export function Tabs<T extends string = string>({
       <div
         role="tablist"
         className={cn(
-          "inline-flex max-w-full flex-wrap items-center gap-1 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-1",
+          "inline-flex min-h-10 max-w-full flex-nowrap items-center overflow-x-auto gap-1 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-[3px]",
           className
         )}
       >
@@ -54,8 +54,7 @@ export function Tabs<T extends string = string>({
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
               onClick={() => onChange(item.id)}
               className={cn(
-                "relative whitespace-nowrap inline-flex items-center gap-2 rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold cursor-pointer min-h-10 transition-colors duration-150",
-                "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+                "ea-focus-outline relative whitespace-nowrap inline-flex items-center gap-2 rounded-[var(--ea-radius-sm)] px-3.5 h-8 text-xs font-semibold cursor-pointer transition-colors duration-[var(--duration-hover)] shrink-0",
                 "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
                 active
                   ? "text-[var(--ea-ink)]"

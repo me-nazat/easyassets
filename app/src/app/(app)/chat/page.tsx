@@ -9,16 +9,17 @@ import { useApp } from "@/contexts/AppContext";
 import { useVoiceRecognition } from "@/hooks/useVoiceRecognition";
 import { apiFetch } from "@/lib/client-api";
 import { toMonthKey } from "@/lib/dateUtils";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, popoverOriginVariants, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { EmptyIllustration } from "@/components/illustrations";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { useTactileProps } from "@/components/ui/motion-primitives";
+import { MotionTabPanel } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -52,35 +53,35 @@ const CAPABILITY_STARTERS: Array<{
   tone: BadgeTone;
   prompt: string;
 }> = [
-  {
-    label: "Summary",
-    title: "Monthly cash-flow summary",
-    icon: "monitoring",
-    tone: "emerald",
-    prompt: "Give me an executive summary of my current month cash flow, savings rate, and Health Score.",
-  },
-  {
-    label: "Where money goes",
-    title: "Category burn breakdown",
-    icon: "pie_chart",
-    tone: "rose",
-    prompt: "Analyze my top expense categories this month and propose concrete adjustments.",
-  },
-  {
-    label: "Budget check",
-    title: "Health Score & budget pacing",
-    icon: "verified",
-    tone: "amber",
-    prompt: "Break down my 5 Financial Health Score pillars and identify the fastest way to improve my score.",
-  },
-  {
-    label: "Monthly report",
-    title: "Draft full wealth brief",
-    icon: "summarize",
-    tone: "primary",
-    prompt: "Draft a concise monthly wealth report covering net worth, goals, recurring commitments, and FIRE progress.",
-  },
-];
+    {
+      label: "Summary",
+      title: "Monthly cash-flow summary",
+      icon: "monitoring",
+      tone: "emerald",
+      prompt: "Give me an executive summary of my current month cash flow, savings rate, and Health Score.",
+    },
+    {
+      label: "Where money goes",
+      title: "Category burn breakdown",
+      icon: "pie_chart",
+      tone: "rose",
+      prompt: "Analyze my top expense categories this month and propose concrete adjustments.",
+    },
+    {
+      label: "Budget check",
+      title: "Health Score & budget pacing",
+      icon: "verified",
+      tone: "amber",
+      prompt: "Break down my 5 Financial Health Score pillars and identify the fastest way to improve my score.",
+    },
+    {
+      label: "Monthly report",
+      title: "Draft full wealth brief",
+      icon: "summarize",
+      tone: "primary",
+      prompt: "Draft a concise monthly wealth report covering net worth, goals, recurring commitments, and FIRE progress.",
+    },
+  ];
 
 function extractProposedAction(rawContent: string): {
   cleanText: string;
@@ -118,16 +119,24 @@ export default function ChatCoachPage() {
   const [mode, setMode] = useState<"interactive" | "silent">("interactive");
   const [streamingReply, setStreamingReply] = useState("");
   const [sending, setSending] = useState(false);
+  const [aiOffline, setAiOffline] = useState(false);
+  const [chatError, setChatError] = useState<{ message: string; prompt: string } | null>(null);
+  const [retryFailures, setRetryFailures] = useState(0);
+  const [cooldownSec, setCooldownSec] = useState(0);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [attachmentContext, setAttachmentContext] = useState<{
     name: string;
     summary: string;
   } | null>(null);
   const [pendingSilentProposal, setPendingSilentProposal] = useState<ProposedAction | null>(null);
   const [handledMessageIds, setHandledMessageIds] = useState<Set<number>>(new Set());
+  const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
+  const [clearingThread, setClearingThread] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollBottomRef = useRef<HTMLDivElement>(null);
+  const headerMenuRef = useRef<HTMLDivElement>(null);
   const optimisticIdRef = useRef(-1);
 
   const { data, isLoading, error, mutate } = useSWR<{ messages: ChatMessageItem[]; aiConfigured: boolean }>(
@@ -139,6 +148,25 @@ export default function ChatCoachPage() {
   });
 
   const messages = data?.messages ?? [];
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const id = window.setInterval(() => {
+      setCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [cooldownSec]);
+
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setHeaderMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onOutside);
+    return () => window.removeEventListener("mousedown", onOutside);
+  }, [headerMenuOpen]);
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -157,6 +185,9 @@ export default function ChatCoachPage() {
   }
 
   async function handleConfirmProposal(proposal: ProposedAction, msgId?: number) {
+    const busyKey = msgId !== undefined ? String(msgId) : "silent";
+    if (confirmingKey) return;
+    setConfirmingKey(busyKey);
     try {
       const payload =
         proposal.action === "set_budget"
@@ -184,15 +215,19 @@ export default function ChatCoachPage() {
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not execute action");
+    } finally {
+      setConfirmingKey(null);
     }
   }
 
-  async function sendPrompt(promptText: string) {
+  async function sendPrompt(promptText: string, clearInput = false) {
     if (!user || !promptText.trim() || sending) return;
 
     const fullPrompt = attachmentContext
       ? `${promptText}\n\n<attachment_data name="${attachmentContext.name}">${attachmentContext.summary}</attachment_data>`
       : promptText;
+
+    setChatError(null);
 
     if (mode === "silent") {
       setSending(true);
@@ -215,9 +250,21 @@ export default function ChatCoachPage() {
           label: `Store ${parsed.parsed.type}: ${parsed.parsed.currency} ${parsed.parsed.amount} (${parsed.parsed.category})`,
           payload: parsed.parsed,
         });
+        setAiOffline(false);
+        setRetryFailures(0);
+        setCooldownSec(0);
+        if (clearInput) setInput("");
         toast.info("Parsed in Silent mode — confirm below to store.");
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Silent parse failed");
+        const nextFails = retryFailures + 1;
+        setRetryFailures(nextFails);
+        setCooldownSec(nextFails === 1 ? 10 : 30);
+        setAiOffline(true);
+        setChatError({
+          message: err instanceof Error ? err.message : "Could not reach the AI model right now.",
+          prompt: promptText,
+        });
+        setInput(promptText);
       } finally {
         setAttachmentContext(null);
         setSending(false);
@@ -250,24 +297,54 @@ export default function ChatCoachPage() {
       });
 
       if (!res.ok || !res.body) {
-        setStreamingReply("Unable to reach EasyAssets Coach right now.");
-      } else {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let accumulated = "";
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          accumulated += decoder.decode(value, { stream: true });
-          setStreamingReply(accumulated);
+        let errMessage = "Could not reach the AI model right now.";
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson?.error) errMessage = errJson.error;
+        } catch {
+          // ignore non-JSON error body
         }
+        throw new Error(errMessage);
       }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let accumulated = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        accumulated += decoder.decode(value, { stream: true });
+        setStreamingReply(accumulated);
+      }
+
+      if (!accumulated.trim()) {
+        throw new Error("Empty response received from AI Coach.");
+      }
+
+      setAiOffline(false);
+      setChatError(null);
+      setRetryFailures(0);
+      setCooldownSec(0);
+      if (clearInput) setInput("");
       setAttachmentContext(null);
       await mutate();
       setStreamingReply("");
     } catch (err) {
       if ((err as Error)?.name === "AbortError") {
         toast.info("Stopped generation");
+      } else {
+        const nextFails = retryFailures + 1;
+        setRetryFailures(nextFails);
+        setCooldownSec(nextFails === 1 ? 10 : 30);
+        setAiOffline(true);
+        setStreamingReply("");
+        setChatError({
+          message: err instanceof Error ? err.message : "Could not reach the AI model right now.",
+          prompt: promptText,
+        });
+        setInput(promptText);
+        // Roll back optimistic bubble cleanly so failed attempts never duplicate messages
+        await mutate();
       }
     } finally {
       abortRef.current = null;
@@ -312,16 +389,43 @@ export default function ChatCoachPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const text = input.trim();
-    if (!text) return;
-    setInput("");
-    await sendPrompt(text);
+    if (!text || sending) return;
+    await sendPrompt(text, true);
   }
 
   async function handleClear() {
-    await apiFetch("/api/chat/history?sessionId=default", { method: "DELETE" });
-    setPendingSilentProposal(null);
-    mutate();
+    setHeaderMenuOpen(false);
+    setChatError(null);
+    setClearingThread(true);
+    try {
+      await apiFetch("/api/chat/history?sessionId=default", { method: "DELETE" });
+      setPendingSilentProposal(null);
+      mutate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to clear thread");
+    } finally {
+      setClearingThread(false);
+    }
   }
+
+  const badgeTone: BadgeTone = !user
+    ? "neutral"
+    : isLoading && !data
+      ? "neutral"
+      : data?.aiConfigured === false
+        ? "amber"
+        : aiOffline || Boolean(error)
+          ? "rose"
+          : "emerald";
+  const badgeLabel = !user
+    ? "Sign-in Required"
+    : isLoading && !data
+      ? "Connecting…"
+      : data?.aiConfigured === false
+        ? "AI Not Configured"
+        : aiOffline || Boolean(error)
+          ? "Offline"
+          : "Live Streaming";
 
   return (
     <PageIntro className="space-y-6 flex flex-col min-h-[calc(100dvh-9rem)]">
@@ -341,13 +445,13 @@ export default function ChatCoachPage() {
           eyebrow="Intelligence"
           title="EasyAssets AI Coach"
           badge={
-            <Badge tone={data?.aiConfigured === false ? "amber" : "emerald"} dot>
-              {data?.aiConfigured === false ? "AI Not Configured" : "Live Streaming"}
+            <Badge tone={badgeTone} dot>
+              {badgeLabel}
             </Badge>
           }
-          subtitle="Grounded in your behavioral ledger, category budgets, goals, and FIRE profile."
+          subtitle="Ask questions grounded in your ledger, category budgets, goals, and FIRE plan."
           actions={
-            <>
+            <div className="flex items-center justify-end gap-2 shrink-0 flex-nowrap">
               <SegmentedControl
                 layoutId="chat-mode"
                 value={mode}
@@ -358,16 +462,53 @@ export default function ChatCoachPage() {
                 ]}
               />
               {user && messages.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={handleClear}
-                  leftIcon={<MaterialIcon name="delete" size={20} />}
-                >
-                  Clear thread
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={clearingThread}
+                    className="hidden lg:inline-flex !h-10 shrink-0"
+                    onClick={handleClear}
+                    leftIcon={<MaterialIcon name="delete" size={16} />}
+                  >
+                    Clear thread
+                  </Button>
+                  <div ref={headerMenuRef} className="relative lg:hidden shrink-0">
+                    <IconButton
+                      label="More chat actions"
+                      variant="outline"
+                      aria-expanded={headerMenuOpen}
+                      onClick={() => setHeaderMenuOpen((o) => !o)}
+                      className="h-10 w-10 text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)]"
+                    >
+                      <MaterialIcon name="more_horiz" size={20} />
+                    </IconButton>
+                    <AnimatePresence>
+                      {headerMenuOpen ? (
+                        <motion.div
+                          variants={enabled ? popoverOriginVariants : undefined}
+                          initial={enabled ? "hidden" : false}
+                          animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
+                          exit={enabled ? "exit" : undefined}
+                          style={{ transformOrigin: "top right" }}
+                          className="absolute right-0 mt-2 w-44 rounded-[var(--ea-radius-md)] ea-surface-elevated p-1.5 z-30"
+                        >
+                          <button
+                            type="button"
+                            disabled={clearingThread}
+                            onClick={handleClear}
+                            className="ea-focus-outline flex w-full items-center gap-2 rounded-[var(--radius-control)] px-3 py-2 text-xs font-medium text-[var(--ea-rose-text)] hover:bg-accent-rose/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-[var(--duration-hover)]"
+                          >
+                            <MaterialIcon name="delete" size={16} />
+                            <span>Clear thread</span>
+                          </button>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
+                  </div>
+                </>
               ) : null}
-            </>
+            </div>
           }
         />
       </PageSection>
@@ -400,14 +541,14 @@ export default function ChatCoachPage() {
                   animate={{ opacity: 1, y: 0 }}
                   whileHover={!enabled || !user || sending ? undefined : chipMotion.whileHover}
                   whileTap={!enabled || !user || sending ? undefined : chipMotion.whileTap}
-                  transition={enabled ? { ...SPRINGS.snappy, delay: idx * 0.04 } : INSTANT_TRANSITION}
+                  transition={enabled ? { ...SPRINGS.snappy, delay: idx * MOTION.stagger.donutSlice } : INSTANT_TRANSITION}
                   type="button"
                   disabled={!user || sending}
                   onClick={() => {
                     setMode("interactive");
                     void sendPrompt(preset.prompt);
                   }}
-                  className="flex items-start gap-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-left hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer disabled:opacity-45 transition-colors"
+                  className="ea-focus-outline flex items-start gap-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-left hover:border-[var(--ea-border-interactive)] hover:bg-[var(--ea-surface-hover)] cursor-pointer disabled:opacity-45 transition-colors duration-[var(--duration-hover)]"
                 >
                   <span
                     className={cn(
@@ -464,18 +605,19 @@ export default function ChatCoachPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-left">
                   {CAPABILITY_STARTERS.map((q) => (
-                    <button
+                    <motion.button
                       key={q.label}
                       type="button"
                       disabled={!user || sending}
+                      {...chipMotion}
                       onClick={() => void sendPrompt(q.prompt)}
-                      className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-3.5 py-3 text-xs font-medium text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer disabled:opacity-50 transition-colors"
+                      className="ea-focus-outline rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-3.5 py-3 text-xs font-medium text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-[var(--duration-hover)]"
                     >
                       <span className="font-semibold block">{q.label}</span>
                       <span className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5">
                         {q.prompt}
                       </span>
-                    </button>
+                    </motion.button>
                   ))}
                 </div>
               </div>
@@ -555,6 +697,7 @@ export default function ChatCoachPage() {
                             </Button>
                             <Button
                               size="sm"
+                              loading={confirmingKey === String(m.id)}
                               onClick={() => void handleConfirmProposal(proposal, m.id)}
                               leftIcon={<MaterialIcon name="check_circle" size={20} />}
                             >
@@ -571,7 +714,7 @@ export default function ChatCoachPage() {
                   <motion.div
                     initial={enabled ? { opacity: 0 } : false}
                     animate={{ opacity: 1 }}
-                    transition={enabled ? { duration: 0.16 } : INSTANT_TRANSITION}
+                    transition={enabled ? { duration: MOTION.durations.hoverLift } : INSTANT_TRANSITION}
                     className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] prose prose-sm dark:prose-invert max-w-none"
                   >
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -594,6 +737,30 @@ export default function ChatCoachPage() {
               </>
             )}
 
+            {chatError ? (
+              <div
+                role="alert"
+                data-chat-error-bubble="true"
+                className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-accent-rose/35 bg-accent-rose/10 px-4 py-3 text-sm space-y-2.5"
+              >
+                <p className="font-medium text-[var(--ea-rose-text)]">{chatError.message}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={sending || cooldownSec > 0}
+                    onClick={() => void sendPrompt(chatError.prompt, true)}
+                    leftIcon={<MaterialIcon name="refresh" size={16} />}
+                  >
+                    {cooldownSec > 0 ? `Retry in ${cooldownSec}s` : "Retry"}
+                  </Button>
+                  <span className="text-[11px] text-[var(--ea-ink-muted)]">
+                    Your message was preserved in the composer.
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
             {pendingSilentProposal ? (
               <motion.div
                 initial={enabled ? { opacity: 0, scale: 0.96 } : false}
@@ -615,6 +782,7 @@ export default function ChatCoachPage() {
                   </Button>
                   <Button
                     size="sm"
+                    loading={confirmingKey === "silent"}
                     onClick={() => void handleConfirmProposal(pendingSilentProposal)}
                     leftIcon={<MaterialIcon name="check_circle" size={20} />}
                   >
@@ -628,23 +796,27 @@ export default function ChatCoachPage() {
 
           {/* Zone 3: Input Dock with Mode Pill & Morphing Send -> Stop Button */}
           <div className="space-y-2.5 pt-3 border-t border-[var(--ea-divider)]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ea-ink-secondary)]">
-                <span className={cn("h-1.5 w-1.5 rounded-full", mode === "silent" ? "bg-accent-amber" : "bg-accent-emerald")} />
-                {mode === "silent" ? t("chat.modeSilent") : t("chat.modeCoach")}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 overflow-hidden">
+              <MotionTabPanel
+                panelKey={mode}
+                direction={mode === "silent" ? 1 : -1}
+              >
+                <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ea-ink-secondary)]">
+                  <span className={cn("h-1.5 w-1.5 rounded-full", mode === "silent" ? "bg-accent-amber" : "bg-accent-emerald")} />
+                  {mode === "silent" ? t("chat.modeSilent") : t("chat.modeCoach")}
+                </span>
+              </MotionTabPanel>
               {attachmentContext ? (
                 <div className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-primary/30 bg-primary/10 px-3 py-1 text-xs text-[var(--ea-ink)]">
                   <MaterialIcon name="attach_file" size={20} className="text-[var(--ea-primary-text)]" />
                   <span>{attachmentContext.name}</span>
-                  <button
-                    type="button"
-                    aria-label="Remove attachment"
+                  <IconButton
+                    label="Remove attachment"
                     onClick={() => setAttachmentContext(null)}
-                    className="text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] cursor-pointer"
+                    className="h-7 w-7 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
                   >
                     <MaterialIcon name="close" size={20} />
-                  </button>
+                  </IconButton>
                 </div>
               ) : null}
             </div>
@@ -660,42 +832,37 @@ export default function ChatCoachPage() {
               animate={enabled ? { y: composerFocused ? -2 : 0 } : undefined}
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
               className={cn(
-                "flex items-center gap-2 rounded-[var(--ea-radius-md)] p-1.5 border transition-colors duration-150",
+                "flex items-center gap-2 rounded-[var(--ea-radius-md)] p-1.5 border transition-colors duration-[var(--duration-hover)]",
                 composerFocused
                   ? "border-primary/45 bg-[var(--ea-surface-2)]/55"
                   : "border-transparent"
               )}
             >
-              <button
-                type="button"
+              <IconButton
+                label="Attach receipt image or CSV"
+                aria-label="Attach receipt or CSV"
+                variant="secondary"
                 disabled={!user || sending}
                 onClick={() => fileInputRef.current?.click()}
-                aria-label="Attach receipt or CSV"
-                title="Attach receipt image or CSV"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)] active:scale-[0.97] cursor-pointer disabled:opacity-45"
+                className="h-11 w-11 shrink-0"
               >
                 <MaterialIcon name="attach_file" size={20} />
-              </button>
+              </IconButton>
 
-              <button
-                type="button"
+              <IconButton
+                label={voice.listening ? "Stop voice input" : voice.supported ? "Start voice input" : "Voice recognition unsupported in this browser"}
+                aria-label={voice.listening ? "Stop voice input" : "Start voice input"}
+                variant={voice.listening ? "danger" : "secondary"}
                 disabled={!user || !voice.supported || sending}
                 onClick={() =>
                   voice.listening
                     ? voice.stop()
                     : voice.start(locale === "bn" ? "bn-BD" : "en-US")
                 }
-                aria-label={voice.listening ? "Stop voice input" : "Start voice input"}
-                title={voice.supported ? "Voice input" : "Voice recognition unsupported in this browser"}
-                className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border active:scale-[0.97] cursor-pointer disabled:opacity-45",
-                  voice.listening
-                    ? "border-accent-rose bg-accent-rose/15 text-[var(--ea-rose-text)] animate-pulse"
-                    : "border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)]"
-                )}
+                className={cn("h-11 w-11 shrink-0", voice.listening && "animate-pulse")}
               >
                 <MaterialIcon name="mic" size={20} />
-              </button>
+              </IconButton>
 
               <Input
                 value={input}
@@ -705,14 +872,24 @@ export default function ChatCoachPage() {
                   !user
                     ? "Sign in to chat with Coach"
                     : mode === "silent"
-                    ? "Silent Storage: e.g. 'Spent 450 on coffee yesterday'"
-                    : "Ask EasyAssets Coach about spending, budgets, or FIRE..."
+                      ? "Silent Storage: e.g. 'Spent 450 on coffee yesterday'"
+                      : "Ask EasyAssets Coach about spending, budgets, or FIRE..."
                 }
               />
 
-              {/* Morphing Send -> Stop Button */}
-              <motion.div layout={enabled ? "position" : false} transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION} className="shrink-0">
-                <AnimatePresence mode="wait" initial={false}>
+              {/* Disabled Send button with spinner during in-flight request + optional Stop control */}
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="h-11"
+                  loading={sending}
+                  disabled={!user || sending || !input.trim()}
+                  leftIcon={<MaterialIcon name="send" size={20} />}
+                >
+                  {t("chat.sendMessage")}
+                </Button>
+                <AnimatePresence>
                   {sending ? (
                     <motion.div
                       key="stop-btn"
@@ -723,32 +900,18 @@ export default function ChatCoachPage() {
                     >
                       <Button
                         type="button"
+                        size="sm"
                         variant="danger"
+                        className="h-11"
                         onClick={stopStreaming}
                         leftIcon={<MaterialIcon name="stop_circle" size={20} />}
                       >
                         {t("chat.stopStreaming")}
                       </Button>
                     </motion.div>
-                  ) : (
-                    <motion.div
-                      key="send-btn"
-                      initial={enabled ? { opacity: 0, scale: 0.92 } : false}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={enabled ? { opacity: 0, scale: 0.92 } : { opacity: 0 }}
-                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                    >
-                      <Button
-                        type="submit"
-                        disabled={!user || !input.trim()}
-                        leftIcon={<MaterialIcon name="send" size={20} />}
-                      >
-                        {t("chat.sendMessage")}
-                      </Button>
-                    </motion.div>
-                  )}
+                  ) : null}
                 </AnimatePresence>
-              </motion.div>
+              </div>
             </motion.form>
           </div>
         </Card>

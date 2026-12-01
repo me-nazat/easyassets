@@ -4,12 +4,23 @@ function stripTrailingZero(num: number): string {
   return num.toFixed(1).replace(/\.0$/, "");
 }
 
+function formatScaled(num: number, fixedDecimals?: number): string {
+  if (typeof fixedDecimals === "number" && Number.isFinite(fixedDecimals) && fixedDecimals >= 0) {
+    return num.toFixed(fixedDecimals);
+  }
+  return stripTrailingZero(num);
+}
+
 /**
  * Shared compact currency formatter for every Recharts / SVG chart Y-axis tick.
  * Produces stable compact ticks (e.g., `৳1.2k`, `৳150k`, `-৳4.5k`, `$0`) and
  * guards against fractional debris or raw variable/version-like text.
  */
-export function formatChartCurrencyTick(value: number, currency: string): string {
+export function formatChartCurrencyTick(
+  value: number,
+  currency: string,
+  options?: { fixedDecimals?: number }
+): string {
   const symbol = getCurrencySymbol(currency);
   if (!Number.isFinite(value)) return `${symbol}0`;
   const rounded = Math.round(value);
@@ -17,15 +28,16 @@ export function formatChartCurrencyTick(value: number, currency: string): string
 
   const sign = rounded < 0 ? "-" : "";
   const abs = Math.abs(rounded);
+  const fixedDecimals = options?.fixedDecimals;
 
   if (abs >= 1_000_000_000) {
-    return `${sign}${symbol}${stripTrailingZero(abs / 1_000_000_000)}b`;
+    return `${sign}${symbol}${formatScaled(abs / 1_000_000_000, fixedDecimals)}b`;
   }
   if (abs >= 1_000_000) {
-    return `${sign}${symbol}${stripTrailingZero(abs / 1_000_000)}m`;
+    return `${sign}${symbol}${formatScaled(abs / 1_000_000, fixedDecimals)}m`;
   }
   if (abs >= 1_000) {
-    return `${sign}${symbol}${stripTrailingZero(abs / 1_000)}k`;
+    return `${sign}${symbol}${formatScaled(abs / 1_000, fixedDecimals)}k`;
   }
   return `${sign}${formatCurrency(abs, currency, { decimals: 0 })}`;
 }
@@ -60,15 +72,72 @@ const SHORT_MONTHS = [
   "Dec",
 ] as const;
 
+interface ParsedTimeToken {
+  shortMonth?: string;
+  monthIndex?: number;
+  dayNum?: number;
+  yearShort?: string;
+  yearFull?: string;
+}
+
+function parseTimeToken(raw: string | number): ParsedTimeToken {
+  const text = String(raw ?? "").trim();
+  if (!text) return {};
+
+  const isoDay = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoDay) {
+    const mIdx = Math.max(0, Math.min(11, Number(isoDay[2]) - 1));
+    return {
+      shortMonth: SHORT_MONTHS[mIdx],
+      monthIndex: mIdx,
+      dayNum: Number(isoDay[3]),
+      yearFull: isoDay[1],
+      yearShort: isoDay[1].slice(2),
+    };
+  }
+
+  const isoMonth = text.match(/^(\d{4})-(\d{2})$/);
+  if (isoMonth) {
+    const mIdx = Math.max(0, Math.min(11, Number(isoMonth[2]) - 1));
+    return {
+      shortMonth: SHORT_MONTHS[mIdx],
+      monthIndex: mIdx,
+      yearFull: isoMonth[1],
+      yearShort: isoMonth[1].slice(2),
+    };
+  }
+
+  const parts = text.split(/\s+/);
+  const firstWord = parts[0] ?? text;
+  const mIdx = SHORT_MONTHS.findIndex(
+    (m) => m.toLowerCase() === firstWord.slice(0, 3).toLowerCase()
+  );
+  if (mIdx >= 0) {
+    const yrMatch = text.match(/(?:^|\s|')((?:19|20)?\d{2})\b/);
+    const yrRaw = yrMatch?.[1];
+    const yearShort = yrRaw ? (yrRaw.length === 4 ? yrRaw.slice(2) : yrRaw) : undefined;
+    const yearFull = yrRaw ? (yrRaw.length === 4 ? yrRaw : `20${yrRaw}`) : undefined;
+    return {
+      shortMonth: SHORT_MONTHS[mIdx],
+      monthIndex: mIdx,
+      yearShort,
+      yearFull,
+    };
+  }
+
+  return {};
+}
+
 /**
  * Formats chart time-axis labels consistently by range:
  * - day -> "12 Nov"
- * - month -> "Nov"
+ * - month -> "Nov" (or "Nov '26" when includeYear is requested)
  * - year -> "2026"
  */
 export function formatChartTimeTick(
   raw: string | number,
-  granularity: "day" | "month" | "year" = "month"
+  granularity: "day" | "month" | "year" = "month",
+  options?: { includeYear?: boolean }
 ): string {
   const text = String(raw ?? "").trim();
   if (!text) return "";
@@ -79,31 +148,144 @@ export function formatChartTimeTick(
     return text.slice(0, 4);
   }
 
-  // ISO day format "YYYY-MM-DD"
-  const isoDay = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (isoDay) {
-    const mIdx = Math.max(0, Math.min(11, Number(isoDay[2]) - 1));
-    const dayNum = Number(isoDay[3]);
-    return granularity === "day" ? `${dayNum} ${SHORT_MONTHS[mIdx]}` : SHORT_MONTHS[mIdx];
+  const parsed = parseTimeToken(text);
+  if (granularity === "day" && parsed.shortMonth && parsed.dayNum !== undefined) {
+    return `${parsed.dayNum} ${parsed.shortMonth}`;
   }
 
-  // Month key "YYYY-MM"
-  const isoMonth = text.match(/^(\d{4})-(\d{2})$/);
-  if (isoMonth) {
-    const mIdx = Math.max(0, Math.min(11, Number(isoMonth[2]) - 1));
-    return SHORT_MONTHS[mIdx];
-  }
-
-  // Labels like "Nov 26" or "Nov '26" -> "Nov"
-  if (granularity === "month") {
-    const firstWord = text.split(/\s+/)[0] ?? text;
-    const matchedMonth = SHORT_MONTHS.find(
-      (m) => m.toLowerCase() === firstWord.slice(0, 3).toLowerCase()
-    );
-    if (matchedMonth) return matchedMonth;
+  if (parsed.shortMonth) {
+    if (options?.includeYear && parsed.yearShort) {
+      return `${parsed.shortMonth} '${parsed.yearShort}`;
+    }
+    return parsed.shortMonth;
   }
 
   return text;
+}
+
+/**
+ * Formats a sequence of time-axis labels across a plotted range, disambiguating
+ * January and any repeated month across year boundaries with `'YY` markers so
+ * no two ticks collide into identical ambiguous labels.
+ */
+export function formatChartTimeSeriesLabels(
+  labels: ReadonlyArray<string | number>,
+  granularity: "day" | "month" | "year" = "month"
+): string[] {
+  if (granularity !== "month") {
+    return labels.map((l) => formatChartTimeTick(l, granularity));
+  }
+
+  const parsed = labels.map((l) => parseTimeToken(l));
+  const yearsPresent = new Set(parsed.map((p) => p.yearFull).filter(Boolean));
+  const monthCounts = new Map<string, number>();
+  for (const p of parsed) {
+    if (p.shortMonth) {
+      monthCounts.set(p.shortMonth, (monthCounts.get(p.shortMonth) ?? 0) + 1);
+    }
+  }
+
+  const crossesYearBoundary =
+    yearsPresent.size > 1 ||
+    parsed.some((p, idx) => idx > 0 && p.monthIndex === 0 && parsed[idx - 1].monthIndex === 11);
+
+  let inferredCycleYearOffset = 0;
+  return labels.map((raw, idx) => {
+    const p = parsed[idx];
+    if (!p.shortMonth) return String(raw ?? "").trim();
+
+    if (idx > 0 && p.monthIndex === 0 && parsed[idx - 1].monthIndex === 11) {
+      inferredCycleYearOffset += 1;
+    }
+
+    const isRepeatedMonth = (monthCounts.get(p.shortMonth) ?? 0) > 1;
+    const isJanuaryCrossing = crossesYearBoundary && p.monthIndex === 0;
+    const isPrevYearBoundaryDec =
+      crossesYearBoundary &&
+      p.monthIndex === 11 &&
+      idx + 1 < parsed.length &&
+      parsed[idx + 1].monthIndex === 0;
+    const needsYear =
+      crossesYearBoundary &&
+      (isJanuaryCrossing || isPrevYearBoundaryDec || isRepeatedMonth);
+
+    if (needsYear) {
+      if (p.yearShort) {
+        return `${p.shortMonth} '${p.yearShort}`;
+      }
+      // Fallback when bare month names were passed without explicit years
+      return inferredCycleYearOffset > 0
+        ? `${p.shortMonth} (+${inferredCycleYearOffset}y)`
+        : p.shortMonth;
+    }
+
+    return p.shortMonth;
+  });
+}
+
+export interface GroupedCategorySlice {
+  category: string;
+  amount: number;
+  prevAmount?: number;
+  share: number;
+}
+
+/**
+ * Produces a unified top-N + "Other" breakdown sorted descending by amount so both
+ * the donut chart and its legend derive from one identical normalized array summing to 100%.
+ */
+export function prepareCategoryDonutSeries(
+  data: ReadonlyArray<{ category: string; amount: number; prevAmount?: number; share?: number }>,
+  topN = 5
+): GroupedCategorySlice[] {
+  const positive = data
+    .filter((d) => Number.isFinite(d.amount) && d.amount > 0)
+    .slice()
+    .sort((a, b) => b.amount - a.amount);
+
+  if (positive.length === 0) return [];
+
+  const total = positive.reduce((s, d) => s + d.amount, 0);
+  if (total <= 0) return [];
+
+  const head = positive.slice(0, topN).map((d) => ({
+    category: d.category,
+    amount: Math.round(d.amount * 100) / 100,
+    prevAmount: typeof d.prevAmount === "number" ? Math.round(d.prevAmount * 100) / 100 : undefined,
+    share: Math.round((d.amount / total) * 1000) / 10,
+  }));
+
+  const tail = positive.slice(topN);
+  if (tail.length > 0) {
+    const otherAmt = tail.reduce((s, d) => s + d.amount, 0);
+    const otherPrev = tail.reduce((s, d) => s + (d.prevAmount ?? 0), 0);
+    const existingOther = head.find((h) => h.category.toLowerCase() === "other");
+    if (existingOther) {
+      existingOther.amount = Math.round((existingOther.amount + otherAmt) * 100) / 100;
+      if (typeof existingOther.prevAmount === "number") {
+        existingOther.prevAmount = Math.round((existingOther.prevAmount + otherPrev) * 100) / 100;
+      }
+      existingOther.share = Math.round((existingOther.amount / total) * 1000) / 10;
+    } else {
+      head.push({
+        category: "Other",
+        amount: Math.round(otherAmt * 100) / 100,
+        prevAmount: tail.some((t) => typeof t.prevAmount === "number")
+          ? Math.round(otherPrev * 100) / 100
+          : undefined,
+        share: Math.round((otherAmt / total) * 1000) / 10,
+      });
+    }
+  }
+
+  // Keep rounded 1-decimal percentages summing cleanly to 100.0%
+  const sumShare = head.reduce((s, item) => s + item.share, 0);
+  const diff = Math.round((100 - sumShare) * 10) / 10;
+  if (Math.abs(diff) >= 0.1 && head.length > 0) {
+    head[0].share = Math.round((head[0].share + diff) * 10) / 10;
+  }
+
+  return head;
 }
 
 /**
@@ -144,7 +326,8 @@ export function computeNiceAxisDomain(
 
   const range = Math.max(5, rawMax - rawMin);
   const step = niceStep(range);
-  const niceMin = Math.floor((rawMin - range * 0.08) / step) * step;
+  const rawNiceMin = Math.floor((rawMin - range * 0.08) / step) * step;
+  const niceMin = rawMin >= 0 ? Math.max(0, rawNiceMin) : rawNiceMin;
   const niceMax = Math.ceil((rawMax + range * 0.08) / step) * step;
   return [
     Math.floor(niceMin),

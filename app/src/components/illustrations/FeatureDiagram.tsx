@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { CHART_EASE } from "@/lib/chart-motion";
-import { INSTANT_TRANSITION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,7 +16,7 @@ export function FeatureDiagram({ className }: { className?: string }) {
     { x: 24, y: 26, title: "Banks & Wallets", meta: "BDT + 9 FX pairs", accent: "var(--color-primary)" },
     { x: 24, y: 112, title: "CSV & Receipts", meta: "Deduplicated import", accent: "var(--color-accent-amber)" },
     { x: 24, y: 198, title: "Shared Ledgers", meta: "Trips & Households", accent: "var(--color-accent-emerald)" },
-    { x: 256, y: 98, title: "EasyAssets Kernel", meta: "AES-256-GCM · Health", accent: "var(--color-primary)" },
+    { x: 256, y: 98, title: "EasyAssets Kernel", meta: "Private Vault · Health", accent: "var(--color-primary)" },
     { x: 500, y: 26, title: "Cash-Flow Guardrails", meta: "Waterfalls & Bullets", accent: "var(--color-accent-amber)" },
     { x: 500, y: 112, title: "Forecast & FIRE", meta: "Confidence Bands", accent: "var(--color-accent-emerald)" },
     { x: 500, y: 198, title: "AI Coach & Audit", meta: "BYOK + PDF/XLSX", accent: "var(--color-primary)" },
@@ -40,7 +40,7 @@ export function FeatureDiagram({ className }: { className?: string }) {
     >
       <svg
         viewBox="0 0 688 280"
-        className="w-full min-w-[540px] h-[240px] sm:h-[270px]"
+        className="ea-chart-svg w-full min-w-[540px] h-[240px] sm:h-[270px]"
         role="img"
         aria-label="EasyAssets system architecture connecting accounts and CSV imports through encrypted finance kernel to budgets, forecasts, and AI Coach"
       >
@@ -58,7 +58,11 @@ export function FeatureDiagram({ className }: { className?: string }) {
             viewport={{ once: true, amount: 0.2 }}
             transition={
               enabled
-                ? { duration: 0.65, delay: 0.1 + idx * 0.05, ease: CHART_EASE }
+                ? {
+                  duration: MOTION.durations.diagramSlow,
+                  delay: MOTION.stagger.chartsDelay + idx * MOTION.stagger.cards,
+                  ease: CHART_EASE,
+                }
                 : INSTANT_TRANSITION
             }
           />
@@ -76,7 +80,11 @@ export function FeatureDiagram({ className }: { className?: string }) {
               viewport={{ once: true, amount: 0.2 }}
               transition={
                 enabled
-                  ? { duration: 0.42, delay: idx * 0.04, ease: CHART_EASE }
+                  ? {
+                    duration: MOTION.durations.chart,
+                    delay: idx * MOTION.stagger.cards,
+                    ease: CHART_EASE,
+                  }
                   : INSTANT_TRANSITION
               }
             >
@@ -97,6 +105,7 @@ export function FeatureDiagram({ className }: { className?: string }) {
                 fill="var(--ea-ink)"
                 fontSize={isCenter ? "12.5" : "11.5"}
                 fontWeight="600"
+                fontFamily="var(--font-sans)"
               >
                 {m.title}
               </text>
@@ -105,6 +114,7 @@ export function FeatureDiagram({ className }: { className?: string }) {
                 y={m.y + (isCenter ? 49 : 41)}
                 fill="var(--ea-ink-muted)"
                 fontSize="10"
+                fontFamily="var(--font-sans)"
               >
                 {m.meta}
               </text>
@@ -141,7 +151,7 @@ export function TrustSchematicMark({
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cn("h-5 w-5 shrink-0 transition-colors duration-150", className)}
+      className={cn("h-5 w-5 shrink-0 transition-colors duration-[var(--duration-hover)]", className)}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : "true"}

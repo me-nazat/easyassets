@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { riseIn, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import { AnimatedCounter } from "./AnimatedCounter";
 import { Badge, type BadgeTone } from "./Badge";
 import { type CardTier } from "./Card";
 import { AppIcon } from "./Icon";
-import { useTactileProps } from "./motion-primitives";
+import { AnimatedFocusRing, useTactileProps } from "./motion-primitives";
 
 export interface StatCardProps {
   label: string;
@@ -19,13 +19,17 @@ export interface StatCardProps {
   suffix?: string;
   delta?: string;
   deltaTone?: BadgeTone;
+  deltaArrow?: "trending_up" | "trending_down" | "arrow_forward";
+  deltaTitle?: string;
   hint?: string;
   icon?: ReactNode;
   iconTone?: BadgeTone;
   sparkline?: ReadonlyArray<number>;
+  sparklineLabels?: ReadonlyArray<string>;
   sparklineTone?: "primary" | "emerald" | "rose" | "amber";
   tier?: CardTier;
   featured?: boolean;
+  compact?: boolean;
   /** Only set interactive or provide onClick when the card navigates or opens a detail view */
   interactive?: boolean;
   onClick?: () => void;
@@ -55,22 +59,27 @@ export function StatCard({
   suffix,
   delta,
   deltaTone = "emerald",
+  deltaArrow,
+  deltaTitle,
   hint,
   icon,
   iconTone,
   sparkline,
+  sparklineLabels,
   sparklineTone = "primary",
   tier,
   featured = false,
+  compact = false,
   interactive = false,
   onClick,
   className,
 }: StatCardProps) {
   const { enabled, variants } = useMotionSafe();
+  const [isFocusVisible, setIsFocusVisible] = useState(false);
   const isInteractive = Boolean(interactive || onClick);
   const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard");
 
-  const resolvedTier: CardTier = tier ?? (featured ? "hero" : "standard");
+  const resolvedTier: CardTier = tier ?? (featured ? "hero" : compact ? "sunken" : "standard");
   const resolvedIconTone: BadgeTone =
     iconTone ??
     (sparklineTone === "rose"
@@ -91,30 +100,40 @@ export function StatCard({
       onClick={onClick}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
+      onFocus={
+        isInteractive
+          ? (e) => setIsFocusVisible(e.currentTarget.matches(":focus-visible"))
+          : undefined
+      }
+      onBlur={isInteractive ? () => setIsFocusVisible(false) : undefined}
       onKeyDown={
         onClick
           ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick();
-              }
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onClick();
             }
+          }
           : undefined
       }
       {...tactileProps}
       className={cn(
         resolvedTier === "hero"
           ? "ea-surface-hero p-[var(--space-6)]"
-          : resolvedTier === "sunken"
-            ? "ea-surface-sunken rounded-[var(--radius-card)] p-[var(--space-5)]"
-            : "ea-surface rounded-[var(--radius-card)] p-[var(--space-6)]",
-        "min-w-0 flex flex-col justify-between gap-[var(--space-4)] transition-colors duration-200",
+          : compact
+            ? "ea-surface-sunken rounded-[var(--ea-radius-md)] p-[var(--space-4)]"
+            : resolvedTier === "sunken"
+              ? "ea-surface-sunken rounded-[var(--radius-card)] p-[var(--space-5)]"
+              : "ea-surface rounded-[var(--radius-card)] p-[var(--space-6)]",
+        "relative min-w-0 flex flex-col justify-between",
+        compact ? "gap-[var(--space-3)]" : "gap-[var(--space-4)]",
         isInteractive
-          ? "cursor-pointer hover:border-[var(--ea-border-interactive)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
+          ? "cursor-pointer focus-visible:outline-none"
           : "",
         className
       )}
     >
+      {isInteractive ? <AnimatedFocusRing visible={isFocusVisible} /> : null}
       <div className="flex items-start justify-between gap-3">
         <span className="ea-eyebrow text-[var(--ea-ink-muted)] leading-snug">
           {label}
@@ -123,8 +142,10 @@ export function StatCard({
           <span
             data-icon-tone={resolvedIconTone}
             className={cn(
-              "flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border",
-              ICON_TONE_CLASSES[resolvedIconTone]
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border [&_svg]:h-4 [&_svg]:w-4",
+              compact
+                ? "border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
+                : ICON_TONE_CLASSES[resolvedIconTone]
             )}
           >
             {icon}
@@ -142,7 +163,9 @@ export function StatCard({
             "font-heading font-semibold text-[var(--ea-ink)] tabular-nums block leading-tight",
             resolvedTier === "hero"
               ? "text-[length:var(--text-title)] tracking-[-0.025em]"
-              : "text-[length:calc(var(--text-heading)*1.35)] tracking-[-0.015em]"
+              : compact
+                ? "text-[length:calc(var(--text-heading)*1.12)] tracking-[-0.015em]"
+                : "text-[length:calc(var(--text-heading)*1.35)] tracking-[-0.015em]"
           )}
         />
         {hint ? (
@@ -150,9 +173,24 @@ export function StatCard({
         ) : null}
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)] min-w-0">
         {delta ? (
-          <Badge tone={deltaTone} icon={<AppIcon name={deltaArrowName(delta, deltaTone)} size={16} className="!w-3.5 !h-3.5" />}>
+          <Badge
+            tone={deltaTone}
+            title={
+              deltaTitle ??
+              (deltaTone === "emerald" && delta.trim().startsWith("-")
+                ? `Favorable decrease (${delta.trim()})`
+                : undefined)
+            }
+            icon={
+              <AppIcon
+                name={deltaArrow ?? deltaArrowName(delta, deltaTone)}
+                size={16}
+                className="!w-3.5 !h-3.5"
+              />
+            }
+          >
             <span>{delta}</span>
           </Badge>
         ) : (
@@ -161,13 +199,17 @@ export function StatCard({
         {sparkline && sparkline.length >= 2 ? (
           <Sparkline
             values={sparkline}
+            labels={sparklineLabels}
             tone={sparklineTone}
+            width={80}
             animate={enabled}
             currency={currency}
-            deltaTint
+            deltaTint="auto"
+            invertDelta={resolvedIconTone === "rose"}
             showArea
             showEndDot
             tooltip
+            className="max-w-full"
           />
         ) : null}
       </div>

@@ -4,18 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
+import { MOTION } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Money } from "@/components/ui/Money";
 import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 
 interface TourSummary {
   id: number;
@@ -38,7 +38,7 @@ export default function ToursListPage() {
         <PageHeader
           eyebrow="Group Travel"
           title="Trip Budget Manager"
-          subtitle="Plan group itineraries, shared expenses, packing checklists, and instant settlements."
+          subtitle="Coordinate itineraries, shared trip costs, checklists, and settlements."
           actions={
             <Link href="/tours/new">
               <Button size="sm" leftIcon={<MaterialIcon name="add" size={20} />}>
@@ -55,32 +55,32 @@ export default function ToursListPage() {
         </GuestGuard>
       ) : null}
 
-      {isLoading && !data ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load group trips"}
-          onRetry={() => void mutate()}
-        />
-      ) : tours.length === 0 ? (
-        <EmptyState
-          illustration="trips"
-          icon={<MaterialIcon name="luggage" size={24} />}
-          title="No group trips yet"
-          description="Launch a shared trip workspace with live itinerary, checklist, and settlement solver."
-          actionLabel="Create First Trip"
-          onAction={() => router.push("/tours/new")}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={0.05}>
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={tours.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "trips",
+          icon: <MaterialIcon name="luggage" size={24} />,
+          title: "No group trips yet",
+          description: "Launch a shared trip workspace with live itinerary, checklist, and settlement solver.",
+          actionLabel: "Create First Trip",
+          onAction: () => router.push("/tours/new"),
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards}>
           {tours.map((t, idx) => (
             <MotionListItem
               key={t.id}
               index={idx}
-              stagger={0.05}
+              stagger={MOTION.stagger.cards}
               className={
                 idx === 0 && tours.length > 1
                   ? "md:col-span-7"
@@ -111,7 +111,7 @@ export default function ToursListPage() {
             </MotionListItem>
           ))}
         </MotionList>
-      )}
+      </SurfaceState>
     </PageIntro>
   );
 }

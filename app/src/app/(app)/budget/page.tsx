@@ -6,13 +6,15 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { getMonthBounds, toIsoDate, toMonthKey } from "@/lib/dateUtils";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { getCategoryColorVar } from "@/lib/design-tokens";
+import { deltaSemantics } from "@/lib/finance-math";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
 import { BudgetBulletBar, BudgetWaterfallDiagram } from "@/components/charts/diagrams";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -56,7 +58,10 @@ export default function BudgetPage() {
     end: toIsoDate(),
   });
   const [rollover, setRollover] = useState(false);
-  const [hoveredId, setHoveredId] = useState<number | null>(null);
+  const [savingBudget, setSavingBudget] = useState(false);
+  const [togglingRolloverId, setTogglingRolloverId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [highlightedId, setHighlightedId] = useState<number | null>(null);
 
   const { data, isLoading, error, mutate } = useSWR<{ budgets: BudgetItem[] }>(
     user ? `/api/budgets?month=${monthKey}` : null
@@ -99,6 +104,7 @@ export default function BudgetPage() {
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     const [y, m] = monthKey.split("-").map(Number);
+    setSavingBudget(true);
     try {
       await apiFetch("/api/budgets", {
         method: "POST",
@@ -118,14 +124,19 @@ export default function BudgetPage() {
       mutate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save budget");
+    } finally {
+      setSavingBudget(false);
     }
   }
 
   async function handleToggleRollover(b: BudgetItem) {
-    if (!user) return;
+    if (!user || togglingRolloverId === b.id) return;
+    setTogglingRolloverId(b.id);
     const [y, m] = monthKey.split("-").map(Number);
     const snapshot = data?.budgets ?? [];
     const nextRollover = !b.rolloverEnabled;
+    setHighlightedId(b.id);
+    window.setTimeout(() => setHighlightedId((cur) => (cur === b.id ? null : cur)), MOTION.durationsMs.tintFade);
     await mutate(
       {
         budgets: snapshot.map((item) =>
@@ -152,10 +163,14 @@ export default function BudgetPage() {
     } catch (err) {
       await mutate({ budgets: snapshot }, false);
       toast.error(err instanceof Error ? err.message : "Could not update rollover — reverted");
+    } finally {
+      setTogglingRolloverId(null);
     }
   }
 
   async function handleDelete(id: number) {
+    if (deletingId !== null) return;
+    setDeletingId(id);
     const prev = data?.budgets ?? [];
     await mutate({ budgets: prev.filter((b) => b.id !== id) }, false);
     try {
@@ -165,6 +180,8 @@ export default function BudgetPage() {
     } catch (err) {
       await mutate({ budgets: prev }, false);
       toast.error(err instanceof Error ? err.message : "Delete failed — restored budget");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -178,11 +195,12 @@ export default function BudgetPage() {
         <PageHeader
           eyebrow="Spending Controls"
           title="Budgets & Guardrails"
-          subtitle="Hover or focus any category meter for projected month-end burn, days remaining, and rollover."
+          subtitle="Monitor category spending limits, rollover balances, and projected burn."
           actions={
             <>
               <div className="w-48">
                 <Input
+                  compact
                   value={search}
                   clearable
                   onClear={() => setSearch("")}
@@ -259,7 +277,7 @@ export default function BudgetPage() {
                       value={health}
                       className="font-heading text-xl font-bold tabular-nums text-[var(--ea-ink)]"
                     />
-                    <span className="block ea-eyebrow text-[9px] text-[var(--ea-ink-muted)]">
+                    <span className="block ea-eyebrow text-[var(--ea-ink-muted)]">
                       Health
                     </span>
                   </div>
@@ -275,25 +293,36 @@ export default function BudgetPage() {
                     </Badge>
                   </div>
                   <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] tabular-nums">
-                    Spent <Money value={totalSpent} currency={currency} /> of{" "}
-                    <Money value={totalLimit} currency={currency} /> total cap · {daysRemaining} days remaining
+                    Spent <AnimatedCounter value={totalSpent} currency={currency} /> of{" "}
+                    <AnimatedCounter value={totalLimit} currency={currency} /> total cap · {daysRemaining} days remaining
                   </p>
                 </div>
               </div>
             </Card>
 
-            <StatCard
-              className="lg:col-span-5"
-              label="Remaining Budget Room"
-              value={Math.max(0, totalLimit - totalSpent)}
-              currency={currency}
-              delta={`${allBudgets.length} active caps`}
-              deltaTone={totalSpent > totalLimit ? "rose" : "emerald"}
-              iconTone={totalSpent > totalLimit ? "rose" : "emerald"}
-              hint={`${daysRemaining} days left in cycle`}
-              icon={<AppIcon name="pie_chart" size={20} />}
-              sparklineTone={totalSpent > totalLimit ? "rose" : "emerald"}
-            />
+            {(() => {
+              const overPct =
+                totalLimit > 0
+                  ? Math.round(((totalSpent - totalLimit) / totalLimit) * 1000) / 10
+                  : 0;
+              const budgetSem = deltaSemantics("expense", overPct, "monthly cap");
+              return (
+                <StatCard
+                  className="lg:col-span-5"
+                  label="Remaining Budget Room"
+                  value={Math.max(0, totalLimit - totalSpent)}
+                  currency={currency}
+                  delta={`${allBudgets.length} active guardrails`}
+                  deltaTone={budgetSem.tone}
+                  deltaArrow={budgetSem.arrow}
+                  deltaTitle={budgetSem.title}
+                  iconTone={budgetSem.tone === "rose" ? "rose" : budgetSem.tone === "amber" ? "amber" : "emerald"}
+                  hint={`${daysRemaining} days left in cycle`}
+                  icon={<AppIcon name="pie_chart" size={20} />}
+                  sparklineTone={budgetSem.tone === "rose" ? "rose" : budgetSem.tone === "amber" ? "amber" : "emerald"}
+                />
+              );
+            })()}
           </PageSection>
 
           <PageSection stage="chart">
@@ -326,110 +355,97 @@ export default function BudgetPage() {
               onAction={() => setOpen(true)}
             />
           ) : (
-            <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={0.06} layout="position">
-              {budgets.map((b, idx) => {
-                const pct = b.limit > 0 ? Math.round((b.spent / b.limit) * 100) : 0;
-                const isOver = pct >= 100;
-                const isPulsingRose = pct >= 90 && pct < 100;
-                const isAmber = pct >= 75 && pct < 90;
-                const projectedBurn = Math.round((b.spent / todayDay) * bounds.daysInMonth);
+            <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
+              <AnimatePresence initial={false}>
+                {budgets.map((b, idx) => {
+                  const pct = b.limit > 0 ? Math.round((b.spent / b.limit) * 100) : 0;
+                  const isOver = pct >= 100;
+                  const isPulsingRose = pct >= 90 && pct < 100;
+                  const isAmber = pct >= 75 && pct < 90;
+                  const projectedBurn = Math.round((b.spent / todayDay) * bounds.daysInMonth);
+                  const isFlashing = highlightedId === b.id;
 
-                return (
-                  <MotionListItem
-                    key={b.id}
-                    index={idx}
-                    stagger={0.06}
-                    layout="position"
-                    className={
-                      idx === 0 && budgets.length % 2 === 1 ? "md:col-span-12" : "md:col-span-6"
-                    }
-                  >
-                    <Card className="space-y-3 relative h-full">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">
-                              {b.category}
-                            </h3>
-                            <Badge
-                              tone={isOver || isPulsingRose ? "rose" : isAmber ? "amber" : "emerald"}
-                            >
-                              {isOver ? "Over Budget" : `${pct}%`}
-                            </Badge>
+                  return (
+                    <MotionListItem
+                      key={b.id}
+                      index={idx}
+                      stagger={MOTION.stagger.cards}
+                      layout="position"
+                      className={
+                        idx === 0 && budgets.length % 2 === 1 ? "md:col-span-12" : "md:col-span-6"
+                      }
+                    >
+                      <Card className="space-y-3 relative h-full overflow-hidden">
+                        {enabled && isFlashing ? (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-[inherit] border border-primary/85 ea-row-flash-bar"
+                          />
+                        ) : null}
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: getCategoryColorVar(b.category) }}
+                                aria-hidden="true"
+                              />
+                              <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">
+                                {b.category}
+                              </h3>
+                              <Badge
+                                tone={isOver || isPulsingRose ? "rose" : isAmber ? "amber" : "emerald"}
+                              >
+                                {isOver ? "Over Budget" : `${pct}%`}
+                              </Badge>
+                            </div>
+                            <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
+                              {b.periodType} {b.rolloverEnabled ? "· Rollover ON" : "· Rollover OFF"}
+                            </p>
                           </div>
-                          <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
-                            {b.periodType} {b.rolloverEnabled ? "· Rollover ON" : "· Rollover OFF"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleRollover(b)}
-                            className="rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
-                          >
-                            {b.rolloverEnabled ? "Rollover ON" : "Enable Rollover"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(b.id)}
-                            aria-label="Delete budget"
-                            className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] cursor-pointer"
-                          >
-                            <AppIcon name="delete" size={20} />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div
-                        tabIndex={0}
-                        onMouseEnter={() => setHoveredId(b.id)}
-                        onFocus={() => setHoveredId(b.id)}
-                        onMouseLeave={() => setHoveredId(null)}
-                        onBlur={() => setHoveredId(null)}
-                        className="relative py-1 cursor-help focus-visible:outline-none"
-                      >
-                        <BudgetBulletBar
-                          category={b.category}
-                          spent={b.spent}
-                          limit={b.limit}
-                          projected={projectedBurn}
-                          currency={b.currency}
-                          staggerDelay={Math.min(idx, 12) * 0.06}
-                          pulseNearLimit
-                        />
-
-                        <AnimatePresence>
-                          {hoveredId === b.id ? (
-                            <motion.div
-                              role="tooltip"
-                              initial={enabled ? { opacity: 0, y: 4 } : false}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={enabled ? { opacity: 0, y: 2 } : { opacity: 0 }}
-                              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                              className="mt-2 rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] px-3 py-2 text-[11px] text-[var(--ea-ink)] flex flex-wrap items-center justify-between gap-2 shadow-[var(--ea-elev-3)]"
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={togglingRolloverId === b.id}
+                              onClick={() => void handleToggleRollover(b)}
+                              className="h-7 px-2.5 text-[11px]"
                             >
-                              <span className="tabular-nums">
-                                <Money value={b.spent} currency={b.currency} /> / <Money value={b.limit} currency={b.currency} />
-                              </span>
-                              <span className="tabular-nums text-[var(--ea-ink-secondary)]">
-                                {daysRemaining}d left · Proj. burn:{" "}
-                                <strong className={projectedBurn > b.limit ? "text-[var(--ea-rose-text)]" : "text-[var(--ea-emerald-text)]"}>
-                                  <Money value={projectedBurn} currency={b.currency} />
-                                </strong>
-                              </span>
-                            </motion.div>
-                          ) : null}
-                        </AnimatePresence>
-                      </div>
+                              {b.rolloverEnabled ? "Rollover ON" : "Enable Rollover"}
+                            </Button>
+                            <IconButton
+                              label="Delete budget"
+                              loading={deletingId === b.id}
+                              onClick={() => void handleDelete(b.id)}
+                              className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
+                            >
+                              <AppIcon name="delete" size={20} />
+                            </IconButton>
+                          </div>
+                        </div>
 
-                      <div className="flex justify-between text-xs text-[var(--ea-ink-secondary)] tabular-nums">
-                        <span>Spent: <Money value={b.spent} currency={b.currency} /></span>
-                        <span>Limit: <Money value={b.limit} currency={b.currency} /></span>
-                      </div>
-                    </Card>
-                  </MotionListItem>
-                );
-              })}
+                        <div className="py-1">
+                          <BudgetBulletBar
+                            category={b.category}
+                            spent={b.spent}
+                            limit={b.limit}
+                            projected={projectedBurn}
+                            daysRemaining={daysRemaining}
+                            currency={b.currency}
+                            staggerDelay={Math.min(idx, MOTION.stagger.maxRowStagger) * MOTION.stagger.cards}
+                            pulseNearLimit
+                          />
+                        </div>
+
+                        <div className="flex justify-between text-xs text-[var(--ea-ink-secondary)] tabular-nums">
+                          <span>Spent: <Money value={b.spent} currency={b.currency} /></span>
+                          <span>Limit: <Money value={b.limit} currency={b.currency} /></span>
+                        </div>
+                      </Card>
+                    </MotionListItem>
+                  );
+                })}
+              </AnimatePresence>
             </MotionList>
           )}
         </>
@@ -488,7 +504,7 @@ export default function BudgetPage() {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Save Budget</Button>
+            <Button type="submit" loading={savingBudget}>Save Budget</Button>
           </div>
         </form>
       </Modal>

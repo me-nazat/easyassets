@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
+import { PRESSABLE_TARGET, ROW_HOVER_TARGET } from "./motion-primitives";
 
 export interface TableColumn<T> {
   key: string;
@@ -21,6 +22,7 @@ export interface TableProps<T> {
   rows: ReadonlyArray<T>;
   getRowKey: (row: T, index: number) => string | number;
   isRowSelected?: (row: T) => boolean;
+  highlightedRowKey?: string | number | null;
   onRowClick?: (row: T) => void;
   footer?: ReactNode;
   className?: string;
@@ -35,6 +37,7 @@ export function Table<T>({
   rows,
   getRowKey,
   isRowSelected,
+  highlightedRowKey,
   onRowClick,
   footer,
   className,
@@ -42,6 +45,14 @@ export function Table<T>({
   const { enabled } = useMotionSafe();
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [firstPaintDone, setFirstPaintDone] = useState(false);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setFirstPaintDone(true);
+    }, MOTION.durationsMs.hero);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const visibleColumns = useMemo(() => {
     if (rows.length === 0)
@@ -106,8 +117,8 @@ export function Table<T>({
                       type="button"
                       onClick={() => handleSort(col.key)}
                       className={cn(
-                        "inline-flex items-center gap-1 font-semibold uppercase tracking-[0.14em] rounded-[var(--ea-radius-sm)] px-1 -mx-1 py-0.5 transition-colors duration-150 cursor-pointer",
-                        "hover:text-[var(--ea-ink)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+                        "ea-focus-outline inline-flex items-center gap-1 font-semibold uppercase tracking-[0.14em] rounded-[var(--ea-radius-sm)] px-1 -mx-1 py-0.5 transition-colors duration-[var(--duration-hover)] cursor-pointer",
+                        "hover:text-[var(--ea-ink)]",
                         col.align === "right" ? "justify-end" : "justify-start"
                       )}
                     >
@@ -132,13 +143,16 @@ export function Table<T>({
               {sortedRows.map((row, idx) => {
                 const rowKey = getRowKey(row, idx);
                 const selected = Boolean(isRowSelected?.(row));
-                const shouldStagger = enabled && idx < MOTION.stagger.maxRowStagger;
+                const isFlashing = highlightedRowKey !== undefined && highlightedRowKey !== null && rowKey === highlightedRowKey;
+                const shouldStagger =
+                  enabled && !firstPaintDone && idx < MOTION.stagger.maxRowStagger;
 
                 return (
                   <motion.tr
                     key={rowKey}
                     layout={enableLayout ? "position" : false}
                     data-selected={selected ? "true" : undefined}
+                    data-flashing={isFlashing ? "true" : undefined}
                     initial={shouldStagger ? { opacity: 0, y: 8 } : false}
                     animate={{
                       opacity: 1,
@@ -157,15 +171,20 @@ export function Table<T>({
                           opacity: 0,
                           scaleY: 0.88,
                           transition: {
-                            duration: MOTION.durations.exitStandard,
-                            ease: MOTION.easings.standard,
+                            duration: MOTION.durations.collapse,
+                            ease: MOTION.easings.emphasized,
                           },
                         }
                         : { opacity: 0, transition: INSTANT_TRANSITION }
                     }
+                    whileHover={
+                      enabled && onRowClick
+                        ? ROW_HOVER_TARGET
+                        : undefined
+                    }
                     whileTap={
                       enabled && onRowClick
-                        ? { scale: 0.997, transition: SPRINGS.snappy }
+                        ? PRESSABLE_TARGET
                         : undefined
                     }
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
@@ -181,35 +200,46 @@ export function Table<T>({
                         : undefined
                     }
                     className={cn(
-                      "group relative transition-colors duration-150 origin-top",
+                      "group relative origin-top transition-colors duration-[var(--duration-hover)]",
                       selected
                         ? "bg-primary/[0.09] hover:bg-primary/[0.13]"
                         : "even:bg-[var(--ea-surface-2)]/30 hover:bg-[var(--ea-surface-hover)]/65 active:bg-primary/10",
                       "focus-within:bg-[var(--ea-surface-hover)]/50",
-                      "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
+                      "ea-focus-outline",
                       onRowClick && "cursor-pointer"
                     )}
                   >
                     {visibleColumns.map((col, colIdx) => {
                       const isActionsCol = col.isAction || col.key === "actions";
+                      const isFirstCol = colIdx === 0;
+                      const isLastCol = colIdx === visibleColumns.length - 1;
                       return (
                         <td
                           key={col.key}
                           className={cn(
-                            "px-4 py-3.5 text-sm text-[var(--ea-ink)]",
-                            colIdx === 0 && "relative",
+                            "relative px-4 py-3.5 text-sm text-[var(--ea-ink)]",
                             col.align === "right" ? "text-right tabular-nums" : "text-left",
                             isActionsCol &&
-                            "opacity-100 md:translate-x-2 md:opacity-0 md:group-hover:translate-x-0 md:group-hover:opacity-100 md:group-focus-within:translate-x-0 md:group-focus-within:opacity-100 transition-[opacity,transform] duration-150",
+                            "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity duration-[var(--duration-hover)]",
                             col.className
                           )}
                         >
-                          {colIdx === 0 ? (
+                          {isFlashing ? (
                             <span
                               aria-hidden="true"
                               className={cn(
-                                "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--color-primary)] origin-center transition-transform duration-150",
-                                selected ? "scale-y-100" : "scale-y-0 group-hover:scale-y-100 group-focus-within:scale-y-100"
+                                "pointer-events-none absolute inset-0 border-y border-primary/85 ea-row-flash-bar",
+                                isFirstCol && "border-l rounded-l-[var(--radius-control)]",
+                                isLastCol && "border-r rounded-r-[var(--radius-control)]"
+                              )}
+                            />
+                          ) : null}
+                          {isFirstCol ? (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--color-primary)] transition-opacity duration-[var(--duration-hover)]",
+                                selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                               )}
                             />
                           ) : null}

@@ -11,26 +11,60 @@ import {
 } from "@/services/reports.service";
 
 export async function GET(req: NextRequest) {
+  return handleExport(req, "GET");
+}
+
+export async function POST(req: NextRequest) {
+  return handleExport(req, "POST");
+}
+
+async function handleExport(req: NextRequest, method: "GET" | "POST") {
   try {
     const ctx = await requireAuth(req);
     const meta = extractRequestMeta(req);
     const params = new URL(req.url).searchParams;
-    const format = (params.get("format") || "csv").toLowerCase();
-    const currency = params.get("currency") || ctx.user.currency || "BDT";
-    const topicParam = params.get("topic") as ReportTopic | null;
+
+    let body: {
+      format?: string;
+      topic?: string;
+      currency?: string;
+      startDate?: string;
+      endDate?: string;
+      categories?: string[];
+      chartSnapshotPng?: string;
+    } = {};
+    if (method === "POST") {
+      try {
+        body = (await req.json()) as typeof body;
+      } catch {
+        body = {};
+      }
+    }
+
+    const format = (body.format || params.get("format") || "csv").toLowerCase();
+    const currency = body.currency || params.get("currency") || ctx.user.currency || "BDT";
+    const topicParam = (body.topic || params.get("topic")) as ReportTopic | null;
     const topic: ReportTopic =
       topicParam && ["summary", "budget", "expenses", "income"].includes(topicParam)
         ? topicParam
         : "summary";
-    const startDate = params.get("startDate") || undefined;
-    const endDate = params.get("endDate") || undefined;
-    const categoriesRaw = params.get("categories") || "";
-    const categories = categoriesRaw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const startDate = body.startDate || params.get("startDate") || undefined;
+    const endDate = body.endDate || params.get("endDate") || undefined;
+    const categories = Array.isArray(body.categories)
+      ? body.categories.map((s) => String(s).trim()).filter(Boolean)
+      : (params.get("categories") || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
 
-    const options = { topic, startDate, endDate, categories };
+    const chartSnapshotPng =
+      typeof body.chartSnapshotPng === "string" &&
+      body.chartSnapshotPng.startsWith("data:image/png;base64,") &&
+      body.chartSnapshotPng.length <= 4 * 1024 * 1024
+        ? body.chartSnapshotPng
+        : undefined;
+
+    const options = { topic, startDate, endDate, categories, chartSnapshotPng };
 
     if (format === "json") {
       const data = await buildFilteredReportData(ctx.user.id, currency, options);

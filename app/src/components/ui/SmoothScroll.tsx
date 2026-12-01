@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type Lenis from "lenis";
+import { MOTION } from "@/lib/motion";
 
 interface SmoothScrollContextValue {
   scrollTo: (target: string | number | HTMLElement, options?: { offset?: number; immediate?: boolean }) => void;
@@ -94,7 +95,7 @@ export function SmoothScroll({
         const dest = document.querySelector<HTMLElement>(href);
         if (!dest) return;
         e.preventDefault();
-        lenis.scrollTo(dest, { offset: -80 });
+        lenis.scrollTo(dest, { offset: -80, duration: MOTION.durations.anchorScroll });
         window.history.replaceState(null, "", href);
       };
 
@@ -116,6 +117,7 @@ export function SmoothScroll({
     if (lenisRef.current && enabled) {
       lenisRef.current.scrollTo(target, {
         offset: options?.offset ?? -80,
+        duration: options?.immediate ? 0 : MOTION.durations.anchorScroll,
         immediate: options?.immediate,
       });
       return;

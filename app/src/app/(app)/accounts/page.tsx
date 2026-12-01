@@ -5,12 +5,12 @@ import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { MOTION } from "@/lib/motion";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { AppIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -19,9 +19,8 @@ import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
-import { RouteSkeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface AccountRow {
@@ -60,19 +59,19 @@ function AccountTypeIcon({ type }: { type: string }) {
     type === "bank"
       ? "account_balance"
       : type === "card"
-      ? "credit_card"
-      : type === "mobile_wallet"
-      ? "smartphone"
-      : type === "investment"
-      ? "work"
-      : "payments";
+        ? "credit_card"
+        : type === "mobile_wallet"
+          ? "smartphone"
+          : type === "investment"
+            ? "work"
+            : "payments";
   const tone = ACCOUNT_TYPE_TONE[type] ?? {
     chip: "border-primary/20 bg-primary/10",
     icon: "text-[var(--ea-primary-text)]",
   };
   return (
-    <span className={`flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border ${tone.chip}`}>
-      <AppIcon name={iconName} size={20} className={tone.icon} />
+    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border ${tone.chip}`}>
+      <AppIcon name={iconName} size={16} className={tone.icon} />
     </span>
   );
 }
@@ -91,6 +90,8 @@ export default function AccountsPage() {
   const [reconcileTarget, setReconcileTarget] = useState<AccountRow | null>(null);
   const [reconcileName, setReconcileName] = useState("");
   const [reconcileBalance, setReconcileBalance] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [reconciling, setReconciling] = useState(false);
 
   const { data, isLoading, error, mutate } = useSWR<{ accounts: AccountRow[] }>(user ? "/api/accounts" : null);
@@ -110,8 +111,8 @@ export default function AccountsPage() {
     const q = search.trim().toLowerCase();
     return q
       ? raw.filter(
-          (a) => a.name.toLowerCase().includes(q) || a.type.toLowerCase().includes(q)
-        )
+        (a) => a.name.toLowerCase().includes(q) || a.type.toLowerCase().includes(q)
+      )
       : raw;
   }, [data, search]);
 
@@ -152,20 +153,26 @@ export default function AccountsPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/accounts", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        type,
-        currency: accCurrency,
-        openingBalance: Number(openingBalance) || 0,
-      }),
-    });
-    toast.success("Account added");
-    setName("");
-    setOpeningBalance("0");
-    setOpen(false);
-    mutate();
+    if (creating) return;
+    setCreating(true);
+    try {
+      await apiFetch("/api/accounts", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          type,
+          currency: accCurrency,
+          openingBalance: Number(openingBalance) || 0,
+        }),
+      });
+      toast.success("Account added");
+      setName("");
+      setOpeningBalance("0");
+      setOpen(false);
+      mutate();
+    } finally {
+      setCreating(false);
+    }
   }
 
   function openReconcile(acc: AccountRow) {
@@ -202,12 +209,17 @@ export default function AccountsPage() {
   }
 
   async function handleDelete(acc: AccountRow) {
-    if (!confirm(`Delete account "${acc.name}"? Linked transactions remain in history.`)) return;
-    const prev = data?.accounts ?? [];
-    await mutate({ accounts: prev.filter((a) => a.id !== acc.id) }, false);
-    await apiFetch(`/api/accounts/${acc.id}`, { method: "DELETE" });
-    toast.success("Account deleted");
-    mutate();
+    if (deletingId !== null || !confirm(`Delete account "${acc.name}"? Linked transactions remain in history.`)) return;
+    setDeletingId(acc.id);
+    try {
+      const prev = data?.accounts ?? [];
+      await mutate({ accounts: prev.filter((a) => a.id !== acc.id) }, false);
+      await apiFetch(`/api/accounts/${acc.id}`, { method: "DELETE" });
+      toast.success("Account deleted");
+      mutate();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   const deltaPreview =
@@ -221,11 +233,12 @@ export default function AccountsPage() {
         <PageHeader
           eyebrow="Wealth & Accounts"
           title="Accounts & Wallets"
-          subtitle="Manage bank accounts, cards, cash reserves, and bKash/Nagad wallets with statement reconciliation."
+          subtitle="Reconcile bank accounts, cards, cash reserves, and mobile wallets."
           actions={
             <>
               <div className="w-48">
                 <Input
+                  compact
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   leftAdornment={<AppIcon name="search" size={20} />}
@@ -275,30 +288,28 @@ export default function AccountsPage() {
         />
       </PageSection>
 
-      {isLoading && !data ? (
-        <RouteSkeleton preset="kpis-cards" />
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load accounts"}
-          onRetry={() => void mutate()}
-        />
-      ) : accounts.length === 0 ? (
-        <EmptyState
-          illustration="accounts"
-          icon={<AppIcon name="account_balance_wallet" size={20} />}
-          title="No accounts added"
-          description="Create your first bank, cash, or mobile wallet account."
-          actionLabel="Add Account"
-          onAction={() => setOpen(true)}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={0.045} layout="position">
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={accounts.length === 0}
+        onRetry={() => void mutate()}
+        skeletonPreset="kpis-cards"
+        emptyProps={{
+          illustration: "accounts",
+          icon: <AppIcon name="account_balance_wallet" size={20} />,
+          title: "No accounts added",
+          description: "Create your first bank, cash, or mobile wallet account.",
+          actionLabel: "Add Account",
+          onAction: () => setOpen(true),
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
           {accounts.map((acc, idx) => {
             const inBase = convertCurrencyAmount(acc.currentBalance, acc.currency, currency, rates);
             const accSeries = accountSparklines.get(acc.id);
             const span = idx === 0 && accounts.length % 2 === 1 ? "md:col-span-12" : idx === 0 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
             return (
-              <MotionListItem key={acc.id} index={idx} stagger={0.045} layout="position" className={span}>
+              <MotionListItem key={acc.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
                 <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-4 flex flex-col justify-between h-full">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -312,14 +323,14 @@ export default function AccountsPage() {
                         </Badge>
                       </div>
                     </div>
-                    <button
-                      type="button"
+                    <IconButton
+                      label="Delete account"
+                      loading={deletingId === acc.id}
                       onClick={() => void handleDelete(acc)}
-                      aria-label="Delete account"
-                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                      className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                     >
                       <AppIcon name="delete" size={20} />
-                    </button>
+                    </IconButton>
                   </div>
 
                   <div className="flex items-end justify-between gap-3">
@@ -363,7 +374,7 @@ export default function AccountsPage() {
             );
           })}
         </MotionList>
-      )}
+      </SurfaceState>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Create Account">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -406,7 +417,7 @@ export default function AccountsPage() {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Create Account</Button>
+            <Button type="submit" loading={creating}>Create Account</Button>
           </div>
         </form>
       </Modal>

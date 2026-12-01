@@ -6,7 +6,8 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { formatCurrency } from "@/lib/currency";
 import { toIsoDate, toMonthKey } from "@/lib/dateUtils";
-import { assignCategoryColorSlots, CHART_SERIES_VARS, readCssToken } from "@/lib/design-tokens";
+import { prepareCategoryDonutSeries } from "@/lib/chart-format";
+import { CHART_SERIES_VARS, hashCategorySlot, readCssToken } from "@/lib/design-tokens";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import type { DashboardSummary } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
@@ -161,11 +162,11 @@ export function SnapshotCardGenerator() {
       ctx.stroke();
 
       ctx.fillStyle = tkTextMuted;
-      ctx.font = "bold 16px sans-serif";
+      ctx.font = 'bold 16px "Geist", "Noto Sans Bengali", sans-serif';
       ctx.fillText(st.title, x + 26, y + 46);
 
       ctx.fillStyle = tkTextMain;
-      ctx.font = "bold 38px sans-serif";
+      ctx.font = 'bold 38px "Geist", "Noto Sans Bengali", sans-serif';
       ctx.fillText(st.value, x + 26, y + 106);
 
       ctx.fillStyle = st.accent;
@@ -180,7 +181,7 @@ export function SnapshotCardGenerator() {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
-    ctx.font = "bold 24px sans-serif";
+    ctx.font = 'bold 24px "Outfit", "Noto Sans Bengali", sans-serif';
     ctx.fillText("Net Worth Trajectory", 104, 444);
 
     const spark = summary.sparklines.netWorth;
@@ -188,17 +189,41 @@ export function SnapshotCardGenerator() {
       const minV = Math.min(...spark);
       const maxV = Math.max(...spark);
       const span = maxV - minV || 1;
+      const pts = spark.map((v, idx) => ({
+        x: 112 + (idx / (spark.length - 1)) * 780,
+        y: 720 - ((v - minV) / span) * 210,
+      }));
+
+      // Area fill matching NetWorthForecastChart
+      const areaGrad = ctx.createLinearGradient(0, 500, 0, 740);
+      areaGrad.addColorStop(0, "rgba(16, 185, 129, 0.28)");
+      areaGrad.addColorStop(1, "rgba(16, 185, 129, 0)");
+      ctx.fillStyle = areaGrad;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, 740);
+      pts.forEach((p) => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(pts[pts.length - 1].x, 740);
+      ctx.closePath();
+      ctx.fill();
+
       ctx.strokeStyle = tkEmerald;
       ctx.lineWidth = 5;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       ctx.beginPath();
-      spark.forEach((v, idx) => {
-        const px = 112 + (idx / (spark.length - 1)) * 780;
-        const py = 720 - ((v - minV) / span) * 210;
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+      pts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
       });
+      ctx.stroke();
+
+      const lastPt = pts[pts.length - 1];
+      ctx.fillStyle = tkEmerald;
+      ctx.beginPath();
+      ctx.arc(lastPt.x, lastPt.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = tkSurfaceDark2;
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
 
@@ -208,17 +233,19 @@ export function SnapshotCardGenerator() {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
-    ctx.font = "bold 24px sans-serif";
+    ctx.font = 'bold 24px "Outfit", "Noto Sans Bengali", sans-serif';
     ctx.fillText("Category Mix", 996, 444);
 
-    const cats = summary.categoryBreakdown.slice(0, 5);
-    const catSlots = assignCategoryColorSlots(cats.map((c) => c.category));
+    const cats = prepareCategoryDonutSeries(summary.categoryBreakdown, 5);
     const totalCat = cats.reduce((s, c) => s + c.amount, 0) || 1;
     let angle = -Math.PI / 2;
     const cx = 1130;
     const cy = 620;
     cats.forEach((c, idx) => {
-      const sliceColor = palette[catSlots.get(c.category) ?? idx % palette.length] || tkPrimary;
+      const sliceColor =
+        c.category === "Other"
+          ? tkTextMuted
+          : palette[hashCategorySlot(c.category)] || tkPrimary;
       const sweep = (c.amount / totalCat) * Math.PI * 2;
       ctx.beginPath();
       ctx.strokeStyle = sliceColor;
@@ -228,14 +255,14 @@ export function SnapshotCardGenerator() {
       angle += sweep;
 
       ctx.fillStyle = sliceColor;
-      ctx.fillRect(1285, 515 + idx * 46, 16, 16);
+      ctx.fillRect(1285, 515 + idx * 42, 16, 16);
       ctx.fillStyle = tkTextMain;
-      ctx.font = "20px sans-serif";
-      ctx.fillText(`${c.category} (${c.share}%)`, 1312, 530 + idx * 46);
+      ctx.font = '19px "Geist", "Noto Sans Bengali", sans-serif';
+      ctx.fillText(`${c.category} (${c.share}%)`, 1312, 529 + idx * 42);
     });
 
     ctx.fillStyle = tkTextMuted;
-    ctx.font = "20px sans-serif";
+    ctx.font = '20px "Geist", "Noto Sans Bengali", sans-serif';
     ctx.fillText("EasyAssets · Every asset. Every decision. One intelligent platform.", 72, 845);
   }, [summary, monthKey, maskNumbers, selectedStats]);
 

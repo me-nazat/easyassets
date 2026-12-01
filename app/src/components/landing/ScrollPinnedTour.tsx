@@ -7,7 +7,7 @@ import {
   useMotionValueEvent,
   useScroll,
 } from "framer-motion";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/Badge";
 import { AppIcon } from "@/components/ui/Icon";
@@ -31,7 +31,7 @@ const TOUR_SCENES: TourScene[] = [
     label: "Dashboard",
     title: "Net Worth & Cash Pulse in one view",
     caption:
-      "Start with your consolidated BDT balance sheet, period delta, liquid cash, and category velocity before inspecting individual budgets.",
+      "Start with your consolidated BDT balance sheet, period change, liquid cash, and category velocity before inspecting individual budgets.",
     accent: "clarity",
     metrics: [
       { label: "Net Worth", value: "৳ 19,20,000", tone: "primary" },
@@ -97,10 +97,10 @@ function ScenePreviewCanvas({
             key={m.label}
             initial={enabled ? { opacity: 0, y: 10 } : false}
             animate={{ opacity: 1, y: 0 }}
-            transition={enabled ? { ...SPRINGS.smooth, delay: idx * 0.045 } : INSTANT_TRANSITION}
+            transition={enabled ? { ...SPRINGS.smooth, delay: idx * MOTION.stagger.illustration } : INSTANT_TRANSITION}
             className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5 space-y-1"
           >
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+            <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
               {m.label}
             </span>
             <p
@@ -132,7 +132,7 @@ function ScenePreviewCanvas({
                 <motion.div
                   initial={enabled ? { scaleY: 0 } : false}
                   animate={{ scaleY: 1 }}
-                  transition={enabled ? { ...SPRINGS.smooth, delay: i * 0.035 } : INSTANT_TRANSITION}
+                  transition={enabled ? { ...SPRINGS.smooth, delay: i * MOTION.stagger.barStep } : INSTANT_TRANSITION}
                   style={{ height: `${h}%`, transformOrigin: "bottom center" }}
                   className="w-full rounded-t-[var(--ea-radius-sm)] bg-gradient-to-t from-primary to-accent-emerald/85"
                 />
@@ -154,7 +154,7 @@ function ScenePreviewCanvas({
                 animate={{ opacity: 1, scale: 1 }}
                 transition={
                   enabled
-                    ? { ...SPRINGS.snappy, delay: (row + col) * 0.018 }
+                    ? { ...SPRINGS.snappy, delay: (row + col) * (MOTION.stagger.microBarStep * 2) }
                     : INSTANT_TRANSITION
                 }
                 className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 p-2 space-y-1.5"
@@ -219,7 +219,7 @@ export function ScrollPinnedTour() {
       {/* Mobile + Reduced Motion Fallback: clean stacked cards */}
       <div className={cn("mx-auto max-w-7xl px-4 py-[var(--ea-section-y)] sm:px-6 space-y-8", enabled && "lg:hidden")}>
         <div className="space-y-2 max-w-2xl">
-          <p className="ea-type-caption font-semibold text-[var(--ea-primary-text)]">Interactive Tour</p>
+          <p className="ea-eyebrow text-[var(--ea-primary-text)]">Interactive Tour</p>
           <h2 className="font-heading text-2xl sm:text-4xl font-semibold tracking-tight text-[var(--ea-ink)]">
             Three surfaces working as one{" "}
             <span className="font-display italic font-medium text-[var(--ea-primary-text)]">ledger.</span>
@@ -249,18 +249,32 @@ export function ScrollPinnedTour() {
             <div className="mx-auto w-full max-w-7xl px-6 grid grid-cols-12 gap-10 items-center">
               <div className="col-span-5 space-y-6">
                 <div className="space-y-2">
-                  <p className="ea-type-caption font-semibold text-[var(--ea-primary-text)]">
+                  <p className="ea-eyebrow text-[var(--ea-primary-text)]">
                     Interactive Tour
                   </p>
-                  <SplitRevealHeading
-                    as="h2"
-                    text="Three surfaces working as one ledger."
-                    className="font-heading text-3xl xl:text-4xl font-semibold tracking-tight text-[var(--ea-ink)]"
-                  />
+                  <h2 className="font-heading text-3xl xl:text-4xl font-semibold tracking-tight text-[var(--ea-ink)]">
+                    <SplitRevealHeading
+                      as="span"
+                      text="Three surfaces working as one"
+                      className="inline"
+                    />{" "}
+                    <span className="font-display italic font-medium text-[var(--ea-primary-text)]">
+                      ledger.
+                    </span>
+                  </h2>
                 </div>
 
-                {/* Progress Rail + Selectable Captions */}
-                <div className="space-y-2.5 border-l border-[var(--ea-divider)] pl-5 relative">
+                {/* Continuous scroll-linked Progress Rail + Selectable Captions */}
+                <div className="space-y-2.5 pl-5 relative">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-0 top-2 bottom-2 w-[2px] rounded-full bg-[var(--ea-divider)] overflow-hidden"
+                  >
+                    <motion.div
+                      style={{ scaleY: scrollYProgress, transformOrigin: "top center" }}
+                      className="h-full w-full rounded-full bg-gradient-to-b from-primary via-gradient-mid to-accent-emerald"
+                    />
+                  </div>
                   {TOUR_SCENES.map((scene, idx) => {
                     const isActive = idx === activeIdx;
                     return (
@@ -269,7 +283,7 @@ export function ScrollPinnedTour() {
                         type="button"
                         onClick={() => setActiveIdx(idx)}
                         className={cn(
-                          "relative block w-full text-left rounded-[var(--ea-radius-md)] p-4 transition-colors cursor-pointer",
+                          "ea-focus-outline relative block w-full text-left rounded-[var(--ea-radius-md)] p-4 transition-colors duration-[var(--duration-hover)] cursor-pointer",
                           isActive
                             ? "ea-surface text-[var(--ea-ink)]"
                             : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
@@ -279,20 +293,40 @@ export function ScrollPinnedTour() {
                           <motion.span
                             layoutId="tour-active-rail"
                             transition={SPRINGS.snappy}
-                            className="absolute -left-[22px] top-4 bottom-4 w-1 rounded-full bg-primary"
+                            className="absolute -left-[22px] top-4 bottom-4 w-1.5 rounded-full bg-primary shadow-[var(--ea-primary-glow)]"
                           />
                         ) : null}
-                        <div className="flex items-center justify-between gap-2">
+                        <motion.div
+                          key={isActive ? `active-meta-${scene.id}` : `idle-meta-${scene.id}`}
+                          initial={isActive ? { opacity: 0, x: -4 } : false}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={SPRINGS.snappy}
+                          className="flex items-center justify-between gap-2"
+                        >
                           <span className="text-[11px] font-semibold uppercase tracking-[0.14em] tabular-nums text-[var(--ea-primary-text)]">
                             {scene.step} · {scene.label}
                           </span>
                           {isActive ? <AppIcon name="arrow_forward" size={16} className="text-[var(--ea-primary-text)]" /> : null}
-                        </div>
-                        <h3 className="font-heading text-base font-semibold mt-1">{scene.title}</h3>
+                        </motion.div>
+                        <motion.h3
+                          key={isActive ? `active-title-${scene.id}` : `idle-title-${scene.id}`}
+                          initial={isActive ? { opacity: 0, y: 4 } : false}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ ...SPRINGS.smooth, delay: isActive ? MOTION.stagger.fast : 0 }}
+                          className="font-heading text-base font-semibold mt-1"
+                        >
+                          {scene.title}
+                        </motion.h3>
                         {isActive ? (
-                          <p className="text-xs leading-relaxed text-[var(--ea-ink-secondary)] mt-1.5">
+                          <motion.p
+                            key={`active-cap-${scene.id}`}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ ...SPRINGS.smooth, delay: MOTION.stagger.cards }}
+                            className="text-xs leading-relaxed text-[var(--ea-ink-secondary)] mt-1.5"
+                          >
                             {scene.caption}
-                          </p>
+                          </motion.p>
                         ) : null}
                       </button>
                     );

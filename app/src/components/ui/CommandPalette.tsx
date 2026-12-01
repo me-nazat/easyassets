@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
-import { useApp } from "@/contexts/AppContext";
+import { useAppCore } from "@/contexts/AppContext";
 import { formatCurrency } from "@/lib/currency";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
@@ -29,7 +29,7 @@ const NAV_COMMANDS: CommandItem[] = [
   { id: "tx", label: "Transactions Ledger", group: "Navigation", href: "/transactions", icon: "receipt_long", keywords: "expenses income ledger" },
   { id: "budget", label: "Budgets & Guardrails", group: "Navigation", href: "/budget", icon: "pie_chart", keywords: "limits spending rollover" },
   { id: "coach", label: "AI Financial Coach", group: "Navigation", href: "/chat", icon: "chat", keywords: "ai chat assistant advisor" },
-  { id: "analytics", label: "Analytics & Cohort Benchmarks", group: "Navigation", href: "/analytics", icon: "bar_chart", keywords: "charts trends radar cohort percentile benchmark" },
+  { id: "analytics", label: "Analytics & Targets", group: "Navigation", href: "/analytics", icon: "bar_chart", keywords: "charts trends radar savings targets emergency benchmark" },
   { id: "reports", label: "Reports & Exports", group: "Navigation", href: "/reports", icon: "summarize", keywords: "pdf excel snapshot" },
   { id: "forecast", label: "What-If Forecast", group: "Navigation", href: "/forecast", icon: "trending_up", keywords: "simulator projection" },
   { id: "fire", label: "FIRE Planner", group: "Navigation", href: "/fire", icon: "local_fire_department", keywords: "retirement financial independence" },
@@ -75,27 +75,66 @@ export function CommandPalette({
 }) {
   const router = useRouter();
   const { enabled } = useMotionSafe();
-  const { user, currency, privacyMode, setPrivacyMode, toggleTheme, locale, setLocale } = useApp();
+  const { user, currency, privacyMode, setPrivacyMode, toggleTheme, locale, setLocale } = useAppCore();
   const [query, setQuery] = useState("");
+  const [expandedList, setExpandedList] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const prevActiveIndexRef = useRef(0);
+  const listContainerRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    let nextOrigin = "top center";
+    const triggerEl =
+      (document.querySelector('[data-command-palette-trigger="true"]') as HTMLElement | null) ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    if (triggerEl && typeof window !== "undefined") {
+      const rect = triggerEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const panelWidth = Math.min(window.innerWidth - 32, 576);
+        const panelLeft = (window.innerWidth - panelWidth) / 2;
+        const panelTop = window.innerHeight * 0.11;
+        const ox = Math.max(-panelWidth * 0.5, Math.min(panelWidth * 1.5, rect.left + rect.width / 2 - panelLeft));
+        const oy = Math.max(-panelTop, Math.min(240, rect.top + rect.height / 2 - panelTop));
+        nextOrigin = `${Math.round(ox)}px ${Math.round(oy)}px`;
+      }
+    }
+    panel.style.transformOrigin = nextOrigin;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setExpandedList(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      startTransition(() => {
+        setExpandedList(true);
+      });
+    }, MOTION.durationsMs.backdrop);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   const { data: txCache } = useSWR<{ transactions: CachedTx[] }>(
-    user ? "/api/transactions" : null
+    user && open ? "/api/transactions" : null
   );
 
   const recentTxCommands: CommandItem[] = useMemo(() => {
+    if (!open) return [];
     const list = user
       ? (txCache?.transactions ?? []).slice(0, 5)
       : buildGuestPreviewSummary(currency).periodTransactions.slice(0, 4).map((t) => ({
-          id: t.id,
-          type: t.type,
-          amountMajor: t.amount,
-          currency: t.currency,
-          category: t.category,
-          description: t.description,
-          date: t.date,
-        }));
+        id: t.id,
+        type: t.type,
+        amountMajor: t.amount,
+        currency: t.currency,
+        category: t.category,
+        description: t.description,
+        date: t.date,
+      }));
 
     return list.map((tx) => ({
       id: `recent-tx-${tx.id}`,
@@ -106,21 +145,22 @@ export function CommandPalette({
       keywords: `${tx.category} ${tx.date} transaction`,
       meta: `${tx.type === "earning" ? "+" : "−"}${formatCurrency(tx.amountMajor, tx.currency || currency)} · ${tx.date}`,
     }));
-  }, [user, txCache, currency]);
+  }, [open, user, txCache, currency]);
 
-  const actionCommands: CommandItem[] = useMemo(
-    () => [
+  const actionCommands: CommandItem[] = useMemo(() => {
+    if (!open) return [];
+    return [
       ...(onQuickAdd
         ? [
-            {
-              id: "act-quick-add",
-              label: "Log New Transaction",
-              group: "Actions" as const,
-              icon: "add_circle",
-              keywords: "add expense income entry",
-              action: onQuickAdd,
-            },
-          ]
+          {
+            id: "act-quick-add",
+            label: "Log New Transaction",
+            group: "Actions" as const,
+            icon: "add_circle",
+            keywords: "add expense income entry",
+            action: onQuickAdd,
+          },
+        ]
         : []),
       {
         id: "act-privacy",
@@ -146,11 +186,11 @@ export function CommandPalette({
         keywords: "language bangla english locale",
         action: () => setLocale(locale === "en" ? "bn" : "en"),
       },
-    ],
-    [onQuickAdd, privacyMode, setPrivacyMode, toggleTheme, locale, setLocale]
-  );
+    ];
+  }, [open, onQuickAdd, privacyMode, setPrivacyMode, toggleTheme, locale, setLocale]);
 
   const items = useMemo(() => {
+    if (!open) return [];
     const all = [...actionCommands, ...recentTxCommands, ...extraItems, ...NAV_COMMANDS];
     const q = query.trim().toLowerCase();
     if (!q) return all;
@@ -161,14 +201,16 @@ export function CommandPalette({
         (item.meta?.toLowerCase().includes(q) ?? false) ||
         (item.keywords?.toLowerCase().includes(q) ?? false)
     );
-  }, [actionCommands, recentTxCommands, extraItems, query]);
+  }, [open, actionCommands, recentTxCommands, extraItems, query]);
 
   const groupedSections = useMemo(() => {
+    if (!open) return [];
+    const renderItems = expandedList || query.trim().length > 0 ? items : items.slice(0, 12);
     const order: Array<CommandItem["group"]> = ["Actions", "Recent transactions", "Navigation"];
     const sections: Array<{ group: string; items: Array<{ item: CommandItem; flatIndex: number }> }> = [];
     let flatIndex = 0;
     const byGroup = new Map<string, CommandItem[]>();
-    for (const it of items) {
+    for (const it of renderItems) {
       const arr = byGroup.get(it.group) ?? [];
       arr.push(it);
       byGroup.set(it.group, arr);
@@ -183,19 +225,25 @@ export function CommandPalette({
       }
     }
     return sections;
-  }, [items]);
+  }, [open, expandedList, query, items]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveIndex(0);
+    prevActiveIndexRef.current = 0;
   }, [query, open]);
 
   useEffect(() => {
-    const el = itemRefs.current.get(activeIndex);
+    if (!open) return;
+    if (activeIndex === 0 && prevActiveIndexRef.current === 0) return;
+    prevActiveIndexRef.current = activeIndex;
+    const el = listContainerRef.current?.querySelector<HTMLButtonElement>(
+      `[data-flat-index="${activeIndex}"]`
+    );
     if (el) {
-      el.scrollIntoView({ block: "nearest", behavior: enabled ? "smooth" : "auto" });
+      el.scrollIntoView({ block: "nearest", behavior: "auto" });
     }
-  }, [activeIndex, enabled]);
+  }, [open, activeIndex]);
 
   useEffect(() => {
     if (!open) {
@@ -236,20 +284,35 @@ export function CommandPalette({
           <motion.div
             initial={enabled ? { opacity: 0 } : false}
             animate={{ opacity: 1 }}
-            exit={enabled ? { opacity: 0 } : undefined}
+            exit={
+              enabled
+                ? {
+                  opacity: 0,
+                  transition: { duration: MOTION.durations.exitFeedback, ease: MOTION.easings.standard },
+                }
+                : undefined
+            }
             transition={
               enabled
-                ? { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+                ? { duration: MOTION.durations.backdrop, ease: MOTION.easings.standard }
                 : INSTANT_TRANSITION
             }
             onClick={onClose}
-            className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
+            className={cn(
+              "fixed inset-0 bg-[var(--ea-scrim)]",
+              enabled && "backdrop-blur-[5px]"
+            )}
           />
 
           <motion.div
-            initial={enabled ? { opacity: 0, scale: 0.96, y: -6 } : false}
+            ref={panelRef}
+            initial={enabled ? { opacity: 0, scale: 0.94, y: -6 } : false}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={enabled ? { opacity: 0, scale: 0.97, y: -4, transition: { duration: MOTION.durations.exitSmall } } : undefined}
+            exit={
+              enabled
+                ? { opacity: 0, scale: 0.95, y: -4, transition: { duration: MOTION.durations.exitFeedback } }
+                : undefined
+            }
             transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
             className="relative z-10 w-full max-w-xl overflow-hidden rounded-[var(--ea-radius-lg)] ea-surface-elevated"
           >
@@ -269,62 +332,22 @@ export function CommandPalette({
             </div>
 
             <LayoutGroup id="cmd-palette-list">
-              <motion.div
-                layout={enabled ? "size" : false}
-                transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
-                className="max-h-80 overflow-y-auto p-2 space-y-3"
-              >
+              <div ref={listContainerRef} className="max-h-80 overflow-y-auto p-2 space-y-3">
                 {items.length === 0 ? (
                   <p className="py-8 text-center text-sm text-[var(--ea-ink-muted)]">
                     No matching routes, actions, or recent entries.
                   </p>
                 ) : (
                   groupedSections.map((section) => (
-                    <motion.div
-                      key={section.group}
-                      layout={enabled ? "position" : false}
-                      className="space-y-1"
-                    >
-                      <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+                    <div key={section.group} className="space-y-1">
+                      <p className="px-3 pt-1 ea-eyebrow text-[var(--ea-ink-muted)]">
                         {section.group}
                       </p>
                       {section.items.map(({ item, flatIndex }) => {
                         const selected = flatIndex === activeIndex;
-                        const delay =
-                          flatIndex < MOTION.stagger.maxRowStagger ? flatIndex * 0.018 : 0;
-                        return (
-                          <motion.button
-                            key={item.id}
-                            ref={(el) => {
-                              if (el) itemRefs.current.set(flatIndex, el);
-                              else itemRefs.current.delete(flatIndex);
-                            }}
-                            layout={enabled ? "position" : false}
-                            initial={enabled ? { opacity: 0, y: 6 } : false}
-                            animate={{ opacity: 1, y: 0 }}
-                            whileHover={enabled ? { x: 2, transition: SPRINGS.snappy } : undefined}
-                            whileTap={enabled ? { scale: 0.99, transition: SPRINGS.snappy } : undefined}
-                            transition={enabled ? { ...SPRINGS.snappy, delay } : INSTANT_TRANSITION}
-                            type="button"
-                            onMouseEnter={() => {
-                              setActiveIndex(flatIndex);
-                              if (item.href) router.prefetch(item.href);
-                            }}
-                            onFocus={() => {
-                              setActiveIndex(flatIndex);
-                              if (item.href) router.prefetch(item.href);
-                            }}
-                            onClick={() => {
-                              onClose();
-                              if (item.action) item.action();
-                              else if (item.href) router.push(item.href);
-                            }}
-                            className={cn(
-                              "relative group flex w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-left text-sm cursor-pointer transition-colors duration-150",
-                              "focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]",
-                              selected ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink)]"
-                            )}
-                          >
+                        const animateStagger = enabled && flatIndex < 8;
+                        const rowBody = (
+                          <>
                             {selected ? (
                               <motion.span
                                 layoutId={enabled ? "cmd-active-pill" : undefined}
@@ -348,19 +371,72 @@ export function CommandPalette({
                                   {item.meta}
                                 </span>
                               ) : null}
-                              <MaterialIcon
-                                name="arrow_forward"
-                                size={20}
-                                className="opacity-65 transition-transform duration-150 group-hover:translate-x-0.5"
-                              />
+                              {selected ? (
+                                <motion.span
+                                  initial={enabled ? { opacity: 0, x: -4 } : false}
+                                  animate={{ opacity: 0.85, x: 0 }}
+                                  transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                                  className="inline-flex"
+                                >
+                                  <MaterialIcon name="arrow_forward" size={20} />
+                                </motion.span>
+                              ) : null}
                             </div>
+                          </>
+                        );
+                        const sharedClass = cn(
+                          "ea-focus-outline relative group flex w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-left text-sm cursor-pointer transition-[transform,color] duration-[var(--duration-hover)] hover:translate-x-0.5 active:scale-[0.985]",
+                          selected ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink)]"
+                        );
+                        const handlePick = () => {
+                          onClose();
+                          if (item.action) item.action();
+                          else if (item.href) router.push(item.href);
+                        };
+                        const handleFocusIndex = () => {
+                          setActiveIndex(flatIndex);
+                          if (item.href) router.prefetch(item.href);
+                        };
+                        if (!animateStagger) {
+                          return (
+                            <button
+                              key={item.id}
+                              data-flat-index={flatIndex}
+                              type="button"
+                              onMouseEnter={handleFocusIndex}
+                              onFocus={handleFocusIndex}
+                              onClick={handlePick}
+                              className={sharedClass}
+                            >
+                              {rowBody}
+                            </button>
+                          );
+                        }
+                        return (
+                          <motion.button
+                            key={item.id}
+                            data-flat-index={flatIndex}
+                            type="button"
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{
+                              duration: MOTION.durations.small,
+                              delay: flatIndex * MOTION.stagger.fast,
+                              ease: MOTION.easings.emphasized,
+                            }}
+                            onMouseEnter={handleFocusIndex}
+                            onFocus={handleFocusIndex}
+                            onClick={handlePick}
+                            className={sharedClass}
+                          >
+                            {rowBody}
                           </motion.button>
                         );
                       })}
-                    </motion.div>
+                    </div>
                   ))
                 )}
-              </motion.div>
+              </div>
             </LayoutGroup>
 
             {/* Footer keyboard hints */}

@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { MotionConfig, MotionGlobalConfig } from "framer-motion";
 import { SWRConfig } from "swr";
-import { AppProvider, useApp } from "@/contexts/AppContext";
+import { AppProvider, useAppCore } from "@/contexts/AppContext";
 import { SmoothScroll } from "@/components/ui/SmoothScroll";
 import { apiFetch } from "@/lib/client-api";
 import { INSTANT_TRANSITION, SPRINGS } from "@/lib/motion";
@@ -15,7 +15,7 @@ const AppToaster = dynamic(
 );
 
 function MotionShell({ children }: { children: ReactNode }) {
-  const { motionConfigMode, motionPreference } = useApp();
+  const { motionConfigMode, motionPreference } = useAppCore();
   const skipAnimations = motionPreference === "off";
 
   useEffect(() => {

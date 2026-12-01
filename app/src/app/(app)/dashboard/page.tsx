@@ -1,37 +1,42 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { AnimatePresence, LayoutGroup, motion, Reorder, useDragControls } from "framer-motion";
-import { useApp } from "@/contexts/AppContext";
-import { sliceNetWorthTimeline, type NetWorthRange } from "@/lib/chart-format";
+import { useAppCore } from "@/contexts/AppContext";
+import { prepareCategoryDonutSeries, formatChartTimeSeriesLabels } from "@/lib/chart-format";
 import { apiFetch } from "@/lib/client-api";
 import { getMonthDropdownOptions, toIsoDate, toMonthKey, type DashboardPeriod } from "@/lib/dateUtils";
+import { deltaSemantics } from "@/lib/finance-math";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import type { DashboardSummary } from "@/lib/types";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { ChartSyncProvider } from "@/components/charts/kit";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon, AppIcon } from "@/components/ui/Icon";
 import { Money } from "@/components/ui/Money";
+import { useCursorTilt } from "@/components/ui/motion-primitives";
+import { MotionTabPanel } from "@/components/ui/MotionList";
+import { OdometerNumber } from "@/components/ui/OdometerNumber";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { PrivacyAmount } from "@/components/ui/PrivacyAmount";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { ChartCardSkeleton, DashboardSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { Table } from "@/components/ui/Table";
 import { Tabs } from "@/components/ui/Tabs";
 import { Toggle } from "@/components/ui/Toggle";
@@ -168,25 +173,48 @@ function parseSavedLayout(raw: string | null | undefined): ParsedDashboardPrefs 
 
 function NetWorthHeroSparkline({
   values,
+  labels,
   enabled,
   currency,
 }: {
   values: ReadonlyArray<number>;
+  labels?: ReadonlyArray<string>;
   enabled: boolean;
   currency: string;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [measuredWidth, setMeasuredWidth] = useState(680);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w >= 200) setMeasuredWidth(Math.round(w));
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <Sparkline
-      values={values}
-      tone="primary"
-      width={160}
-      height={44}
-      showReferenceLine
-      deltaTint
-      tooltip
-      animate={enabled}
-      currency={currency}
-    />
+    <div ref={wrapRef} className="w-full min-w-0">
+      <Sparkline
+        values={values}
+        labels={labels}
+        tone="primary"
+        width={measuredWidth}
+        height={60}
+        showReferenceLine
+        deltaTint
+        tooltip
+        animate={enabled}
+        currency={currency}
+        className="w-full block"
+      />
+    </div>
   );
 }
 
@@ -206,6 +234,9 @@ function DashboardWidgetSlot({
   children: React.ReactNode;
 }) {
   const dragControls = useDragControls();
+  if (!reorderMode) {
+    return <div className="relative">{children}</div>;
+  }
   return (
     <Reorder.Item
       value={itemKey}
@@ -217,30 +248,210 @@ function DashboardWidgetSlot({
       onDragEnd={onDragFinish}
       className="relative"
     >
-      {reorderMode ? (
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              if (enabled) dragControls.start(e);
-            }}
-            aria-label={`Drag to reorder ${label}`}
-            className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--ea-border-interactive)] bg-[var(--ea-surface-2)] px-3 py-1 text-[11px] font-semibold text-[var(--ea-primary-text)] cursor-grab active:cursor-grabbing touch-none shadow-sm"
-          >
-            <MaterialIcon name="drag_indicator" size={20} className="!w-4 !h-4" />
-            <span>Drag · {label}</span>
-          </button>
-        </div>
-      ) : null}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            if (enabled) dragControls.start(e);
+          }}
+          aria-label={`Drag to reorder ${label}`}
+          className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--ea-border-interactive)] bg-[var(--ea-surface-2)] px-3 py-1 text-[11px] font-semibold text-[var(--ea-primary-text)] cursor-grab active:cursor-grabbing touch-none shadow-sm"
+        >
+          <MaterialIcon name="drag_indicator" size={20} className="!w-4 !h-4" />
+          <span>Drag · {label}</span>
+        </button>
+      </div>
       {children}
     </Reorder.Item>
   );
 }
 
+const IntelligenceHubCard = memo(function IntelligenceHubCard({
+  activeCurrency,
+  rates,
+  growthInsights,
+  forecastLabel,
+  refreshLabel,
+}: {
+  activeCurrency: string;
+  rates: Record<string, number>;
+  growthInsights: ReadonlyArray<string>;
+  forecastLabel: string;
+  refreshLabel: string;
+}) {
+  const [hubTab, setHubTab] = useState<"rates" | "news" | "growth">("rates");
+  const [hubDir, setHubDir] = useState<1 | -1>(1);
+  const [liveRates, setLiveRates] = useState<Record<string, number> | null>(null);
+  const [refreshingRates, setRefreshingRates] = useState(false);
+  const ratePairs = useMemo(
+    () => ["USD", "EUR", "GBP", "INR", "SGD", "AED"].filter((c) => c !== activeCurrency),
+    [activeCurrency]
+  );
+  const effectiveRates = liveRates ?? rates;
+  const baseUsdRate = effectiveRates[activeCurrency] ?? 1;
+
+  async function handleRefreshRates() {
+    setRefreshingRates(true);
+    try {
+      const res = await fetch("/api/rates");
+      const json = (await res.json()) as { ok?: boolean; data?: { rates?: Record<string, number> } };
+      if (json.ok && json.data?.rates) {
+        setLiveRates(json.data.rates);
+      }
+    } catch {
+      // Preserve last known rates cleanly
+    } finally {
+      setRefreshingRates(false);
+    }
+  }
+
+  return (
+    <Card tier="sunken" className="lg:col-span-5">
+      <CardHeader
+        title="Intelligence Hub"
+        subtitle="Live FX desk, macro brief & signals"
+        action={
+          <Tabs
+            layoutId="intel-hub-tabs"
+            value={hubTab}
+            onChange={(nextTab) => {
+              const order = ["rates", "news", "growth"] as const;
+              setHubDir(order.indexOf(nextTab) >= order.indexOf(hubTab) ? 1 : -1);
+              setHubTab(nextTab);
+            }}
+            items={[
+              { id: "rates", label: "Rates" },
+              { id: "news", label: "News" },
+              { id: "growth", label: "Growth" },
+            ]}
+          />
+        }
+      />
+      <div className="mt-4 overflow-hidden">
+        <MotionTabPanel panelKey={hubTab} direction={hubDir} className="space-y-3">
+          {hubTab === "rates" ? (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-3">
+                {ratePairs.map((code) => {
+                  const targetUsdRate = effectiveRates[code] ?? 1;
+                  const cross = baseUsdRate / targetUsdRate;
+                  const inverse = cross > 0 ? 1 / cross : 0;
+                  const isStrongerUnit = cross >= 1;
+                  return (
+                    <div
+                      key={code}
+                      className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                          1 {code} → {activeCurrency}
+                        </span>
+                        <span
+                          className={cn(
+                            "text-[11px] font-semibold tabular-nums",
+                            isStrongerUnit ? "text-[var(--ea-emerald-text)]" : "text-[var(--ea-ink-muted)]"
+                          )}
+                          title={`Spot cross rate: 1 ${activeCurrency} = ${inverse.toFixed(4)} ${code}`}
+                        >
+                          {isStrongerUnit ? "↗" : "↘"} Spot
+                        </span>
+                      </div>
+                      <p className="mt-1 font-heading text-base font-bold tabular-nums text-[var(--ea-ink)]">
+                        <OdometerNumber value={cross} currency={activeCurrency} />
+                      </p>
+                      <p className="mt-0.5 text-[10px] tabular-nums text-[var(--ea-ink-muted)]">
+                        1 {activeCurrency} = {inverse >= 1 ? inverse.toFixed(2) : inverse.toFixed(4)} {code}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] text-[var(--ea-ink-muted)]">
+                  Live mid-market spot cross rates (7-day FX history not stored locally).
+                </p>
+                <IconButton
+                  label={refreshLabel}
+                  loading={refreshingRates}
+                  onClick={() => void handleRefreshRates()}
+                  className="h-7 w-7 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
+                >
+                  <AppIcon name="refresh" size={16} />
+                </IconButton>
+              </div>
+            </div>
+          ) : hubTab === "news" ? (
+            <div className="space-y-2.5">
+              {NEWS_FEED.map((item) => (
+                <div
+                  key={item.headline}
+                  className="flex items-start justify-between gap-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-3.5"
+                >
+                  <div>
+                    <p className="text-xs font-semibold leading-snug text-[var(--ea-ink)]">
+                      {item.headline}
+                    </p>
+                    <span className="text-[11px] text-[var(--ea-ink-muted)]">{item.source}</span>
+                  </div>
+                  <Badge tone={item.tone}>{item.sentiment}</Badge>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {growthInsights.map((line, i) => (
+                <div
+                  key={i}
+                  className="flex items-start gap-2.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-xs leading-relaxed text-[var(--ea-ink-secondary)]"
+                >
+                  <MaterialIcon name="auto_awesome" size={20} className="text-[var(--ea-primary-text)] mt-0.5 shrink-0" />
+                  <span>{line}</span>
+                </div>
+              ))}
+              <div className="flex justify-end gap-2 pt-1">
+                <Link href="/forecast" className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline">
+                  Open {forecastLabel} →
+                </Link>
+              </div>
+            </div>
+          )}
+        </MotionTabPanel>
+      </div>
+    </Card>
+  );
+});
+
+const NetWorthTrajectoryCard = memo(function NetWorthTrajectoryCard({
+  timeline,
+  activeCurrency,
+}: {
+  timeline: DashboardSummary["netWorthTimeline"];
+  activeCurrency: string;
+}) {
+  return (
+    <Card tier="standard" className="lg:col-span-8">
+      <CardHeader
+        title="Net Worth Trajectory"
+        subtitle={`in ${activeCurrency} — historical position with ±8% projection runway band`}
+        action={<Badge tone="primary">{activeCurrency}</Badge>}
+      />
+      <div className="mt-4">
+        <Suspense fallback={<ChartCardSkeleton />}>
+          <NetWorthForecastChart
+            data={timeline}
+            currency={activeCurrency}
+            defaultRange="1Y"
+          />
+        </Suspense>
+      </div>
+    </Card>
+  );
+});
+
 export default function DashboardPage() {
   const router = useRouter();
   const { enabled } = useMotionSafe();
-  const { user, loadingUser, currency, rates, refreshUser, t } = useApp();
+  const { user, loadingUser, currency, rates, refreshUser, t } = useAppCore();
   const currentMonth = toMonthKey();
   const todayIso = toIsoDate();
 
@@ -250,8 +461,7 @@ export default function DashboardPage() {
     start: `${currentMonth}-01`,
     end: todayIso,
   });
-  const [nwRange, setNwRange] = useState<NetWorthRange>("1Y");
-  const [hubTab, setHubTab] = useState<"rates" | "news" | "growth">("rates");
+  const heroTilt = useCursorTilt({ maxDeg: 3 });
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
@@ -307,19 +517,71 @@ export default function DashboardPage() {
     latestLayoutRef.current = activeLayout;
   }, [activeLayout]);
 
-  const firstName = user ? user.name.split(" ")[0] : "Member";
+  const rawFirst = user ? user.name.trim().split(/\s+/)[0] : "Member";
+  const isPlaceholderTestName = !rawFirst || /^test(?:ing|er|user|account|\d|_|-)*$/i.test(rawFirst);
+  const greetingTitle = isPlaceholderTestName
+    ? headerMeta.greeting
+    : `${headerMeta.greeting}, ${rawFirst}`;
 
-  if (loadingUser || (user && isLoading && !data && !error)) {
-    return <DashboardSkeleton />;
-  }
+  const summary = useMemo(
+    () =>
+      user && data
+        ? data
+        : buildGuestPreviewSummary(currency, selectedMonth, period, customRange),
+    [user, data, currency, selectedMonth, period, customRange]
+  );
+  const cashFlow6m = useMemo(
+    () =>
+      summary.monthlyTrends.slice(-6).map((m) => ({
+        label: m.month,
+        income: m.income,
+        expense: m.expense,
+      })),
+    [summary.monthlyTrends]
+  );
+  const categoryTrendMap = useMemo(() => {
+    const grouped = new Map<string, Array<{ date: string; amount: number }>>();
+    for (const item of summary.periodTransactions) {
+      const arr = grouped.get(item.category);
+      if (arr) arr.push({ date: item.date, amount: item.amount });
+      else grouped.set(item.category, [{ date: item.date, amount: item.amount }]);
+    }
+    const result = new Map<string, { values: number[]; labels: string[] }>();
+    for (const [cat, entries] of grouped) {
+      entries.sort((a, b) => a.date.localeCompare(b.date));
+      result.set(cat, {
+        values: entries.map((e) => e.amount),
+        labels: entries.map((e) => e.date),
+      });
+    }
+    return result;
+  }, [summary.periodTransactions]);
+  const trendLabels = useMemo(
+    () =>
+      formatChartTimeSeriesLabels(
+        summary.monthlyTrends.map((m) => m.month),
+        "month"
+      ),
+    [summary.monthlyTrends]
+  );
+  const recentTxRows = useMemo(
+    () => summary.recentTransactions.slice(0, 8),
+    [summary.recentTransactions]
+  );
+  const growthInsights = useMemo(
+    () =>
+      insightsData?.configured && insightsData.insights.length
+        ? insightsData.insights
+        : summary.insights.map((ins) => `${ins.title}: ${ins.detail}`),
+    [insightsData, summary.insights]
+  );
 
-  const summary =
-    user && data ? data : buildGuestPreviewSummary(currency, selectedMonth);
+  const isDataPending = loadingUser || (user && isLoading && !data && !error);
+
   const activeCurrency = summary.currency;
   const visibleMap = new Map(activeLayout.map((w) => [w.key, w.visible]));
   const visibleItems = activeLayout.filter((item) => visibleMap.get(item.key) !== false);
   const visibleKeys = visibleItems.map((item) => item.key);
-  const slicedNetWorth = sliceNetWorthTimeline(summary.netWorthTimeline, nwRange);
 
   const isZeroWorkspace =
     Boolean(user && data) &&
@@ -331,6 +593,10 @@ export default function DashboardPage() {
     summary.budgets.length === 0;
 
   const formatDelta = (pct: number) => `${pct >= 0 ? "+" : ""}${pct}% vs prev`;
+  const nwSem = deltaSemantics("networth", summary.deltas.netWorthPct, "previous snapshot");
+  const incSem = deltaSemantics("income", summary.deltas.incomePct);
+  const expSem = deltaSemantics("expense", summary.deltas.expensePct);
+  const savSem = deltaSemantics("savings", summary.deltas.netSavingsPct);
 
   async function saveWidgetLayout(
     nextLayout: typeof DEFAULT_WIDGET_ORDER,
@@ -385,97 +651,142 @@ export default function DashboardPage() {
     setDraftLayout(base);
   }
 
-  const ratePairs = ["USD", "EUR", "GBP", "INR", "SGD", "AED"].filter((c) => c !== activeCurrency);
-  const baseUsdRate = rates[activeCurrency] ?? 1;
-
   const widgets: Record<WidgetKey, React.ReactNode> = {
     kpis: (
       <PageSection key="kpis" stage="kpi" className="space-y-[var(--space-6)]">
         {/* ONE Hero: Consolidated Net Worth / Total Balance Banner (Tier: Hero) */}
-        <Card tier="hero" className="relative overflow-hidden">
-          <div className="grid grid-cols-1 gap-[var(--space-6)] lg:grid-cols-12 items-center">
-            <div className="lg:col-span-7 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="ea-eyebrow text-[var(--ea-primary-text)]">
-                  {t("dashboard.heroNetWorth")}
-                </span>
-                <Badge tone={summary.deltas.netWorthPct >= 0 ? "emerald" : "rose"}>
-                  {summary.deltas.netWorthPct >= 0 ? "+" : ""}
-                  {summary.deltas.netWorthPct}% {t("dashboard.heroDeltaHint")}
-                </Badge>
-              </div>
-              <AnimatedCounter
-                value={summary.netWorth}
-                currency={activeCurrency}
-                className="font-heading text-[length:calc(var(--text-title)*1.25)] leading-[1.1] font-bold tracking-[-0.03em] text-[var(--ea-ink)] block"
+        <motion.div
+          style={heroTilt.tiltStyle}
+          {...heroTilt.handlers}
+          className="relative"
+        >
+          <Card tier="hero" className="relative overflow-hidden">
+            {heroTilt.active ? (
+              <motion.div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 rounded-[var(--ea-radius-hero)]"
+                animate={{ opacity: heroTilt.hovered ? 1 : 0 }}
+                transition={{ duration: MOTION.durations.small, ease: MOTION.easings.standard }}
+                style={{ background: heroTilt.glareBackground }}
               />
-              <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] tabular-nums">
-                {summary.accounts.length} {t("dashboard.heroAccountsLabel")} · {t("dashboard.kpiLiquid")}:{" "}
-                <span className="font-semibold text-[var(--ea-ink)]">
-                  <PrivacyAmount amount={summary.liquidCash} currency={activeCurrency} />
-                </span>{" "}
-                · {summary.periodLabel}
-              </p>
-            </div>
+            ) : null}
+            <div className="relative z-10 space-y-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-2 min-w-0 flex-1">
+                  <p className="text-xs font-medium text-[var(--ea-ink-secondary)]">
+                    {greetingTitle}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      title={t("dashboard.heroNetWorthExplain")}
+                      className="ea-eyebrow text-[var(--ea-primary-text)] cursor-help"
+                    >
+                      {t("dashboard.heroNetWorth")}
+                    </span>
+                    <Badge tone={nwSem.tone} title={nwSem.title}>
+                      {summary.deltas.netWorthPct >= 0 ? "+" : ""}
+                      {summary.deltas.netWorthPct}% {t("dashboard.heroDeltaHint")}
+                    </Badge>
+                  </div>
+                  <AnimatedCounter
+                    value={summary.netWorth}
+                    currency={activeCurrency}
+                    className="font-heading text-[length:calc(var(--text-title)*1.25)] leading-[1.08] font-bold tracking-[-0.03em] text-[var(--ea-ink)] block"
+                  />
+                  <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] tabular-nums">
+                    {summary.accounts.length} {t("dashboard.heroAccountsLabel")} · {t("dashboard.kpiLiquid")}:{" "}
+                    <span className="font-semibold text-[var(--ea-ink)]">
+                      <PrivacyAmount amount={summary.liquidCash} currency={activeCurrency} />
+                    </span>{" "}
+                    · {summary.periodLabel}
+                  </p>
+                </div>
 
-            <div className="lg:col-span-5 flex flex-wrap sm:flex-nowrap items-center justify-between lg:justify-end gap-5 pt-2 lg:pt-0 border-t lg:border-t-0 border-[var(--ea-divider)]">
-              <NetWorthHeroSparkline
-                values={summary.sparklines.netWorth}
-                enabled={enabled}
-                currency={activeCurrency}
-              />
-              <div className="text-left sm:text-right space-y-1">
-                <span className="ea-eyebrow text-[var(--ea-ink-muted)] block">
-                  Savings Rate
-                </span>
-                <span className="font-heading text-[length:var(--text-title)] font-bold tabular-nums text-[var(--ea-emerald-text)]">
-                  {summary.savingsRate}%
-                </span>
-                <Link
-                  href="/networth"
-                  className="block text-xs font-semibold text-[var(--ea-primary-text)] hover:underline"
-                >
-                  Inspect balance sheet →
-                </Link>
+                <div className="flex sm:flex-col items-baseline sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--ea-divider)] sm:text-right">
+                  <div>
+                    <span className="ea-eyebrow text-[var(--ea-ink-muted)] block">
+                      Savings Rate
+                    </span>
+                    <AnimatedCounter
+                      value={summary.savingsRate}
+                      decimals={1}
+                      suffix="%"
+                      className="font-heading text-[length:var(--text-title)] font-bold tabular-nums text-[var(--ea-emerald-text)] block"
+                    />
+                  </div>
+                  <Link
+                    href="/networth"
+                    className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline whitespace-nowrap"
+                  >
+                    Inspect balance sheet →
+                  </Link>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[var(--ea-divider)] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ea-ink-muted)]">
+                  <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                    12-Month Net Worth Trajectory
+                  </span>
+                  <span>{t("dashboard.heroNetWorthExplain")}</span>
+                </div>
+                <NetWorthHeroSparkline
+                  values={summary.sparklines.netWorth}
+                  labels={trendLabels.slice(-summary.sparklines.netWorth.length)}
+                  enabled={enabled}
+                  currency={activeCurrency}
+                />
               </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </motion.div>
 
-        {/* Three Supporting Metrics Strip (Semantically distinct icon tones, standard tier) */}
+        {/* Three Supporting Metrics Strip (Visually quieter reduced tier below Hero) */}
         <div className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-3">
           <StatCard
+            compact
             label={t("dashboard.kpiIncome")}
             value={summary.monthlyIncome}
             currency={activeCurrency}
             delta={formatDelta(summary.deltas.incomePct)}
-            deltaTone={summary.deltas.incomePct >= 0 ? "emerald" : "amber"}
+            deltaTone={incSem.tone}
+            deltaArrow={incSem.arrow}
+            deltaTitle={incSem.title}
             iconTone="emerald"
-            icon={<AppIcon name="trending_up" size={20} />}
+            icon={<AppIcon name="trending_up" size={16} />}
             sparkline={summary.sparklines.income}
+            sparklineLabels={trendLabels.slice(-summary.sparklines.income.length)}
             sparklineTone="emerald"
           />
           <StatCard
+            compact
             label={t("dashboard.kpiExpense")}
             value={summary.monthlyExpense}
             currency={activeCurrency}
             delta={formatDelta(summary.deltas.expensePct)}
-            deltaTone={summary.deltas.expensePct <= 0 ? "emerald" : "rose"}
+            deltaTone={expSem.tone}
+            deltaArrow={expSem.arrow}
+            deltaTitle={expSem.title}
             iconTone="rose"
-            icon={<AppIcon name="credit_card" size={20} />}
+            icon={<AppIcon name="credit_card" size={16} />}
             sparkline={summary.sparklines.expense}
+            sparklineLabels={trendLabels.slice(-summary.sparklines.expense.length)}
             sparklineTone="rose"
           />
           <StatCard
+            compact
             label={t("dashboard.kpiSavings")}
             value={summary.netSavings}
             currency={activeCurrency}
             delta={formatDelta(summary.deltas.netSavingsPct)}
-            deltaTone={summary.netSavings >= 0 ? "emerald" : "rose"}
-            iconTone={summary.netSavings >= 0 ? "primary" : "amber"}
-            icon={<AppIcon name="savings" size={20} />}
+            deltaTone={savSem.tone}
+            deltaArrow={savSem.arrow}
+            deltaTitle={savSem.title}
+            iconTone={savSem.tone === "rose" ? "rose" : savSem.tone === "amber" ? "amber" : "primary"}
+            icon={<AppIcon name="savings" size={16} />}
             sparkline={summary.sparklines.netSavings}
-            sparklineTone={summary.netSavings >= 0 ? "emerald" : "rose"}
+            sparklineLabels={trendLabels.slice(-summary.sparklines.netSavings.length)}
+            sparklineTone={savSem.tone === "rose" ? "rose" : savSem.tone === "amber" ? "amber" : "emerald"}
           />
         </div>
       </PageSection>
@@ -487,12 +798,16 @@ export default function DashboardPage() {
           <Card tier="standard">
             <CardHeader
               title="Spending & Earnings Trends"
-              subtitle="12-month cash flow with interactive series toggles and linked hover crosshair"
+              subtitle={`in ${activeCurrency}, last 12 months — interactive series toggles & hover crosshair`}
               action={<Badge tone="primary">{summary.periodLabel}</Badge>}
             />
             <div className="mt-4">
               <Suspense fallback={<ChartCardSkeleton />}>
-                <SpendingTrendsAreaChart data={summary.monthlyTrends} currency={activeCurrency} />
+                <SpendingTrendsAreaChart
+                  data={summary.monthlyTrends}
+                  dailyActivity={summary.dailyActivity}
+                  currency={activeCurrency}
+                />
               </Suspense>
             </div>
           </Card>
@@ -506,11 +821,7 @@ export default function DashboardPage() {
             <div className="mt-4">
               <Suspense fallback={<ChartCardSkeleton />}>
                 <CashFlowBarComparison
-                  data={summary.monthlyTrends.slice(-6).map((m) => ({
-                    label: m.month,
-                    income: m.income,
-                    expense: m.expense,
-                  }))}
+                  data={cashFlow6m}
                   currency={activeCurrency}
                 />
               </Suspense>
@@ -536,36 +847,15 @@ export default function DashboardPage() {
 
     networth_categories: (
       <PageSection key="networth_categories" stage="section" scrollReveal className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-        <Card tier="standard" className="lg:col-span-8">
-          <CardHeader
-            title="Net Worth Trajectory"
-            subtitle="Historical position with ±8% projection runway band"
-            action={
-              <SegmentedControl
-                layoutId="nw-range"
-                value={nwRange}
-                onChange={setNwRange}
-                options={[
-                  { value: "1M", label: "1M" },
-                  { value: "3M", label: "3M" },
-                  { value: "6M", label: "6M" },
-                  { value: "1Y", label: "1Y" },
-                  { value: "ALL", label: "All" },
-                ]}
-              />
-            }
-          />
-          <div className="mt-4">
-            <Suspense fallback={<ChartCardSkeleton />}>
-              <NetWorthForecastChart data={slicedNetWorth} currency={activeCurrency} />
-            </Suspense>
-          </div>
-        </Card>
+        <NetWorthTrajectoryCard
+          timeline={summary.netWorthTimeline}
+          activeCurrency={activeCurrency}
+        />
 
         <Card tier="sunken" className="lg:col-span-4">
           <CardHeader
             title="Category Allocation"
-            subtitle="Select a slice or row to inspect entries"
+            subtitle="Top 5 categories + Other — select any slice or row to inspect"
           />
           <div className="mt-3">
             <Suspense fallback={<ChartCardSkeleton />}>
@@ -578,32 +868,6 @@ export default function DashboardPage() {
               />
             </Suspense>
           </div>
-          {summary.categoryBreakdown.length > 0 ? (
-            <div className="space-y-1.5 mt-3 pt-3 border-t border-[var(--ea-divider)]">
-              {summary.categoryBreakdown.slice(0, 4).map((c) => (
-                <motion.button
-                  key={c.category}
-                  type="button"
-                  whileHover={enabled ? { x: 2, transition: SPRINGS.snappy } : undefined}
-                  whileTap={enabled ? { scale: 0.99, transition: SPRINGS.snappy } : undefined}
-                  onClick={() => setDrillCategory(c.category)}
-                  className="group flex w-full items-center justify-between rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer transition-colors"
-                >
-                  <span className="font-medium text-[var(--ea-ink)]">{c.category}</span>
-                  <span className="inline-flex items-center gap-1.5 tabular-nums text-[var(--ea-ink-secondary)]">
-                    <span>
-                      <Money value={c.amount} currency={activeCurrency} /> ({c.share}%)
-                    </span>
-                    <AppIcon
-                      name="chevron_right"
-                      size={16}
-                      className="opacity-0 transition-opacity duration-150 group-hover:opacity-80"
-                    />
-                  </span>
-                </motion.button>
-              ))}
-            </div>
-          ) : null}
         </Card>
       </PageSection>
     ),
@@ -628,7 +892,7 @@ export default function DashboardPage() {
     ),
 
     alerts_hub: (
-      <PageSection key="alerts_hub" stage="section" scrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <PageSection key="alerts_hub" stage="section" scrollReveal className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
         <Card className="lg:col-span-7">
           <CardHeader
             title="Budget Guardrails"
@@ -681,84 +945,13 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card tier="sunken" className="lg:col-span-5">
-          <CardHeader
-            title="Intelligence Hub"
-            subtitle="Live FX desk, macro brief & signals"
-            action={
-              <Tabs
-                layoutId="intel-hub-tabs"
-                value={hubTab}
-                onChange={setHubTab}
-                items={[
-                  { id: "rates", label: "Rates" },
-                  { id: "news", label: "News" },
-                  { id: "growth", label: "Growth" },
-                ]}
-              />
-            }
-          />
-          <div className="mt-4 space-y-3">
-            {hubTab === "rates" ? (
-              <div className="grid grid-cols-2 gap-3">
-                {ratePairs.map((code) => {
-                  const targetUsdRate = rates[code] ?? 1;
-                  const cross = baseUsdRate / targetUsdRate;
-                  return (
-                    <div
-                      key={code}
-                      className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5"
-                    >
-                      <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
-                        1 {code} → {activeCurrency}
-                      </span>
-                      <p className="mt-1 font-heading text-base font-bold tabular-nums text-[var(--ea-ink)]">
-                        <Money value={cross} currency={activeCurrency} />
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : hubTab === "news" ? (
-              <div className="space-y-2.5">
-                {NEWS_FEED.map((item) => (
-                  <div
-                    key={item.headline}
-                    className="flex items-start justify-between gap-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-3.5"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold leading-snug text-[var(--ea-ink)]">
-                        {item.headline}
-                      </p>
-                      <span className="text-[11px] text-[var(--ea-ink-muted)]">{item.source}</span>
-                    </div>
-                    <Badge tone={item.tone}>{item.sentiment}</Badge>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {(insightsData?.configured && insightsData.insights.length
-                  ? insightsData.insights
-                  : summary.insights.map((ins) => `${ins.title}: ${ins.detail}`)
-                ).map((line, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start gap-2.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/50 p-3.5 text-xs leading-relaxed text-[var(--ea-ink-secondary)]"
-                  >
-                    <MaterialIcon name="auto_awesome" size={20} className="text-[var(--ea-primary-text)] mt-0.5 shrink-0" />
-                    <span>{line}</span>
-                  </div>
-                ))}
-                <div className="flex justify-end gap-2 pt-1">
-                  <Link href="/forecast" className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline">
-                    Open {t("nav.forecast")} →
-                  </Link>
-                </div>
-              </div>
-            )}
-          </div>
-        </Card>
+        <IntelligenceHubCard
+          activeCurrency={activeCurrency}
+          rates={rates}
+          growthInsights={growthInsights}
+          forecastLabel={t("nav.forecast")}
+          refreshLabel={t("dashboard.refreshRates")}
+        />
       </PageSection>
     ),
 
@@ -788,7 +981,7 @@ export default function DashboardPage() {
           />
         ) : (
           <Table
-            rows={summary.recentTransactions.slice(0, 8)}
+            rows={recentTxRows}
             getRowKey={(row) => row.id}
             columns={[
               {
@@ -815,14 +1008,12 @@ export default function DashboardPage() {
                 key: "trend",
                 header: "Trend",
                 render: (tx) => {
-                  const pts = summary.periodTransactions
-                    .filter((item) => item.category === tx.category)
-                    .sort((a, b) => a.date.localeCompare(b.date))
-                    .map((item) => item.amount);
-                  if (pts.length < 2) return null;
+                  const series = categoryTrendMap.get(tx.category);
+                  if (!series || series.values.length < 2) return null;
                   return (
                     <Sparkline
-                      values={pts}
+                      values={series.values}
+                      labels={series.labels}
                       tone={tx.type === "earning" ? "emerald" : "rose"}
                       deltaTint
                       tooltip
@@ -869,13 +1060,20 @@ export default function DashboardPage() {
     ),
   };
 
+  const topFiveCats = new Set(
+    prepareCategoryDonutSeries(summary.categoryBreakdown, 5)
+      .filter((s) => s.category !== "Other")
+      .map((s) => s.category)
+  );
   const drillTransactions = drillCategory
-    ? summary.periodTransactions.filter((t) => t.category === drillCategory)
+    ? drillCategory === "Other"
+      ? summary.periodTransactions.filter((t) => !topFiveCats.has(t.category))
+      : summary.periodTransactions.filter((t) => t.category === drillCategory)
     : [];
 
   return (
     <PageIntro>
-      {!user ? (
+      {!user && !loadingUser ? (
         <GuestGuard actionLabel="Sign in to sync your personal ledger, budgets, and AI insights">
           <></>
         </GuestGuard>
@@ -883,9 +1081,9 @@ export default function DashboardPage() {
 
       <PageSection stage="header">
         <PageHeader
-          eyebrow={`${headerMeta.today} · Scope: ${selectedMonth}`}
-          title={`${headerMeta.greeting}, ${firstName}`}
-          subtitle={`Liquid accounts, period cash flow, and net worth trajectory in ${activeCurrency}.`}
+          eyebrow={headerMeta.today}
+          title={t("nav.dashboard")}
+          subtitle={`Monitor accounts, cash flow, and net worth trajectory in ${activeCurrency}.`}
           actions={
             <>
               <select
@@ -897,7 +1095,7 @@ export default function DashboardPage() {
                     setPeriod("this_month");
                   }
                 }}
-                className="h-10 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none focus:border-primary focus:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                className="ea-focus-outline h-10 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none focus:border-primary cursor-pointer transition-colors duration-[var(--duration-hover)]"
               >
                 {monthOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -947,17 +1145,19 @@ export default function DashboardPage() {
       </PageSection>
 
       {period === "custom" ? (
-        <Card padding="sm">
-          <DateRangePicker value={customRange} onChange={setCustomRange} />
-        </Card>
+        <div role="region" aria-label="Custom date range">
+          <Card padding="sm">
+            <DateRangePicker value={customRange} onChange={setCustomRange} autoFocusStart />
+          </Card>
+        </div>
       ) : null}
 
-      {error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Failed to load dashboard telemetry"}
-          onRetry={() => void mutate()}
-        />
-      ) : (
+      <SurfaceState
+        loading={Boolean(isDataPending)}
+        error={error}
+        onRetry={() => void mutate()}
+        skeleton={<DashboardSkeleton />}
+      >
         <>
           {isZeroWorkspace ? (
             <ZeroDataOnboardingCard
@@ -970,27 +1170,37 @@ export default function DashboardPage() {
 
           <ChartSyncProvider>
             <LayoutGroup id="dashboard-drill">
-              <Reorder.Group
-                axis="y"
-                values={visibleKeys}
-                onReorder={handleInlineReorder}
-                className={activeDensity === "compact" ? "space-y-4" : "space-y-8"}
-              >
-                {visibleItems.map((item) => (
-                  <DashboardWidgetSlot
-                    key={item.key}
-                    itemKey={item.key}
-                    label={item.label}
-                    reorderMode={reorderMode}
-                    enabled={enabled}
-                    onDragFinish={() => {
-                      void saveWidgetLayout(latestLayoutRef.current, activeDensity, false);
-                    }}
-                  >
-                    {widgets[item.key]}
-                  </DashboardWidgetSlot>
-                ))}
-              </Reorder.Group>
+              {reorderMode ? (
+                <Reorder.Group
+                  axis="y"
+                  values={visibleKeys}
+                  onReorder={handleInlineReorder}
+                  className={activeDensity === "compact" ? "space-y-4" : "space-y-8"}
+                >
+                  {visibleItems.map((item) => (
+                    <DashboardWidgetSlot
+                      key={item.key}
+                      itemKey={item.key}
+                      label={item.label}
+                      reorderMode={reorderMode}
+                      enabled={enabled}
+                      onDragFinish={() => {
+                        void saveWidgetLayout(latestLayoutRef.current, activeDensity, false);
+                      }}
+                    >
+                      {widgets[item.key]}
+                    </DashboardWidgetSlot>
+                  ))}
+                </Reorder.Group>
+              ) : (
+                <div className={activeDensity === "compact" ? "space-y-4" : "space-y-8"}>
+                  {visibleItems.map((item) => (
+                    <div key={item.key} className="relative">
+                      {widgets[item.key]}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <QuickAddModal
                 open={quickAddOpen}
@@ -1038,7 +1248,7 @@ export default function DashboardPage() {
             </LayoutGroup>
           </ChartSyncProvider>
         </>
-      )}
+      </SurfaceState>
 
       {/* Right-Side Spring Customize Sheet with Drag Handles */}
       <AnimatePresence>
@@ -1052,14 +1262,24 @@ export default function DashboardPage() {
             <motion.div
               initial={enabled ? { opacity: 0 } : false}
               animate={{ opacity: 1 }}
-              exit={enabled ? { opacity: 0 } : { opacity: 0 }}
+              exit={
+                enabled
+                  ? {
+                    opacity: 0,
+                    transition: { duration: MOTION.durations.exitFeedback, ease: MOTION.easings.standard },
+                  }
+                  : { opacity: 0 }
+              }
               transition={
                 enabled
-                  ? { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+                  ? { duration: MOTION.durations.backdrop, ease: MOTION.easings.standard }
                   : INSTANT_TRANSITION
               }
               onClick={() => setCustomizeOpen(false)}
-              className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
+              className={cn(
+                "fixed inset-0 bg-[var(--ea-scrim)]",
+                enabled && "backdrop-blur-[5px]"
+              )}
             />
 
             <motion.aside
@@ -1079,14 +1299,14 @@ export default function DashboardPage() {
                       {t("dashboard.customizeSubtitle")}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Close customize sheet"
+                    tooltipSide="bottom"
                     onClick={() => setCustomizeOpen(false)}
-                    aria-label="Close customize sheet"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer"
+                    className="h-9 w-9 shrink-0 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
                   >
                     <MaterialIcon name="close" size={20} />
-                  </button>
+                  </IconButton>
                 </div>
 
                 <div className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3.5 py-2.5">
@@ -1148,24 +1368,22 @@ export default function DashboardPage() {
                         />
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
+                        <IconButton
+                          label={`Move ${item.label} up`}
                           disabled={idx === 0}
                           onClick={() => moveWidget(idx, -1)}
-                          aria-label={`Move ${item.label} up`}
-                          className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] disabled:opacity-30 cursor-pointer"
+                          className="h-8 w-8 text-[var(--ea-ink-muted)]"
                         >
                           <MaterialIcon name="arrow_upward" size={20} />
-                        </button>
-                        <button
-                          type="button"
+                        </IconButton>
+                        <IconButton
+                          label={`Move ${item.label} down`}
                           disabled={idx === activeLayout.length - 1}
                           onClick={() => moveWidget(idx, 1)}
-                          aria-label={`Move ${item.label} down`}
-                          className="rounded-[var(--ea-radius-sm)] p-1.5 text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] disabled:opacity-30 cursor-pointer"
+                          className="h-8 w-8 text-[var(--ea-ink-muted)]"
                         >
                           <MaterialIcon name="arrow_downward" size={20} />
-                        </button>
+                        </IconButton>
                       </div>
                     </Reorder.Item>
                   ))}

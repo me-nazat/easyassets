@@ -5,19 +5,18 @@ import useSWR from "swr";
 import { motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
 import type { HabitStreakSummary } from "@/app/api/achievements/route";
-import { fireMilestoneConfetti, INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { fireMilestoneConfetti, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface BadgeRow {
@@ -56,7 +55,7 @@ export default function AchievementsPage() {
         <PageHeader
           eyebrow="Milestones"
           title="Milestones & Habit Streaks"
-          subtitle="5 tracked financial habits with 7-day cadence streaks and 15 badges across Bronze, Silver, Gold, and Platinum tiers."
+          subtitle="Build 7-day logging streaks and unlock milestone tiers."
           actions={
             <Button size="sm" variant="secondary" onClick={celebrate}>
               Celebrate Progress
@@ -80,25 +79,25 @@ export default function AchievementsPage() {
         <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
           Tracked Wealth Habits (7-Day Rolling Cadence)
         </h2>
-        {error ? (
-          <SurfaceErrorState
-            message={error instanceof Error ? error.message : "Could not load habits and badges"}
-            onRetry={() => void mutate()}
-          />
-        ) : isLoading && habits.length === 0 ? (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
-            {Array.from({ length: 5 }).map((_, idx) => (
-              <Skeleton key={idx} className={cn("h-32 w-full rounded-[var(--ea-radius-lg)]", idx < 2 ? "md:col-span-6" : "md:col-span-4")} />
-            ))}
-          </div>
-        ) : habits.length === 0 ? (
-          <EmptyState
-            illustration="achievements"
-            title="Start logging to activate 7-day habits"
-            description="Sign in and record transactions or budgets to unlock daily streaks and achievement tiers."
-          />
-        ) : (
-          <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={0.05}>
+        <SurfaceState
+          loading={isLoading && habits.length === 0}
+          error={error}
+          isEmpty={habits.length === 0}
+          onRetry={() => void mutate()}
+          skeleton={
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <Skeleton key={idx} className={cn("h-32 w-full rounded-[var(--ea-radius-lg)]", idx < 2 ? "md:col-span-6" : "md:col-span-4")} />
+              ))}
+            </div>
+          }
+          emptyProps={{
+            illustration: "achievements",
+            title: "Start logging to activate 7-day habits",
+            description: "Sign in and record transactions or budgets to unlock daily streaks and achievement tiers.",
+          }}
+        >
+          <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards}>
             {habits.map((h, idx) => (
               <MotionListItem
                 key={h.key}
@@ -131,7 +130,7 @@ export default function AchievementsPage() {
                             animate={{ scale: d.completed ? 1.06 : 1, opacity: 1 }}
                             transition={
                               enabled
-                                ? { ...SPRINGS.bouncy, delay: (idx * 7 + dIdx) * 0.016 }
+                                ? { ...SPRINGS.bouncy, delay: Math.min(idx * 7 + dIdx, MOTION.stagger.maxRowStagger) * (MOTION.stagger.microBarStep * 2) }
                                 : INSTANT_TRANSITION
                             }
                             className={cn(
@@ -141,7 +140,7 @@ export default function AchievementsPage() {
                                 : "bg-[var(--ea-surface-2)] border border-[var(--ea-border)]"
                             )}
                           />
-                          <span className="text-[9px] text-[var(--ea-ink-muted)] tabular-nums">
+                          <span className="text-[11px] text-[var(--ea-ink-muted)] tabular-nums">
                             {d.date.slice(8)}
                           </span>
                         </div>
@@ -155,17 +154,18 @@ export default function AchievementsPage() {
               </MotionListItem>
             ))}
           </MotionList>
-        )}
+        </SurfaceState>
       </div>
 
       <div className="space-y-4">
         <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
           Badge Vault ({unlockedCount} / {totalCount})
         </h2>
-        <MotionList className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" stagger={0.04}>
+        <MotionList className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-12" stagger={MOTION.stagger.illustration}>
           {badges.map((b, idx) => (
-            <MotionListItem key={b.key} index={idx}>
+            <MotionListItem key={b.key} index={idx} className={idx === 0 ? "sm:col-span-2 lg:col-span-6" : idx === 1 ? "lg:col-span-6" : "lg:col-span-4"}>
               <Card
+                tier={idx === 0 ? "hero" : "standard"}
                 className={cn("h-full", b.unlocked ? "border-accent-emerald/35" : "opacity-75")}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -177,11 +177,11 @@ export default function AchievementsPage() {
                       transition={enabled ? SPRINGS.bouncy : INSTANT_TRANSITION}
                       className={
                         b.unlocked
-                          ? "flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border border-accent-emerald/25 bg-accent-emerald/10 text-[var(--ea-emerald-text)]"
-                          : "flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-muted)]"
+                          ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-accent-emerald/25 bg-accent-emerald/10 text-[var(--ea-emerald-text)] [&_svg]:h-4 [&_svg]:w-4"
+                          : "flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink-muted)] [&_svg]:h-4 [&_svg]:w-4"
                       }
                     >
-                      <MaterialIcon name="emoji_events" size={20} />
+                      <MaterialIcon name="emoji_events" size={16} />
                     </motion.span>
                     <div>
                       <h3 className="font-heading text-sm font-semibold text-[var(--ea-ink)]">{b.title}</h3>

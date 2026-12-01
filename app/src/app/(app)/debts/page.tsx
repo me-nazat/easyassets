@@ -5,14 +5,13 @@ import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { simulateDebtPayoff } from "@/lib/finance-math";
-import { fireMilestoneConfetti } from "@/lib/motion";
+import { fireMilestoneConfetti, MOTION } from "@/lib/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { DebtPayoffTimelineDiagram } from "@/components/charts/diagrams";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -25,7 +24,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
-import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 interface DebtItem {
@@ -43,6 +42,9 @@ export default function DebtsPage() {
   const { user, currency } = useApp();
   const [strategy, setStrategy] = useState<"avalanche" | "snowball">("avalanche");
   const [extraMonthly, setExtraMonthly] = useState(5000);
+  const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [payingOffId, setPayingOffId] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [debtType, setDebtType] = useState<"credit_card" | "personal_loan" | "student_loan" | "bnpl" | "mortgage" | "other">("credit_card");
@@ -70,34 +72,52 @@ export default function DebtsPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/debts", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        debtType,
-        balance: Number(balance),
-        currency,
-        aprPct: Number(aprPct),
-        minimumPayment: Number(minimumPayment),
-      }),
-    });
-    toast.success("Debt account added");
-    setName("");
-    setBalance("");
-    setOpen(false);
-    mutate();
+    if (creating) return;
+    setCreating(true);
+    try {
+      await apiFetch("/api/debts", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          debtType,
+          balance: Number(balance),
+          currency,
+          aprPct: Number(aprPct),
+          minimumPayment: Number(minimumPayment),
+        }),
+      });
+      toast.success("Debt account added");
+      setName("");
+      setBalance("");
+      setOpen(false);
+      mutate();
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function handleDelete(id: number) {
-    await apiFetch(`/api/debts?id=${id}`, { method: "DELETE" });
-    mutate();
+    if (deletingId !== null || payingOffId !== null) return;
+    setDeletingId(id);
+    try {
+      await apiFetch(`/api/debts?id=${id}`, { method: "DELETE" });
+      mutate();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   async function handlePayoffDebt(d: DebtItem, triggerEl?: HTMLElement | null) {
-    await apiFetch(`/api/debts?id=${d.id}`, { method: "DELETE" });
-    fireMilestoneConfetti(triggerEl);
-    toast.success(`Paid off "${d.name}" — balance cleared`);
-    mutate();
+    if (payingOffId !== null || deletingId !== null) return;
+    setPayingOffId(d.id);
+    try {
+      await apiFetch(`/api/debts?id=${d.id}`, { method: "DELETE" });
+      fireMilestoneConfetti(triggerEl);
+      toast.success(`Paid off "${d.name}" — balance cleared`);
+      mutate();
+    } finally {
+      setPayingOffId(null);
+    }
   }
 
   const totalDebt = debts.reduce((s, d) => s + d.balance, 0);
@@ -106,31 +126,31 @@ export default function DebtsPage() {
     <PageIntro>
       <PageSection stage="header">
         <PageHeader
-        eyebrow="Wealth & Planning"
-        title="Debt Payoff Planner"
-        subtitle="Compare Avalanche (highest APR) vs Snowball (smallest balance) payoff schedules."
-        actions={
-          <>
-            <SegmentedControl
-              layoutId="debt-strategy"
-              value={strategy}
-              onChange={setStrategy}
-              options={[
-                { value: "avalanche", label: "Avalanche" },
-                { value: "snowball", label: "Snowball" },
-              ]}
-            />
-            <Button
-              size="sm"
-              sheen
-              onClick={() => setOpen(true)}
-              leftIcon={<MaterialIcon name="add" size={20} />}
-            >
-              Add Debt
-            </Button>
-          </>
-        }
-      />
+          eyebrow="Wealth & Planning"
+          title="Debt Payoff Planner"
+          subtitle="Compare Avalanche and Snowball payoff timelines across loans."
+          actions={
+            <>
+              <SegmentedControl
+                layoutId="debt-strategy"
+                value={strategy}
+                onChange={setStrategy}
+                options={[
+                  { value: "avalanche", label: "Avalanche" },
+                  { value: "snowball", label: "Snowball" },
+                ]}
+              />
+              <Button
+                size="sm"
+                sheen
+                onClick={() => setOpen(true)}
+                leftIcon={<MaterialIcon name="add" size={20} />}
+              >
+                Add Debt
+              </Button>
+            </>
+          }
+        />
       </PageSection>
 
       {!user ? (
@@ -205,33 +225,34 @@ export default function DebtsPage() {
         </Card>
       </PageSection>
 
-      {isLoading && !data ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
-          <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
-        </div>
-      ) : error ? (
-        <SurfaceErrorState
-          message={error instanceof Error ? error.message : "Could not load debt accounts"}
-          onRetry={() => void mutate()}
-        />
-      ) : debts.length === 0 ? (
-        <EmptyState
-          illustration="debts"
-          icon={<MaterialIcon name="calculate" size={20} />}
-          title="No active debt accounts"
-          description="Add credit cards or loans to model your debt-free date."
-          actionLabel="Add Debt Account"
-          onAction={() => setOpen(true)}
-        />
-      ) : (
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-2" stagger={0.05} layout="position">
+      <SurfaceState
+        loading={isLoading && !data}
+        error={error}
+        isEmpty={debts.length === 0}
+        onRetry={() => void mutate()}
+        skeleton={
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+            <Skeleton className="h-36 w-full rounded-[var(--ea-radius-lg)]" />
+          </div>
+        }
+        emptyProps={{
+          illustration: "debts",
+          icon: <MaterialIcon name="calculate" size={20} />,
+          title: "No active debt accounts",
+          description: "Add credit cards or loans to model your debt-free date.",
+          actionLabel: "Add Debt Account",
+          onAction: () => setOpen(true),
+        }}
+      >
+        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
           {debts.map((d, idx) => {
             const paidOff = Math.max(0, (d.initialBalance || d.balance) - d.balance);
             const totalStart = Math.max(1, d.initialBalance || d.balance);
+            const span = idx === 0 && debts.length > 1 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
             return (
-              <MotionListItem key={d.id} index={idx} stagger={0.05} layout="position">
-                <Card className="space-y-3 h-full">
+              <MotionListItem key={d.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
+                <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-3 h-full">
                   <div className="flex items-start justify-between">
                     <div>
                       <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{d.name}</h3>
@@ -239,14 +260,14 @@ export default function DebtsPage() {
                         {d.aprPct}% APR · {d.debtType.replace("_", " ")}
                       </Badge>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(d.id)}
-                      aria-label="Delete"
-                      className="flex h-8 w-8 items-center justify-center rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+                    <IconButton
+                      label="Delete"
+                      loading={deletingId === d.id}
+                      onClick={() => void handleDelete(d.id)}
+                      className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
                     >
                       <MaterialIcon name="delete" size={20} />
-                    </button>
+                    </IconButton>
                   </div>
                   <p className="font-heading text-2xl font-bold tabular-nums">
                     <AnimatedCounter value={d.balance} currency={d.currency} />
@@ -256,7 +277,7 @@ export default function DebtsPage() {
                     max={totalStart}
                     tone="emerald"
                     showLabel
-                    staggerDelay={Math.min(idx, 12) * 0.05}
+                    staggerDelay={Math.min(idx, MOTION.stagger.maxRowStagger) * MOTION.stagger.cards}
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)]">
                     <p className="text-xs text-[var(--ea-ink-muted)] tabular-nums">
@@ -265,18 +286,19 @@ export default function DebtsPage() {
                     <Button
                       size="sm"
                       variant="secondary"
+                      loading={payingOffId === d.id}
                       onClick={(e) => void handlePayoffDebt(d, e.currentTarget)}
                       leftIcon={<MaterialIcon name="check_circle" size={20} />}
-                >
-                  Mark Paid Off
-                </Button>
-              </div>
-            </Card>
+                    >
+                      Mark Paid Off
+                    </Button>
+                  </div>
+                </Card>
               </MotionListItem>
             );
           })}
         </MotionList>
-      )}
+      </SurfaceState>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add Debt Account">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -301,7 +323,7 @@ export default function DebtsPage() {
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit">Save Debt</Button>
+            <Button type="submit" loading={creating}>Save Debt</Button>
           </div>
         </form>
       </Modal>

@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { INSTANT_TRANSITION, modalPanelVariants, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
-import { useTactileProps } from "./motion-primitives";
+import { IconButton } from "./Button";
 
 export interface ModalProps {
   open: boolean;
@@ -33,7 +33,6 @@ export function Modal({
   maxWidthClassName = "max-w-lg",
 }: ModalProps) {
   const { enabled, variants } = useMotionSafe();
-  const closeMotion = useTactileProps("iconButton");
   const panelRef = useRef<HTMLDivElement>(null);
   const dialogContainerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -120,14 +119,24 @@ export function Modal({
           <motion.div
             initial={enabled ? { opacity: 0 } : false}
             animate={{ opacity: 1 }}
-            exit={enabled ? { opacity: 0 } : undefined}
+            exit={
+              enabled
+                ? {
+                  opacity: 0,
+                  transition: { duration: MOTION.durations.exitFeedback, ease: MOTION.easings.standard },
+                }
+                : undefined
+            }
             transition={
               enabled
-                ? { duration: MOTION.durations.small, ease: MOTION.easings.standard }
+                ? { duration: MOTION.durations.backdrop, ease: MOTION.easings.standard }
                 : INSTANT_TRANSITION
             }
             onClick={onClose}
-            className="fixed inset-0 bg-[var(--ea-scrim)] backdrop-blur-[8px]"
+            className={cn(
+              "fixed inset-0 bg-[var(--ea-scrim)]",
+              enabled && "backdrop-blur-[5px]"
+            )}
           />
 
           <motion.div
@@ -138,7 +147,7 @@ export function Modal({
             initial={enabled ? "hidden" : false}
             animate={enabled ? "visible" : { opacity: 1, scale: 1, y: 0 }}
             exit={enabled ? "exit" : undefined}
-            transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
+            transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
             className={cn(
               "relative z-10 w-full rounded-[var(--ea-radius-lg)] ea-surface-elevated p-6 max-h-[88dvh] flex flex-col",
               maxWidthClassName
@@ -154,15 +163,14 @@ export function Modal({
                     <p className="text-xs text-[var(--ea-ink-muted)]">{description}</p>
                   ) : null}
                 </div>
-                <motion.button
-                  type="button"
+                <IconButton
+                  label="Close modal"
+                  tooltipSide="bottom"
                   onClick={onClose}
-                  aria-label="Close modal"
-                  {...closeMotion}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] transition-colors cursor-pointer"
+                  className="h-9 w-9 shrink-0 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
                 >
                   <MaterialIcon name="close" size={20} />
-                </motion.button>
+                </IconButton>
               </div>
             )}
 

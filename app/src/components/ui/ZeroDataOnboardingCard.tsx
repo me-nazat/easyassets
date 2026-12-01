@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useApp } from "@/contexts/AppContext";
+import { useAppCore } from "@/contexts/AppContext";
 import { listItem, staggerFast, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Badge, type BadgeTone } from "./Badge";
@@ -27,7 +27,7 @@ export function ZeroDataOnboardingCard({
   className,
 }: ZeroDataOnboardingCardProps) {
   const { enabled, variants } = useMotionSafe();
-  const { t } = useApp();
+  const { t } = useAppCore();
 
   const STEP_ICON_TONE: Record<BadgeTone, string> = {
     primary: "border-primary/25 bg-primary/10 text-[var(--ea-primary-text)]",
@@ -133,7 +133,7 @@ export function ZeroDataOnboardingCard({
             key={step.id}
             variants={variants(listItem)}
             className={cn(
-              "flex flex-col justify-between gap-4 rounded-[var(--ea-radius-md)] border p-4 transition-colors",
+              "flex flex-col justify-between gap-4 rounded-[var(--ea-radius-md)] border p-4 transition-colors duration-[var(--duration-hover)]",
               step.done
                 ? "border-accent-emerald/30 bg-accent-emerald/8"
                 : "border-[var(--ea-border)] bg-[var(--ea-surface)]"
@@ -141,7 +141,7 @@ export function ZeroDataOnboardingCard({
           >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)] tabular-nums">
+                <span className="ea-eyebrow text-[var(--ea-ink-muted)] tabular-nums">
                   0{idx + 1}
                 </span>
                 <span
@@ -150,7 +150,7 @@ export function ZeroDataOnboardingCard({
                     step.done ? STEP_ICON_TONE.emerald : STEP_ICON_TONE[step.tone]
                   )}
                 >
-                  <AppIcon name={step.done ? "check" : step.icon} size={20} />
+                  <AppIcon name={step.done ? "check" : step.icon} size={16} />
                 </span>
               </div>
               <h3 className="font-heading text-sm font-semibold text-[var(--ea-ink)]">

@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
+import { motion } from "framer-motion";
 import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceDot,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
   XAxis,
@@ -18,16 +21,22 @@ import {
   formatChartCurrencyTick,
 } from "@/lib/chart-format";
 import { formatCurrency } from "@/lib/currency";
-import { CHART_DURATIONS, resolveRechartsAnimation } from "@/lib/chart-motion";
-import { simulateWhatIfYear } from "@/lib/finance-math";
+import { shiftMonthKey, toMonthKey } from "@/lib/dateUtils";
+import { computePercentDelta, deltaSemantics, simulateWhatIfYear } from "@/lib/finance-math";
 import { useMotionSafe } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import type { DashboardSummary } from "@/lib/types";
 import {
+  CHART_FONT_FAMILY,
   ChartFrame,
   ChartLegend,
   ChartTooltip,
+  ChartXAxisTick,
+  CurrencyYAxisTick,
+  createRechartsTakaLabel,
   getRechartsTooltipWrapperStyle,
   useChartTheme,
+  useRechartsPathDraw,
 } from "@/components/charts/kit";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
@@ -45,6 +54,35 @@ export default function ForecastPage() {
   const theme = useChartTheme();
   const [showBaseline, setShowBaseline] = useState(true);
   const [showSimulated, setShowSimulated] = useState(true);
+  const [showBand, setShowBand] = useState(true);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const scrubTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+    };
+  }, []);
+  const {
+    containerRef: fcChartRef,
+    markEntered: markFcEntered,
+    isDrawing: fcDrawing,
+    areaAnimProps: fcAreaAnimProps,
+  } = useRechartsPathDraw(enabled, { morphDurationMs: 240, immediate: isScrubbing });
+
+  function handleSliderChange(setter: (val: number) => void, val: number) {
+    setIsScrubbing(true);
+    if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+    scrubTimerRef.current = window.setTimeout(() => setIsScrubbing(false), 140);
+    setter(val);
+  }
+
+  const horizonEndLabel = useMemo(() => {
+    const endKey = shiftMonthKey(toMonthKey(), 12);
+    const dt = new Date(`${endKey}-01T00:00:00Z`);
+    return Number.isNaN(dt.getTime())
+      ? "M12"
+      : dt.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+  }, []);
   const { data, isLoading, error, mutate } = useSWR<DashboardSummary>(
     user ? `/api/dashboard?currency=${currency}` : null
   );
@@ -57,7 +95,7 @@ export default function ForecastPage() {
   const [diningDeltaPct, setDiningDeltaPct] = useState(0);
   const [transportDeltaPct, setTransportDeltaPct] = useState(0);
   const [shoppingDeltaPct, setShoppingDeltaPct] = useState(0);
-  const [extraMonthlySavings, setExtraMonthlySavings] = useState(5000);
+  const [extraMonthlySavings, setExtraMonthlySavings] = useState(0);
   const [oneTimeEvent, setOneTimeEvent] = useState(0);
 
   const sim = useMemo(
@@ -95,14 +133,22 @@ export default function ForecastPage() {
     { label: `One-Time Windfall / Expense (${currency})`, value: oneTimeEvent, min: -500000, max: 1000000, step: 5000, set: setOneTimeEvent, suffix: "" },
   ];
 
+  const surplusPct = computePercentDelta(sim.simulatedSurplus, sim.baseSurplus);
+  const surplusSem = deltaSemantics("savings", surplusPct, "current surplus");
+  const netWorthDeltaPct = computePercentDelta(
+    baseNetWorth + sim.projected12MDelta,
+    baseNetWorth
+  );
+  const netWorthSem = deltaSemantics("networth", netWorthDeltaPct, "baseline trajectory");
+
   return (
     <PageIntro>
       <PageSection stage="header">
         <PageHeader
           eyebrow="Wealth & Planning"
-          title="What-If Financial Simulator"
-          subtitle="Zero-latency client-side scenario modeling across 12 months."
-          actions={<Badge tone="primary">Client-Side Engine</Badge>}
+          title="What-If Forecast"
+          subtitle="Simulate income shifts, category caps, and extra savings over 12 months."
+          actions={<Badge tone="primary">12-Month Scenario</Badge>}
         />
       </PageSection>
 
@@ -120,10 +166,13 @@ export default function ForecastPage() {
         <StatCard
           featured
           className="lg:col-span-6"
-          label="12-Month Net Worth Delta"
+          label="12-Month Net Worth Difference"
           value={sim.projected12MDelta}
           currency={currency}
-          deltaTone={sim.projected12MDelta >= 0 ? "emerald" : "rose"}
+          delta={sim.projected12MDelta === 0 ? "0% change" : `${netWorthSem.formattedPct} vs baseline`}
+          deltaTone={sim.projected12MDelta === 0 ? "neutral" : netWorthSem.tone}
+          deltaArrow={netWorthSem.arrow}
+          deltaTitle={netWorthSem.title}
           icon={<MaterialIcon name="trending_up" size={20} />}
         />
         <StatCard
@@ -135,10 +184,17 @@ export default function ForecastPage() {
         />
         <StatCard
           className="lg:col-span-3"
-          label="Simulated Surplus"
+          label="Simulated Monthly Surplus"
           value={sim.simulatedSurplus}
           currency={currency}
-          deltaTone={sim.simulatedSurplus >= sim.baseSurplus ? "emerald" : "rose"}
+          delta={
+            sim.simulatedSurplus === sim.baseSurplus
+              ? "Matches baseline"
+              : `${surplusSem.formattedPct} vs current`
+          }
+          deltaTone={sim.simulatedSurplus === sim.baseSurplus ? "neutral" : surplusSem.tone}
+          deltaArrow={surplusSem.arrow}
+          deltaTitle={surplusSem.title}
         />
       </PageSection>
 
@@ -164,7 +220,13 @@ export default function ForecastPage() {
                   max={s.max}
                   step={s.step}
                   value={s.value}
-                  onChange={(e) => s.set(Number(e.target.value))}
+                  onPointerDown={() => setIsScrubbing(true)}
+                  onPointerUp={() => {
+                    if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+                    scrubTimerRef.current = window.setTimeout(() => setIsScrubbing(false), 80);
+                  }}
+                  onPointerCancel={() => setIsScrubbing(false)}
+                  onChange={(e) => handleSliderChange(s.set, Number(e.target.value))}
                   className="w-full accent-primary cursor-pointer"
                 />
               </div>
@@ -175,7 +237,7 @@ export default function ForecastPage() {
         <Card className="lg:col-span-7">
           <CardHeader
             title="12-Month Runway & Projection Band"
-            subtitle="Baseline path vs simulated cash-flow strategy with ±6% scenario envelope"
+            subtitle={`in ${currency} — baseline path vs simulated cash-flow strategy with ±6% scenario envelope`}
           />
           {(() => {
             const bandedMonths = sim.months.map((m, idx) => {
@@ -201,7 +263,10 @@ export default function ForecastPage() {
             if (!showSimulated) {
               hiddenSet.add("simulated");
               hiddenSet.add("runwayBand");
+            } else if (!showBand) {
+              hiddenSet.add("runwayBand");
             }
+            const lastPt = bandedMonths[bandedMonths.length - 1];
 
             return (
               <ChartFrame
@@ -213,16 +278,36 @@ export default function ForecastPage() {
                 legend={
                   <ChartLegend
                     items={[
-                      { key: "baseline", label: "Current Trajectory", color: theme.inkMuted, active: showBaseline },
-                      { key: "simulated", label: "Simulated Path (±Band)", color: theme.emerald, active: showSimulated },
+                      {
+                        key: "baseline",
+                        label: "Current Trajectory",
+                        color: theme.inkMuted,
+                        active: showBaseline,
+                        shape: "dashed",
+                      },
+                      {
+                        key: "simulated",
+                        label: "Simulated Path",
+                        color: theme.emerald,
+                        active: showSimulated,
+                        shape: "line",
+                      },
+                      {
+                        key: "runwayBand",
+                        label: "±Range Band",
+                        color: theme.emerald,
+                        active: showSimulated && showBand,
+                        shape: "square",
+                      },
                     ]}
                     onToggle={(k) => {
                       if (k === "baseline") setShowBaseline((v) => (v && !showSimulated ? true : !v));
-                      else setShowSimulated((v) => (v && !showBaseline ? true : !v));
+                      else if (k === "simulated") setShowSimulated((v) => (v && !showBaseline ? true : !v));
+                      else setShowBand((v) => !v);
                     }}
                   />
                 }
-                ariaLabel={`12-month forecast trajectory comparing baseline vs simulated surplus (${sim.projected12MDelta >= 0 ? "+" : ""}${formatCurrency(sim.projected12MDelta, currency, { compact: true })} delta)`}
+                ariaLabel={`12-month forecast trajectory comparing baseline vs simulated surplus (${sim.projected12MDelta >= 0 ? "+" : ""}${formatCurrency(sim.projected12MDelta, currency, { compact: true })} difference)`}
                 dataTable={{
                   caption: `12-Month What-If Forecast in ${currency}`,
                   headers: ["Month", "Baseline", "Simulated", "Runway Band"],
@@ -234,9 +319,16 @@ export default function ForecastPage() {
                   ]),
                 }}
               >
-                <div className="h-[320px] w-full">
+                <motion.div
+                  ref={fcChartRef}
+                  initial={false}
+                  whileInView={{ opacity: 1 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  onViewportEnter={markFcEntered}
+                  className={cn("h-[320px] w-full", fcDrawing && "ea-chart-drawing")}
+                >
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={bandedMonths} margin={{ top: 10, right: 12, left: 4, bottom: 0 }}>
+                    <AreaChart data={bandedMonths} margin={{ top: 24, right: 112, left: 4, bottom: 0 }}>
                       <defs>
                         <linearGradient id="eaFcBaseline" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor={theme.inkMuted} stopOpacity={0.14} />
@@ -248,9 +340,10 @@ export default function ForecastPage() {
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke={theme.gridLine} vertical={false} />
+                      <ReferenceLine y={0} stroke={theme.borderStrong} strokeWidth={1.25} />
                       <XAxis
                         dataKey="month"
-                        tick={{ fill: theme.inkMuted, fontSize: 11 }}
+                        tick={<ChartXAxisTick fill={theme.inkMuted} fontSize={11} />}
                         axisLine={false}
                         tickLine={false}
                       />
@@ -258,7 +351,7 @@ export default function ForecastPage() {
                         domain={fcDomain}
                         ticks={fcTicks}
                         tickFormatter={(v: number) => formatChartCurrencyTick(v, currency)}
-                        tick={{ fill: theme.inkMuted, fontSize: 11 }}
+                        tick={<CurrencyYAxisTick fill={theme.inkMuted} fontSize={11} formatter={(v) => formatChartCurrencyTick(v, currency)} />}
                         axisLine={false}
                         tickLine={false}
                         width={66}
@@ -275,6 +368,8 @@ export default function ForecastPage() {
                             payload={tipProps.payload as never}
                             currency={currency}
                             hiddenKeys={hiddenSet}
+                            headerFormatter={(lbl) => `${lbl} · Projected`}
+                            footerNote="Projected scenario · Confidence envelope widens (±2.5% × √m)"
                           />
                         )}
                       />
@@ -284,43 +379,81 @@ export default function ForecastPage() {
                         name="Confidence Band"
                         stroke="none"
                         fill={theme.emerald}
-                        fillOpacity={showSimulated ? 0.12 : 0}
-                        {...resolveRechartsAnimation(
-                          enabled,
-                          CHART_DURATIONS.areaDrawMs,
-                          CHART_DURATIONS.areaFillDelayMs
-                        )}
+                        fillOpacity={showSimulated && showBand ? 0.12 : 0}
+                        {...fcAreaAnimProps}
                       />
                       <Area
                         type="monotone"
                         dataKey="baseline"
                         name="Current Trajectory"
                         stroke={theme.inkMuted}
+                        strokeDasharray="5 4"
                         strokeWidth={showBaseline ? 2 : 0}
                         strokeOpacity={showBaseline ? 1 : 0}
                         fill="url(#eaFcBaseline)"
                         fillOpacity={showBaseline ? 1 : 0}
-                        {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
+                        activeDot={
+                          showBaseline
+                            ? { r: 5, fill: theme.inkMuted, stroke: theme.inkMuted, strokeOpacity: 0.28, strokeWidth: 6 }
+                            : false
+                        }
+                        {...fcAreaAnimProps}
                       />
                       <Area
                         type="monotone"
                         dataKey="simulated"
                         name="Simulated Path"
                         stroke={theme.emerald}
-                        strokeWidth={showSimulated ? 2 : 0}
+                        strokeWidth={showSimulated ? 2.25 : 0}
                         strokeOpacity={showSimulated ? 1 : 0}
                         fill="url(#eaFcSimulated)"
                         fillOpacity={showSimulated ? 1 : 0}
                         activeDot={
                           showSimulated
-                            ? { r: 4, fill: theme.emerald, stroke: theme.surface, strokeWidth: 2 }
+                            ? { r: 5, fill: theme.emerald, stroke: theme.emerald, strokeOpacity: 0.32, strokeWidth: 6 }
                             : false
                         }
-                        {...resolveRechartsAnimation(enabled, CHART_DURATIONS.areaDrawMs)}
+                        {...fcAreaAnimProps}
                       />
+                      {lastPt && showBaseline ? (
+                        <ReferenceDot
+                          x={lastPt.month}
+                          y={lastPt.baseline}
+                          r={3.5}
+                          fill={theme.inkMuted}
+                          stroke={theme.surface}
+                          strokeWidth={1.5}
+                          label={{
+                            value: "Baseline",
+                            position: "right",
+                            fill: theme.inkMuted,
+                            fontSize: 10.5,
+                            fontFamily: CHART_FONT_FAMILY,
+                          }}
+                        />
+                      ) : null}
+                      {lastPt && showSimulated ? (
+                        <ReferenceDot
+                          x={lastPt.month}
+                          y={lastPt.simulated}
+                          r={4.5}
+                          fill={theme.emerald}
+                          stroke={theme.surface}
+                          strokeWidth={2}
+                          label={createRechartsTakaLabel({
+                            text: `${formatChartCurrencyTick(lastPt.simulated, currency, { fixedDecimals: 2 })} in ${horizonEndLabel}`,
+                            fill: theme.emeraldText,
+                            fontSize: 10.5,
+                            fontWeight: 600,
+                            dy: -12,
+                            textAnchor: "end",
+                            clampBounds: { minX: 72, maxX: 540, minY: 14 },
+                          })}
+                        />
+                      ) : null}
                     </AreaChart>
                   </ResponsiveContainer>
-                </div>
+                </motion.div>
               </ChartFrame>
             );
           })()}

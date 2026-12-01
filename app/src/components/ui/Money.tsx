@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptionalApp } from "@/contexts/AppContext";
+import { useOptionalAppCore } from "@/contexts/AppContext";
 import {
   formatCurrencyParts,
   type FormatCurrencyOptions,
@@ -39,7 +39,7 @@ export function Money({
   digitsClassName,
   className,
 }: MoneyProps) {
-  const app = useOptionalApp();
+  const app = useOptionalAppCore();
   const resolvedCode = currency ?? app?.currency ?? "BDT";
   const resolvedNumerals = numerals ?? options?.numerals;
   const parts = formatCurrencyParts(value, resolvedCode, {
@@ -58,7 +58,7 @@ export function Money({
       lang={resolvedNumerals === "bengali" ? "bn" : undefined}
       className={cn(
         "inline-flex items-baseline whitespace-nowrap tabular-nums",
-        maskPrivacy && "transition-[filter,opacity] duration-150",
+        maskPrivacy && "transition-[filter,opacity] duration-[var(--duration-hover)]",
         blurred && "blur-[7px] select-none opacity-80",
         className
       )}

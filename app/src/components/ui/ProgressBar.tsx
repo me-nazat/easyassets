@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { INSTANT_TRANSITION, SPRINGS, useHydrated, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useHydrated, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ProgressBarProps {
@@ -72,7 +72,11 @@ export function ProgressBar({
             aria-hidden="true"
             initial={{ opacity: 0.15 }}
             animate={{ opacity: isOver ? [0.15, 0.55, 0.15] : [0.1, 0.38, 0.1] }}
-            transition={{ duration: isOver ? 1.5 : 2.1, repeat: Infinity, ease: "easeInOut" }}
+            transition={{
+              duration: isOver ? MOTION.durations.progressOver : MOTION.durations.progressIdle,
+              repeat: Infinity,
+              ease: "easeInOut",
+            }}
             style={{ transform: `scaleX(${ratio})`, transformOrigin: "left center" }}
             className="pointer-events-none absolute inset-0 rounded-[var(--radius-pill)] bg-white/40"
           />

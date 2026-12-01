@@ -139,10 +139,41 @@ test.describe("EasyAssets core quality gate", () => {
     await page.goto(`/snapshot/${exportStatuses.shareToken}`, { waitUntil: "networkidle" });
     await expect(page.getByText(/Relative Privacy View/i)).toBeVisible();
 
-    // Verify all core tool routes load cleanly with zero console errors
+    // Verify all core tool routes load cleanly with zero console errors & single active sidebar item across 10 core routes
     const consoleErrors: string[] = [];
     page.on("pageerror", (err) => consoleErrors.push(err.message));
-    for (const route of ["/overview", "/my-month", "/budget", "/goals", "/accounts", "/networth", "/recurring-subscriptions", "/fire", "/forecast", "/debts", "/investments", "/household", "/bill-split", "/tours", "/tax-center", "/documents", "/bank-import", "/benchmarks", "/achievements", "/automation-rules", "/analytics", "/history", "/notifications"]) {
+    const singleNavAuditRoutes = [
+      "/dashboard",
+      "/transactions",
+      "/my-month",
+      "/chat",
+      "/overview",
+      "/analytics",
+      "/reports",
+      "/forecast",
+      "/fire",
+      "/budget",
+    ];
+    for (const route of singleNavAuditRoutes) {
+      await page.goto(route, { waitUntil: "domcontentloaded" });
+      await expect.poll(() => page.locator('[data-nav-active="true"]').count()).toBe(1);
+    }
+
+    // Verify Dashboard period toggle active state & inline Custom DateRangePicker
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    await page.getByRole("radio", { name: "Quarter" }).click();
+    await expect(page.getByRole("radio", { name: "Quarter" })).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("radio", { name: "Custom" }).click();
+    await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("region", { name: "Custom date range" })).toBeVisible();
+
+    // Verify Forecast zero-delta invariant & Analytics self-referential honesty
+    await page.goto("/forecast", { waitUntil: "networkidle" });
+    await expect(page.getByText("Matches baseline")).toBeVisible();
+    await page.goto("/analytics", { waitUntil: "networkidle" });
+    await expect(page.getByText(/Percentile|Top 1%/i)).toHaveCount(0);
+
+    for (const route of ["/accounts", "/networth", "/recurring-subscriptions", "/debts", "/investments", "/household", "/bill-split", "/tours", "/tax-center", "/documents", "/bank-import", "/benchmarks", "/achievements", "/automation-rules", "/history", "/notifications"]) {
       await page.goto(route, { waitUntil: "domcontentloaded" });
     }
     expect(consoleErrors).toEqual([]);

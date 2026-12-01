@@ -37,7 +37,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           {rest.required ? <span className="ml-0.5 text-[var(--ea-rose-text)]">*</span> : null}
         </label>
       ) : null}
-      <div className="relative">
+      <div className="ea-focus-outline relative rounded-[var(--radius-control)]">
         {leftAdornment ? (
           <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center text-[var(--ea-ink-muted)]">
             {leftAdornment}
@@ -52,14 +52,14 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           className={cn(
             "w-full appearance-none rounded-[var(--radius-control)] border bg-[var(--ea-surface)] pr-10 h-12",
             leftAdornment ? "pl-10" : "pl-3.5",
-            "text-sm text-[var(--ea-ink)] transition-[border-color,box-shadow,background-color] duration-150 cursor-pointer",
+            "text-sm text-[var(--ea-ink)] transition-[border-color,background-color] duration-[var(--duration-hover)] cursor-pointer",
             "focus:outline-none",
             disabled
               ? "opacity-50 cursor-not-allowed bg-[var(--ea-surface-2)]"
               : "hover:border-[var(--ea-border-strong)]",
             error
-              ? "border-accent-rose focus:border-accent-rose focus:shadow-[0_0_0_2px_var(--ea-bg),0_0_0_4px_rgba(255,42,95,0.45)]"
-              : "border-[var(--ea-border)] focus:border-primary focus:shadow-[var(--ea-focus-ring)]",
+              ? "border-accent-rose focus:border-accent-rose"
+              : "border-[var(--ea-border)] focus:border-primary",
             className
           )}
           {...rest}

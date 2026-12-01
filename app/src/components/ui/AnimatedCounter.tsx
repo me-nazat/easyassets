@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useMotionValue, useSpring } from "framer-motion";
-import { SPRINGS, useMotionSafe } from "@/lib/motion";
+import { animate, useMotionValue } from "framer-motion";
+import { MOTION, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Money } from "./Money";
 
@@ -17,8 +17,14 @@ interface AnimatedCounterProps {
   className?: string;
 }
 
+export function resolveCounterDeltaDirection(prev: number, next: number): "up" | "down" | "flat" {
+  const diff = next - prev;
+  if (Math.abs(diff) < 0.005) return "flat";
+  return diff > 0 ? "up" : "down";
+}
+
 /**
- * Spring-driven numeric counter with tabular numerals.
+ * Diff-gated numeric counter with initial rollup, 400ms change tween, and 600ms direction tint.
  * Currency values delegate to <Money> so U+09F3 (৳) renders with native Bengali
  * baseline metrics instead of mismatched system fallback.
  */
@@ -29,26 +35,32 @@ export function AnimatedCounter({
   decimals,
   prefix = "",
   suffix = "",
+  durationMs,
   className,
 }: AnimatedCounterProps) {
   const { enabled } = useMotionSafe();
   const [display, setDisplay] = useState<number>(value);
+  const [tintDir, setTintDir] = useState<"up" | "down" | null>(null);
   const lastTargetRef = useRef<number | null>(null);
+  const tintTimerRef = useRef<number | null>(null);
 
   const mv = useMotionValue(value);
-  const springVal = useSpring(mv, {
-    stiffness: SPRINGS.counter.stiffness,
-    damping: SPRINGS.counter.damping,
-    mass: SPRINGS.counter.mass,
-  });
 
   useEffect(() => {
-    const unsub = springVal.on("change", (latest) => {
+    const unsub = mv.on("change", (latest) => {
       const normalized = Math.abs(latest) < 0.0005 ? 0 : latest;
       setDisplay(normalized);
     });
     return () => unsub();
-  }, [springVal]);
+  }, [mv]);
+
+  useEffect(() => {
+    return () => {
+      if (tintTimerRef.current !== null) {
+        window.clearTimeout(tintTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!enabled) {
@@ -61,27 +73,60 @@ export function AnimatedCounter({
       lastTargetRef.current = value;
       if (value !== 0) {
         mv.jump(0);
-        mv.set(value);
-      } else {
-        mv.jump(0);
+        const ctrl = animate(mv, value, {
+          duration: (durationMs ?? MOTION.countUp.durationMs) / 1000,
+          ease: MOTION.easings.emphasized,
+        });
+        return () => ctrl.stop();
       }
+      mv.jump(0);
       return;
     }
 
-    if (Math.abs(value - lastTargetRef.current) < 0.0005) {
+    const dir = resolveCounterDeltaDirection(lastTargetRef.current, value);
+    if (dir === "flat") {
       return;
     }
 
     lastTargetRef.current = value;
-    mv.set(value);
-  }, [value, enabled, mv]);
+    // Defer state flag off synchronous effect pass cleanly via animation start tick
+    const raf = window.requestAnimationFrame(() => {
+      setTintDir(dir);
+      if (tintTimerRef.current !== null) window.clearTimeout(tintTimerRef.current);
+      tintTimerRef.current = window.setTimeout(() => {
+        setTintDir(null);
+      }, MOTION.durationsMs.tintFade);
+    });
+
+    const ctrl = animate(mv, value, {
+      duration: (durationMs ?? MOTION.countUp.rerollMs) / 1000,
+      ease: MOTION.easings.emphasized,
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ctrl.stop();
+    };
+  }, [value, enabled, mv, durationMs]);
 
   const effective = enabled ? display : value;
   const safeVal = Math.abs(effective) < 0.0005 ? 0 : effective;
+  const tintClass =
+    tintDir === "up"
+      ? "text-[var(--ea-emerald-text)]"
+      : tintDir === "down"
+        ? "text-[var(--ea-rose-text)]"
+        : undefined;
 
   if (currency) {
     return (
-      <span className={cn("tabular-nums", className)}>
+      <span
+        data-counter-tint={tintDir ?? "idle"}
+        className={cn(
+          "tabular-nums transition-colors duration-[var(--duration-tint)]",
+          className,
+          tintClass
+        )}
+      >
         {prefix}
         <Money value={safeVal} currency={currency} compact={compact} decimals={decimals} />
         {suffix}
@@ -93,5 +138,16 @@ export function AnimatedCounter({
     maximumFractionDigits: decimals ?? (Number.isInteger(value) ? 0 : 1),
   }).format(safeVal)}${suffix}`;
 
-  return <span className={cn("tabular-nums", className)}>{text}</span>;
+  return (
+    <span
+      data-counter-tint={tintDir ?? "idle"}
+      className={cn(
+        "tabular-nums transition-colors duration-[var(--duration-tint)]",
+        className,
+        tintClass
+      )}
+    >
+      {text}
+    </span>
+  );
 }
