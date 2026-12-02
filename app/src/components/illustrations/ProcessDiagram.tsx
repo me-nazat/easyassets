@@ -54,8 +54,8 @@ export function ProcessDiagram({
             y1="14"
             x2="788"
             y2="14"
-            stroke="var(--color-primary)"
-            strokeWidth="2"
+            stroke="var(--ea-gold)"
+            strokeWidth="2.2"
             strokeLinecap="round"
             initial={enabled ? { pathLength: 0 } : false}
             whileInView={{ pathLength: progressFrac }}
@@ -74,8 +74,8 @@ export function ProcessDiagram({
                 <circle
                   cx={x}
                   cy="14"
-                  r={isActive ? 7 : 5}
-                  fill={isActive ? "var(--color-primary)" : "var(--ea-surface-2)"}
+                  r={isActive ? 7.5 : 5}
+                  fill={isActive ? "var(--ea-gold)" : "var(--ea-surface-2)"}
                   stroke="var(--ea-surface)"
                   strokeWidth="2"
                 />
@@ -122,10 +122,10 @@ export function ProcessDiagram({
                   : INSTANT_TRANSITION
               }
               className={cn(
-                "ea-focus-outline text-left rounded-[var(--ea-radius-lg)] p-5 sm:p-6 transition-colors duration-[var(--duration-hover)] cursor-pointer",
+                "ea-focus-outline ea-liquid-sheen text-left rounded-[var(--ea-radius-lg)] p-5 sm:p-6 transition-colors duration-[var(--duration-hover)] cursor-pointer",
                 isCurrent
-                  ? "ea-surface-elevated border-primary/40"
-                  : "ea-surface hover:border-[var(--ea-border-interactive)]"
+                  ? "ea-surface-hero border-[var(--ea-gold-border)]"
+                  : "ea-surface ea-interactive hover:border-[var(--ea-border-interactive)]"
               )}
             >
               <div className="flex items-center justify-between gap-2 mb-3">
@@ -133,7 +133,7 @@ export function ProcessDiagram({
                   className={cn(
                     "inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] font-heading text-xs font-bold tabular-nums border",
                     reached
-                      ? "bg-primary/12 border-primary/30 text-[var(--ea-primary-text)]"
+                      ? "bg-[var(--ea-gold-soft)] border-[var(--ea-gold-border)] text-[var(--ea-primary-text)]"
                       : "bg-[var(--ea-surface-2)] border-[var(--ea-border)] text-[var(--ea-ink-muted)]"
                   )}
                 >

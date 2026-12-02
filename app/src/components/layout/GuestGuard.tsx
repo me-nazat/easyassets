@@ -18,9 +18,9 @@ export function GuestGuard({
   if (user) return <>{children}</>;
 
   return (
-    <div className="ea-surface rounded-[var(--ea-radius-lg)] p-5 flex flex-wrap items-center justify-between gap-4 border-primary/25 bg-primary/5">
+    <div className="ea-surface rounded-[var(--ea-radius-lg)] p-5 flex flex-wrap items-center justify-between gap-4 border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)]">
       <div className="flex items-center gap-3">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-gold-border)] bg-[var(--ea-surface)] text-[var(--ea-primary-text)]">
           <MaterialIcon name="lock" size={16} />
         </span>
         <div>

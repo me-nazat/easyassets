@@ -68,25 +68,14 @@ export function useLandingPage({
         analyticsId: "landing-nav",
         props: {
           items: [
-            { id: "features", label: "Features", href: "#features" },
-            { id: "how", label: "How it works", href: "#how-it-works" },
+            { id: "features", label: "Capabilities", href: "#features" },
+            { id: "how", label: "Architecture", href: "#how-it-works" },
             { id: "tour", label: "Tour", href: "#tour" },
             { id: "pricing", label: "Pricing", href: "#pricing" },
-            { id: "numbers", label: "Numbers", href: "#numbers" },
-            { id: "blocks", label: "Blocks", href: "/blocks" },
+            { id: "numbers", label: "Scale", href: "#numbers" },
           ],
         },
       },
-      {
-        id: "text-ribbon",
-        analyticsId: "landing-ribbon",
-        props: {
-          text: t("landing.heroEyebrow"),
-          secondaryText: "BDT native (৳) · Zero trackers · WebAuthn passkeys",
-          tone: "primary",
-        },
-      },
-      { id: "word-relay", analyticsId: "landing-word-relay" },
       {
         id: "button",
         analyticsId: "landing-hero-cta",
@@ -102,12 +91,8 @@ export function useLandingPage({
         analyticsId: "landing-hero-badge",
         props: { label: t("landing.heroEyebrow"), tone: "primary", dot: true },
       },
-      { id: "reading-trail", analyticsId: "landing-trail" },
       { id: "marquee", analyticsId: "landing-proof-marquee" },
       { id: "carousel", analyticsId: "landing-spotlight-carousel" },
-      { id: "reverb", analyticsId: "landing-reverb-callout" },
-      { id: "melody", analyticsId: "landing-cadence-melody" },
-      { id: "corners", analyticsId: "landing-privacy-corners" },
       { id: "accordion", analyticsId: "landing-faq-accordion" },
       {
         id: "link",

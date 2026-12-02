@@ -59,8 +59,8 @@ export function ChartTooltipCard({
   return (
     <div
       className={cn(
-        "min-w-[184px] max-w-[260px] rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] px-3 py-2.5 text-xs shadow-[var(--shadow-elevated)]",
-        "bg-[var(--ea-surface-2)] text-[var(--ea-ink)]",
+        "min-w-[184px] max-w-[260px] rounded-[var(--ea-radius-md)] border border-[var(--ea-gold-border)] px-3 py-2.5 text-xs shadow-[var(--ea-elev-3)]",
+        "bg-[var(--ea-surface)] text-[var(--ea-ink)]",
         className
       )}
     >

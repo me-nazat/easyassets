@@ -161,8 +161,12 @@ export function InteractiveMockup() {
           setPaused(false);
           cursorTilt.handlers.onPointerLeave?.();
         }}
-        className="relative overflow-hidden ea-surface-elevated rounded-[var(--ea-radius-lg)] p-4 sm:p-5 space-y-4 shadow-[0_28px_68px_-22px_rgba(19,109,236,0.22)]"
+        className="relative overflow-hidden ea-surface-hero rounded-[var(--ea-radius-lg)] p-4 sm:p-5 space-y-4 shadow-[var(--ea-elev-4)]"
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-[var(--ea-gold-bright)] to-transparent"
+        />
         {cursorTilt.active ? (
           <motion.div
             aria-hidden="true"
@@ -173,11 +177,11 @@ export function InteractiveMockup() {
           />
         ) : null}
         {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-accent-emerald" />
-            <span className="ea-eyebrow text-[var(--ea-ink-muted)]">
-              EasyAssets · BDT Vault
+            <span className="h-2 w-2 rounded-full bg-accent-emerald shadow-[0_0_8px_var(--color-accent-emerald)]" />
+            <span className="ea-eyebrow text-[var(--ea-primary-text)]">
+              EasyAssets · Private Vault
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -229,8 +233,14 @@ export function InteractiveMockup() {
             <svg viewBox="0 0 320 74" preserveAspectRatio="none" className="h-full w-full" aria-hidden="true">
               <defs>
                 <linearGradient id="ea-hero-area-grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-primary)" stopOpacity="0.24" />
+                  <stop offset="0%" stopColor="var(--ea-gold)" stopOpacity="0.34" />
+                  <stop offset="60%" stopColor="var(--color-accent-emerald)" stopOpacity="0.10" />
                   <stop offset="100%" stopColor="var(--color-accent-emerald)" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="ea-hero-stroke-grad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="var(--color-primary)" />
+                  <stop offset="55%" stopColor="var(--ea-gold-bright)" />
+                  <stop offset="100%" stopColor="var(--color-accent-emerald)" />
                 </linearGradient>
               </defs>
               <line x1="0" y1="24" x2="320" y2="24" stroke="var(--ea-grid-line)" strokeWidth="1" />
@@ -252,8 +262,8 @@ export function InteractiveMockup() {
               <motion.path
                 d={active.curvePath}
                 fill="none"
-                stroke="var(--color-primary)"
-                strokeWidth="2.2"
+                stroke="url(#ea-hero-stroke-grad)"
+                strokeWidth="2.4"
                 strokeLinecap="round"
                 initial={enabled ? { d: active.curvePath, pathLength: 0, opacity: 0.4 } : false}
                 animate={{ d: active.curvePath, pathLength: 1, opacity: 1 }}

@@ -157,10 +157,18 @@ export default function BlocksCataloguePage() {
 
   return (
     <SmoothScroll strategy="native">
-      <div className="min-h-dvh bg-[var(--ea-bg)] text-[var(--ea-ink)]">
+      <div className="relative min-h-dvh bg-[var(--ea-bg)] text-[var(--ea-ink)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 h-[360px] opacity-40"
+          style={{
+            background:
+              "radial-gradient(65% 100% at 50% 0%, var(--ea-gold-glow), transparent 75%)",
+          }}
+        />
         <header
           data-app-header="true"
-          className="sticky top-0 z-30 h-16 border-b border-[var(--ea-divider)] bg-[var(--ea-surface)] px-4 sm:px-6 flex items-center justify-between gap-4"
+          className="sticky top-0 z-30 h-16 border-b border-[var(--ea-gold-border)] bg-[var(--ea-surface)] px-4 sm:px-6 flex items-center justify-between gap-4 shadow-[var(--ea-elev-1)]"
         >
           <div className="flex items-center gap-3 min-w-0">
             <Link href="/" aria-label="EasyAssets Home" className="shrink-0">

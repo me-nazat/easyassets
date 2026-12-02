@@ -33,23 +33,24 @@ export interface ButtonProps extends Omit<HTMLMotionProps<"button">, "children">
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: [
     "bg-[linear-gradient(180deg,var(--ea-primary-top),var(--color-primary))] text-white",
-    "border border-transparent shadow-[var(--shadow-soft)]",
-    "hover:shadow-[var(--ea-primary-glow)]",
+    "border border-[var(--ea-gold-border)] shadow-[inset_0_1px_0_rgba(255,244,210,0.42),var(--shadow-soft)]",
+    "hover:shadow-[inset_0_1px_0_rgba(255,244,210,0.52),var(--ea-primary-glow)]",
   ].join(" "),
   secondary: [
-    "bg-[var(--ea-surface-2)] text-[var(--ea-ink)] border border-[var(--ea-border)]",
-    "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-strong)]",
+    "bg-[var(--ea-surface-2)] text-[var(--ea-ink)] border border-[var(--ea-border-strong)]",
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(255,236,184,0.06)]",
+    "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-1)]",
   ].join(" "),
   outline: [
     "bg-transparent text-[var(--ea-ink)] border border-[var(--ea-border-strong)]",
-    "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-interactive)]",
+    "hover:bg-[var(--ea-gold-soft)] hover:border-[var(--ea-border-interactive)]",
   ].join(" "),
   ghost: [
     "bg-transparent text-[var(--ea-ink-secondary)] border border-transparent",
-    "hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]",
+    "hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]/80",
   ].join(" "),
   danger: [
-    "bg-[#C81442] text-white border border-transparent shadow-[var(--shadow-soft)]",
+    "bg-[#BA173F] text-white border border-transparent shadow-[var(--shadow-soft)]",
     "hover:shadow-[var(--ea-rose-glow)]",
   ].join(" "),
 };
@@ -87,7 +88,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     loading = false,
     success = false,
     successLabel = "Saved",
-    sheen = false,
+    sheen = true,
     tooltip,
     tooltipSide = "top",
     leftIcon,

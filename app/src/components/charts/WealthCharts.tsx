@@ -272,8 +272,8 @@ export function NetWorthForecastChart({
           <AreaChart data={banded} margin={{ top: 18, right: 76, left: 4, bottom: 0 }}>
             <defs>
               <linearGradient id="eaActualFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={theme.primary} stopOpacity={0.22} />
-                <stop offset="92%" stopColor={theme.primary} stopOpacity={0} />
+                <stop offset="0%" stopColor="var(--ea-gold)" stopOpacity={0.28} />
+                <stop offset="92%" stopColor="var(--ea-gold)" stopOpacity={0} />
               </linearGradient>
               <linearGradient id="eaProjFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={theme.emerald} stopOpacity={0.18} />

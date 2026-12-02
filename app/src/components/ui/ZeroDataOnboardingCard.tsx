@@ -31,7 +31,7 @@ export function ZeroDataOnboardingCard({
   const { t } = useAppCore();
 
   const STEP_ICON_TONE: Record<BadgeTone, string> = {
-    primary: "border-primary/25 bg-primary/10 text-[var(--ea-primary-text)]",
+    primary: "border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)]",
     rose: "border-accent-rose/25 bg-accent-rose/10 text-[var(--ea-rose-text)]",
     amber: "border-accent-amber/25 bg-accent-amber/10 text-[var(--ea-amber-text)]",
     emerald: "border-accent-emerald/25 bg-accent-emerald/10 text-[var(--ea-emerald-text)]",
@@ -140,7 +140,7 @@ export function ZeroDataOnboardingCard({
                 step.done
                   ? "border-accent-emerald/30 bg-accent-emerald/8"
                   : isUpNext
-                    ? "border-primary/45 ring-1 ring-primary/20 bg-primary/[0.04] shadow-[var(--shadow-soft)]"
+                    ? "border-[var(--ea-gold-border)] ring-1 ring-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)] shadow-[var(--shadow-soft)]"
                     : "border-[var(--ea-border)] bg-[var(--ea-surface)]"
               )}
             >

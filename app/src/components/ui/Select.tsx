@@ -59,7 +59,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
               : "hover:border-[var(--ea-border-strong)]",
             error
               ? "border-accent-rose focus:border-accent-rose"
-              : "border-[var(--ea-border)] focus:border-primary",
+              : "border-[var(--ea-border)] focus:border-[var(--ea-border-interactive)]",
             className
           )}
           {...rest}

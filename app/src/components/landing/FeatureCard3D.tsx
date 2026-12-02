@@ -46,11 +46,15 @@ export function FeatureCard3D({
       {...tilt.handlers}
       style={tilt.tiltStyle}
       className={cn(
-        elevated ? "ea-surface-elevated" : "ea-surface",
-        "relative rounded-[var(--ea-radius-lg)] p-6 sm:p-7 hover:shadow-[var(--ea-elev-3)]",
+        elevated ? "ea-surface-hero" : "ea-surface ea-interactive",
+        "ea-liquid-sheen relative rounded-[var(--ea-radius-lg)] p-6 sm:p-7 hover:shadow-[var(--ea-elev-3)]",
         className
       )}
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-8 top-0 h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-[var(--ea-gold)]/60 to-transparent"
+      />
       {enabled ? (
         <motion.span
           aria-hidden="true"

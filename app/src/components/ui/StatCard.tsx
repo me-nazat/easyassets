@@ -40,7 +40,7 @@ export interface StatCardProps {
 
 const ICON_TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
-  primary: "bg-primary/12 text-[var(--ea-primary-text)] border-primary/25",
+  primary: "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] border-[var(--ea-gold-border)]",
   emerald: "bg-accent-emerald/12 text-[var(--ea-emerald-text)] border-accent-emerald/25",
   amber: "bg-accent-amber/12 text-[var(--ea-amber-text)] border-accent-amber/30",
   rose: "bg-accent-rose/12 text-[var(--ea-rose-text)] border-accent-rose/25",
@@ -128,12 +128,12 @@ export function StatCard({
       style={shouldTilt && enabled ? tiltCtrl.tiltStyle : undefined}
       className={cn(
         resolvedTier === "hero"
-          ? "ea-surface-hero p-[var(--space-6)]"
+          ? "ea-surface-hero ea-liquid-sheen p-[var(--space-6)]"
           : compact
-            ? "ea-surface-sunken rounded-[var(--ea-radius-md)] p-[var(--space-4)]"
+            ? "ea-surface-sunken ea-interactive rounded-[var(--ea-radius-md)] p-[var(--space-4)]"
             : resolvedTier === "sunken"
-              ? "ea-surface-sunken rounded-[var(--radius-card)] p-[var(--space-5)]"
-              : "ea-surface rounded-[var(--radius-card)] p-[var(--space-6)]",
+              ? "ea-surface-sunken ea-interactive rounded-[var(--radius-card)] p-[var(--space-5)]"
+              : "ea-surface ea-interactive ea-liquid-sheen rounded-[var(--radius-card)] p-[var(--space-6)]",
         "relative min-w-0 flex flex-col justify-between",
         compact ? "gap-[var(--space-3)]" : "gap-[var(--space-4)]",
         isInteractive
@@ -142,6 +142,12 @@ export function StatCard({
         className
       )}
     >
+      {resolvedTier === "hero" ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-8 top-0 h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-[var(--ea-gold)]/70 to-transparent"
+        />
+      ) : null}
       {shouldTilt && enabled ? (
         <motion.span
           aria-hidden="true"
@@ -156,8 +162,8 @@ export function StatCard({
         </span>
         {icon ? (
           <motion.span
-            initial={animateEntrance ? { opacity: 0, scale: 0.85, y: 3 } : false}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+            initial={animateEntrance ? { opacity: 0, scale: 0.78, rotate: -10 } : false}
+            animate={{ opacity: 1, scale: 1, rotate: 0 }}
             transition={
               animateEntrance
                 ? { delay: 0.08, duration: MOTION.durations.small, ease: MOTION.easings.smoothOut }
@@ -167,7 +173,7 @@ export function StatCard({
             className={cn(
               "flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border [&_svg]:h-4 [&_svg]:w-4",
               compact
-                ? "border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
+                ? "border-[var(--ea-gold-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
                 : ICON_TONE_CLASSES[resolvedIconTone]
             )}
           >
@@ -205,8 +211,20 @@ export function StatCard({
             ? { delay: 0.11, duration: MOTION.durations.small, ease: MOTION.easings.smoothOut }
             : INSTANT_TRANSITION
         }
-        className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)] min-w-0"
+        className="relative flex flex-wrap items-center justify-between gap-2 pt-2.5 min-w-0"
       >
+        <motion.span
+          aria-hidden="true"
+          initial={animateEntrance ? { scaleX: 0 } : false}
+          animate={{ scaleX: 1 }}
+          transition={
+            animateEntrance
+              ? { delay: 0.12, duration: MOTION.durations.standard, ease: MOTION.easings.smoothOut }
+              : INSTANT_TRANSITION
+          }
+          style={{ transformOrigin: "left center" }}
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[var(--ea-divider)]"
+        />
         {delta ? (
           <Badge
             tone={deltaTone}

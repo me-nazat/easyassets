@@ -16,23 +16,25 @@ export type MotionPreference = "full" | "reduced" | "off";
  * Tween easing is reserved for opacity; physics drives position, scale, and rotation.
  */
 export const SPRINGS = {
-  // snappy — buttons, chips, toggles, small controls (<120ms response)
-  snappy: { type: "spring", stiffness: 520, damping: 34, mass: 0.7 },
+  // snappy — buttons, chips, toggles, small controls (<110ms response)
+  snappy: { type: "spring", stiffness: 580, damping: 32, mass: 0.65 },
+  // liquid — silky fluid transitions for tabs, pills, sheen cards & hover elevations
+  liquid: { type: "spring", stiffness: 360, damping: 28, mass: 0.78 },
   // smooth — cards, panels, page-level movement
-  smooth: { type: "spring", stiffness: 260, damping: 30, mass: 0.9 },
+  smooth: { type: "spring", stiffness: 300, damping: 28, mass: 0.85 },
   // gentle — large surfaces, drawers, sheets
-  gentle: { type: "spring", stiffness: 180, damping: 26, mass: 1.1 },
+  gentle: { type: "spring", stiffness: 210, damping: 26, mass: 1.0 },
   // bouncy — celebratory moments (achievements, badges, confetti, ~8% overshoot)
-  bouncy: { type: "spring", stiffness: 380, damping: 14, mass: 0.8 },
+  bouncy: { type: "spring", stiffness: 400, damping: 14, mass: 0.78 },
   // cursor — pointer-tracking surface tilt & specular reflection (~200 stiffness)
   cursor: { type: "spring", stiffness: 200, damping: 24, mass: 0.85 },
   // specialized scroll & numeric counter physics
-  parallax: { stiffness: 180, damping: 28, mass: 0.9 },
-  counter: { type: "spring", stiffness: 160, damping: 26, mass: 1 },
+  parallax: { stiffness: 190, damping: 28, mass: 0.88 },
+  counter: { type: "spring", stiffness: 180, damping: 26, mass: 0.95 },
   // chart choreography physics
-  chart: { type: "spring", stiffness: 120, damping: 22 },
-  chartHover: { type: "spring", stiffness: 340, damping: 26 },
-  chartTooltip: { stiffness: 320, damping: 30, mass: 0.45 },
+  chart: { type: "spring", stiffness: 135, damping: 22 },
+  chartHover: { type: "spring", stiffness: 360, damping: 26 },
+  chartTooltip: { stiffness: 340, damping: 30, mass: 0.42 },
 } as const satisfies Record<string, Transition>;
 
 /**
@@ -718,7 +720,7 @@ export function fireMilestoneConfetti(originEl?: HTMLElement | null): void {
     ticks: 90,
     scalar: 0.88,
     disableForReducedMotion: true,
-    colors: ["#136dec", "#10b981", "#FFB800", "#F5F7FB"],
+    colors: ["#D4A43C", "#F6DF9A", "#0E9F72", "#966008", "#FAF6EE"],
     origin,
   });
 }

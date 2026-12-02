@@ -29,13 +29,13 @@ const PAD_MAP = {
 };
 
 const VARIANT_MAP: Record<CardVariant, string> = {
-  default: "ea-surface",
-  hero: "ea-surface-hero",
+  default: "ea-surface ea-interactive",
+  hero: "ea-surface-hero ea-liquid-sheen",
   sunken: "ea-surface-sunken",
-  elevated: "ea-surface-hero",
+  elevated: "ea-surface-hero ea-liquid-sheen",
   glass: "ea-glass",
   interactive:
-    "ea-surface cursor-pointer ea-focus-outline hover:bg-[var(--ea-surface-2)]/65",
+    "ea-surface ea-interactive ea-liquid-sheen cursor-pointer ea-focus-outline hover:bg-[var(--ea-surface-2)]/65",
 };
 
 export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
@@ -69,9 +69,10 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
             ? "hero"
             : "default");
   const isInteractive = resolvedVariant === "interactive" || interactive;
-  const shouldTilt = tilt ?? (resolvedVariant === "hero" || resolvedVariant === "elevated");
+  const isHeroOrElevated = resolvedVariant === "hero" || resolvedVariant === "elevated";
+  const shouldTilt = tilt ?? isHeroOrElevated;
   const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard");
-  const tiltCtrl = useCursorTilt({ maxDeg: 2.2, disabled: !shouldTilt || !enabled });
+  const tiltCtrl = useCursorTilt({ maxDeg: 2.4, disabled: !shouldTilt || !enabled });
 
   return (
     <motion.div
@@ -88,8 +89,8 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
       style={shouldTilt && enabled ? { ...tiltCtrl.tiltStyle, ...style } : style}
       className={cn(
         "min-w-0",
-        shouldTilt && "relative",
-        resolvedVariant === "hero" || resolvedVariant === "elevated"
+        (shouldTilt || isHeroOrElevated) && "relative",
+        isHeroOrElevated
           ? "rounded-[var(--ea-radius-hero)]"
           : nested
             ? "rounded-[var(--ea-radius-md)]"
@@ -100,6 +101,12 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
       )}
       {...rest}
     >
+      {isHeroOrElevated ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-8 top-0 h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-[var(--ea-gold)]/70 to-transparent"
+        />
+      ) : null}
       {shouldTilt && enabled ? (
         <motion.span
           aria-hidden="true"

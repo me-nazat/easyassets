@@ -7,18 +7,18 @@ const TONE_MAP: Record<BadgeTone, string> = {
   neutral:
     "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
   primary:
-    "bg-primary/10 text-[var(--ea-primary-text)] border-primary/25",
+    "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] border-[var(--ea-gold-border)]",
   emerald:
-    "bg-accent-emerald/10 text-[var(--ea-emerald-text)] border-accent-emerald/25",
+    "bg-accent-emerald/12 text-[var(--ea-emerald-text)] border-accent-emerald/30",
   amber:
-    "bg-accent-amber/10 text-[var(--ea-amber-text)] border-accent-amber/30",
+    "bg-accent-amber/12 text-[var(--ea-amber-text)] border-accent-amber/35",
   rose:
-    "bg-accent-rose/10 text-[var(--ea-rose-text)] border-accent-rose/25",
+    "bg-accent-rose/12 text-[var(--ea-rose-text)] border-accent-rose/30",
 };
 
 const INDICATOR_MAP: Record<BadgeTone, { color: string; shape: string }> = {
   neutral: { color: "bg-[var(--ea-ink-muted)]", shape: "rounded-full" },
-  primary: { color: "bg-primary", shape: "rounded-full" },
+  primary: { color: "bg-[var(--ea-gold)]", shape: "rounded-full" },
   emerald: { color: "bg-accent-emerald", shape: "rounded-full" },
   amber: { color: "bg-accent-amber", shape: "rotate-45 rounded-[2px]" },
   rose: { color: "bg-accent-rose", shape: "rounded-[2px]" },

@@ -134,7 +134,7 @@ function ScenePreviewCanvas({
                   animate={{ scaleY: 1 }}
                   transition={enabled ? { ...SPRINGS.smooth, delay: i * MOTION.stagger.barStep } : INSTANT_TRANSITION}
                   style={{ height: `${h}%`, transformOrigin: "bottom center" }}
-                  className="w-full rounded-t-[var(--ea-radius-sm)] bg-gradient-to-t from-primary to-accent-emerald/85"
+                  className="w-full rounded-t-[var(--ea-radius-sm)] bg-gradient-to-t from-[var(--color-primary)] via-[var(--ea-gold)] to-[var(--color-accent-emerald)]"
                 />
               </div>
             ))}
@@ -272,7 +272,7 @@ export function ScrollPinnedTour() {
                   >
                     <motion.div
                       style={{ scaleY: scrollYProgress, transformOrigin: "top center" }}
-                      className="h-full w-full rounded-full bg-gradient-to-b from-primary via-gradient-mid to-accent-emerald"
+                      className="h-full w-full rounded-full bg-gradient-to-b from-[var(--color-primary)] via-[var(--ea-gold)] to-[var(--color-accent-emerald)]"
                     />
                   </div>
                   {TOUR_SCENES.map((scene, idx) => {
@@ -285,15 +285,15 @@ export function ScrollPinnedTour() {
                         className={cn(
                           "ea-focus-outline relative block w-full text-left rounded-[var(--ea-radius-md)] p-4 transition-colors duration-[var(--duration-hover)] cursor-pointer",
                           isActive
-                            ? "ea-surface text-[var(--ea-ink)]"
+                            ? "ea-surface-hero text-[var(--ea-ink)]"
                             : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
                         )}
                       >
                         {isActive ? (
                           <motion.span
                             layoutId="tour-active-rail"
-                            transition={SPRINGS.snappy}
-                            className="absolute -left-[22px] top-4 bottom-4 w-1.5 rounded-full bg-primary shadow-[var(--ea-primary-glow)]"
+                            transition={SPRINGS.liquid}
+                            className="absolute -left-[22px] top-4 bottom-4 w-1.5 rounded-full bg-[linear-gradient(180deg,var(--ea-gold-bright),var(--color-primary))] shadow-[var(--ea-primary-glow)]"
                           />
                         ) : null}
                         <motion.div

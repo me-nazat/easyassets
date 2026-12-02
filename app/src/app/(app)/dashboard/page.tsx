@@ -181,8 +181,8 @@ const IntelligenceHubCard = memo(function IntelligenceHubCard({
                   const cross = baseUsdRate / targetUsdRate;
                   const inverse = cross > 0 ? 1 / cross : 0;
                   return (
-                    <div key={code} className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5">
-                      <span className="ea-eyebrow text-[var(--ea-ink-muted)]">1 {code} → {activeCurrency}</span>
+                    <div key={code} className="ea-interactive rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5">
+                      <span className="ea-eyebrow text-[var(--ea-primary-text)]">1 {code} → {activeCurrency}</span>
                       <p className="mt-1 font-heading text-base font-bold tabular-nums text-[var(--ea-ink)]">
                         <OdometerNumber value={cross} currency={activeCurrency} />
                       </p>
@@ -254,21 +254,9 @@ const NetWorthTrajectoryCard = memo(function NetWorthTrajectoryCard({
 
 export default function DashboardPage() {
   const { enabled } = useMotionSafe();
-  const heroTilt = useCursorTilt({ maxDeg: 3 });
+  const heroTilt = useCursorTilt({ maxDeg: 2.6 });
   const vm = useDashboardPage();
-  const [
-    heroFigure,
-    kpiGrid,
-    gatherBlock,
-    measureBlock,
-    accountHover,
-    lineChartBlock,
-    areaGradBlock,
-    radarDotsBlock,
-    noteBlock,
-    toastBlock,
-    rowsBlock,
-  ] = vm.descriptors;
+  const [kpiGrid, accountHover, radarDotsBlock, noteBlock] = vm.descriptors;
 
   const widgets: Record<WidgetKey, React.ReactNode> = {
     kpis: (
@@ -285,14 +273,17 @@ export default function DashboardPage() {
               />
             ) : null}
             <div className="relative z-10 space-y-5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-2 min-w-0 flex-1">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                <div className="space-y-2.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="text-xs font-medium text-[var(--ea-ink-secondary)]">{vm.greetingTitle}</p>
                     <BlockRenderer descriptor={accountHover} />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="ea-eyebrow text-[var(--ea-primary-text)]">{vm.t("dashboard.heroNetWorth")}</span>
+                    <span className="ea-eyebrow inline-flex items-center gap-1.5 text-[var(--ea-primary-text)]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--ea-gold)]" aria-hidden="true" />
+                      {vm.t("dashboard.heroNetWorth")}
+                    </span>
                     <Badge tone={vm.nwSem.tone} title={vm.nwSem.title}>
                       {vm.summary.deltas.netWorthPct >= 0 ? "+" : ""}
                       {vm.summary.deltas.netWorthPct}% {vm.t("dashboard.heroDeltaHint")}
@@ -301,7 +292,7 @@ export default function DashboardPage() {
                   <AnimatedCounter
                     value={vm.summary.netWorth}
                     currency={vm.activeCurrency}
-                    className="font-heading text-[length:calc(var(--text-title)*1.25)] leading-[1.08] font-bold tracking-[-0.03em] text-[var(--ea-ink)] block"
+                    className="font-heading text-[length:calc(var(--text-title)*1.32)] leading-[1.06] font-bold tracking-[-0.03em] text-[var(--ea-ink)] block"
                   />
                   <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] tabular-nums">
                     {vm.summary.accounts.length} {vm.t("dashboard.heroAccountsLabel")} · {vm.t("dashboard.kpiLiquid")}:{" "}
@@ -312,9 +303,9 @@ export default function DashboardPage() {
                   </p>
                 </div>
 
-                <div className="flex sm:flex-col items-baseline sm:items-end justify-between gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--ea-divider)] sm:text-right">
+                <div className="flex sm:flex-row lg:flex-col items-center sm:items-end justify-between gap-3 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-[var(--ea-divider)] lg:text-right">
                   <div>
-                    <span className="ea-eyebrow text-[var(--ea-ink-muted)] block">Savings Rate</span>
+                    <span className="ea-eyebrow text-[var(--ea-ink-muted)] block">Savings Velocity</span>
                     <AnimatedCounter
                       value={vm.summary.savingsRate}
                       decimals={1}
@@ -322,9 +313,17 @@ export default function DashboardPage() {
                       className="font-heading text-[length:var(--text-title)] font-bold tabular-nums text-[var(--ea-emerald-text)] block"
                     />
                   </div>
-                  <Link href="/networth" className="text-xs font-semibold text-[var(--ea-primary-text)] hover:underline whitespace-nowrap">
-                    Inspect balance sheet →
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" sheen onClick={() => vm.setQuickAddOpen(true)} leftIcon={<AppIcon name="add" size={16} />}>
+                      Quick Add
+                    </Button>
+                    <Link
+                      href="/networth"
+                      className="inline-flex h-10 items-center rounded-[var(--radius-control)] border border-[var(--ea-gold-border)] bg-[var(--ea-surface)]/80 px-3 text-xs font-semibold text-[var(--ea-primary-text)] hover:bg-[var(--ea-gold-soft)] transition-colors whitespace-nowrap"
+                    >
+                      Balance Sheet →
+                    </Link>
+                  </div>
                 </div>
               </div>
               <BlockRenderer descriptor={kpiGrid} />
@@ -336,12 +335,6 @@ export default function DashboardPage() {
           <StatCard compact label={vm.t("dashboard.kpiIncome")} value={vm.summary.monthlyIncome} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.incomePct)} deltaTone={vm.incSem.tone} deltaArrow={vm.incSem.arrow} deltaTitle={vm.incSem.title} iconTone="emerald" icon={<AppIcon name="trending_up" size={16} />} sparkline={vm.summary.sparklines.income} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.income.length)} sparklineTone="emerald" />
           <StatCard compact label={vm.t("dashboard.kpiExpense")} value={vm.summary.monthlyExpense} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.expensePct)} deltaTone={vm.expSem.tone} deltaArrow={vm.expSem.arrow} deltaTitle={vm.expSem.title} iconTone="rose" icon={<AppIcon name="credit_card" size={16} />} sparkline={vm.summary.sparklines.expense} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.expense.length)} sparklineTone="rose" />
           <StatCard compact label={vm.t("dashboard.kpiSavings")} value={vm.summary.netSavings} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.netSavingsPct)} deltaTone={vm.savSem.tone} deltaArrow={vm.savSem.arrow} deltaTitle={vm.savSem.title} iconTone={vm.savSem.tone === "rose" ? "rose" : vm.savSem.tone === "amber" ? "amber" : "primary"} icon={<AppIcon name="savings" size={16} />} sparkline={vm.summary.sparklines.netSavings} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.netSavings.length)} sparklineTone={vm.savSem.tone === "rose" ? "rose" : vm.savSem.tone === "amber" ? "amber" : "emerald"} />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-5"><BlockRenderer descriptor={gatherBlock} /></div>
-          <div className="lg:col-span-4"><BlockRenderer descriptor={measureBlock} /></div>
-          <div className="lg:col-span-3"><BlockRenderer descriptor={heroFigure} /></div>
         </div>
       </PageSection>
     ),
@@ -357,10 +350,6 @@ export default function DashboardPage() {
               </Suspense>
             </div>
           </Card>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <BlockRenderer descriptor={lineChartBlock} />
-            <BlockRenderer descriptor={areaGradBlock} />
-          </div>
           <Card tier="standard">
             <CardHeader title="Monthly Cash Flow" subtitle="Synchronized inflow vs outflow bar cadence" action={<Badge tone="emerald">{vm.activeCurrency}</Badge>} />
             <div className="mt-4">
@@ -438,10 +427,6 @@ export default function DashboardPage() {
             </div>
           </Card>
           <BlockRenderer descriptor={noteBlock} />
-          <div className="ea-surface rounded-[var(--ea-radius-lg)] p-4 flex items-center justify-between gap-3">
-            <span className="text-xs font-medium text-[var(--ea-ink-secondary)]">Test notification toast system</span>
-            <BlockRenderer descriptor={toastBlock} />
-          </div>
         </div>
         <IntelligenceHubCard activeCurrency={vm.activeCurrency} rates={vm.rates} growthInsights={vm.growthInsights} forecastLabel={vm.t("nav.forecast")} refreshLabel={vm.t("dashboard.refreshRates")} />
       </PageSection>
@@ -459,7 +444,7 @@ export default function DashboardPage() {
         {vm.summary.recentTransactions.length === 0 ? (
           <EmptyState illustration="transactions" icon={<MaterialIcon name="receipt_long" size={20} />} title="No transactions recorded" description="Log your first income or expense to populate analytics." actionLabel="Log First Entry" onAction={() => vm.setQuickAddOpen(true)} />
         ) : (
-          <div className="space-y-4 ea-cv-section">
+          <div className="ea-cv-section">
             <Table
               rows={vm.recentTxRows}
               getRowKey={(row) => row.id}
@@ -506,7 +491,6 @@ export default function DashboardPage() {
                 },
               ]}
             />
-            <BlockRenderer descriptor={rowsBlock} />
           </div>
         )}
       </PageSection>

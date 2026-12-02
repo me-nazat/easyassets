@@ -1,21 +1,24 @@
 /**
  * EasyAssets Semantic Design Tokens & Perceptual Categorical Palette.
+ * Tuned for White-Gold Atelier (Light) and Smoked Obsidian & 18K Gold (Dark).
  * All 10 categorical data tokens are curated in OKLCH, stay inside sRGB gamut,
- * and maintain >= 3:1 contrast against both light (#FFFFFF / #EEF2F8)
- * and dark (#10162A / #171F38) card surfaces.
+ * and maintain >= 3:1 contrast against both light (#FFFDF8 / #F2EBD9)
+ * and dark (#14120E / #1E1A14) card surfaces.
  */
 
 export const THEME_COLORS = {
-  dark: "#0A0E1B",
-  light: "#F6F8FB",
-  primary: "#136dec",
-  emerald: "#10b981",
-  amber: "#FFB800",
-  rose: "#FF2A5F",
+  dark: "#0A0907",
+  light: "#FAF6EC",
+  primary: "#966008",
+  gold: "#D4A43C",
+  emerald: "#0E9F72",
+  amber: "#D99B16",
+  rose: "#D92654",
 } as const;
 
 export const ACCOUNT_TAG_COLORS = {
   primary: THEME_COLORS.primary,
+  gold: THEME_COLORS.gold,
   emerald: THEME_COLORS.emerald,
   amber: THEME_COLORS.amber,
   rose: THEME_COLORS.rose,
@@ -35,30 +38,30 @@ export const CHART_SERIES_VARS = [
 ] as const;
 
 export const CHART_SERIES_OKLCH = [
-  "oklch(0.50 0.19 256)",
-  "oklch(0.52 0.11 218)",
-  "oklch(0.51 0.11 188)",
-  "oklch(0.51 0.14 158)",
-  "oklch(0.52 0.14 124)",
-  "oklch(0.53 0.13 74)",
-  "oklch(0.52 0.17 38)",
-  "oklch(0.51 0.20 12)",
-  "oklch(0.51 0.19 316)",
-  "oklch(0.50 0.18 280)",
+  "oklch(0.54 0.14 76)",
+  "oklch(0.51 0.13 218)",
+  "oklch(0.51 0.14 162)",
+  "oklch(0.50 0.16 254)",
+  "oklch(0.52 0.13 122)",
+  "oklch(0.53 0.15 48)",
+  "oklch(0.51 0.19 14)",
+  "oklch(0.51 0.18 318)",
+  "oklch(0.50 0.17 282)",
+  "oklch(0.52 0.11 190)",
 ] as const;
 
 /** Print-safe sRGB equivalents matching CHART_SERIES_OKLCH for server PDF vector rendering. */
 export const CHART_SERIES_PRINT_RGB: ReadonlyArray<readonly [number, number, number]> = [
-  [19, 109, 236],   // Chart 1: Electric Blue
-  [52, 134, 178],   // Chart 2: Cerulean
-  [20, 152, 148],   // Chart 3: Teal
-  [16, 163, 108],   // Chart 4: Emerald
-  [104, 158, 42],   // Chart 5: Olive Leaf
-  [184, 132, 18],   // Chart 6: Ochre Amber
-  [218, 102, 46],   // Chart 7: Terracotta
-  [218, 46, 92],    // Chart 8: Crimson Rose
-  [168, 66, 178],   // Chart 9: Orchid Plum
-  [112, 88, 212],   // Chart 10: Indigo
+  [168, 114, 18],   // Chart 1: Burnished Gold
+  [44, 134, 178],   // Chart 2: Imperial Cerulean
+  [16, 152, 110],   // Chart 3: Sovereign Jade
+  [48, 108, 212],   // Chart 4: Royal Cobalt
+  [104, 154, 42],   // Chart 5: Olive Leaf
+  [208, 106, 40],   // Chart 6: Copper Amber
+  [212, 46, 88],    // Chart 7: Velvet Crimson
+  [168, 66, 178],   // Chart 8: Orchid Plum
+  [112, 88, 212],   // Chart 9: Deep Indigo
+  [24, 148, 144],   // Chart 10: Byzantine Teal
 ];
 
 /**

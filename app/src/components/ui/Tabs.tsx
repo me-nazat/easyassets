@@ -97,7 +97,7 @@ export function Tabs<T extends string = string>({
                       }
                       : INSTANT_TRANSITION
                   }
-                  className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-border-strong)] shadow-[var(--shadow-soft)]"
+                  className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-gold-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),var(--shadow-soft)] dark:shadow-[inset_0_1px_0_rgba(232,193,102,0.14),var(--shadow-soft)]"
                 />
               ) : null}
               {item.icon ? <span className="relative z-10 flex items-center">{item.icon}</span> : null}
@@ -107,7 +107,7 @@ export function Tabs<T extends string = string>({
                   className={cn(
                     "relative z-10 rounded-[var(--radius-pill)] px-1.5 py-0.5 text-[10px] tabular-nums border",
                     active
-                      ? "bg-primary/10 text-[var(--ea-primary-text)] border-primary/25"
+                      ? "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] border-[var(--ea-gold-border)]"
                       : "bg-[var(--ea-surface-2)] text-[var(--ea-ink-muted)] border-[var(--ea-border)]"
                   )}
                 >

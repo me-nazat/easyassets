@@ -382,8 +382,8 @@ export function CommandPalette({
                             {selected ? (
                               <motion.span
                                 layoutId={enabled ? "cmd-active-pill" : undefined}
-                                transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                                className="absolute inset-0 rounded-[var(--radius-control)] bg-primary/12 border border-primary/25"
+                                transition={enabled ? SPRINGS.liquid : INSTANT_TRANSITION}
+                                className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-gold-soft)] border border-[var(--ea-gold-border)]"
                               />
                             ) : null}
                             <div className="relative z-10 flex items-center gap-2.5 min-w-0">

@@ -11,7 +11,7 @@ export default function AppTemplate({ children }: { children: ReactNode }) {
   const routeKey = `route:${pathname}`;
   const { enabled, skipEntrance, variants } = useMotionSafe({
     frequencyKey: routeKey,
-    threshold: 3,
+    threshold: 12,
   });
 
   useEffect(() => {

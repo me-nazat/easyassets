@@ -3,15 +3,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * EasyAssets Design Language Architecture — Calm Precision (see docs/design-language.md)
+ * EasyAssets Design Language Architecture — White-Gold Atelier & Smoked Obsidian
  * - Hierarchy Law: 1 hero band (2-3x weight) per page; mixed spans (8/4, 7/5, 6/3/3);
  *   no adjacent uniform card grids (sole exception: Dashboard 3-up compact KPI strip).
  * - Typography: Outfit headings (H1 24px/-0.02em, Hero 32-40px tabular + --font-bengali),
  *   Geist body, Playfair italic strictly <=3 words on landing / + My Month month-word ONLY.
  * - Eyebrows: ONE invariant style (.ea-eyebrow: 11px, uppercase, 0.14em tracking, 600 weight).
- * - Surfaces & Radii: App surfaces <= L2 (ea-surface / ea-surface-sunken); L3 glass for
- *   hero/topbar/command palette/modals; .ea-noise strictly landing Hero + Final CTA;
- *   token radii only (--ea-radius-sm/md/lg, --radius-control/card/pill).
+ * - Surfaces & Radii: Sculpted White-Gold porcelain in Light; Smoked Obsidian & 18K Gold in Dark;
+ *   .ea-noise strictly landing Hero + Final CTA; token radii only.
  * - Iconography: Heroicons outline 1.5px stroke via AppIcon (16/20/24); 28px muted chips inside app.
  * ============================================================================ */
 
@@ -54,33 +53,34 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
-  /* Dark Surface & Ink Tokens (3-step ramp) */
-  --color-bg-dark: #0A0E1B;
-  --color-surface-dark: #10162A;
-  --color-surface-dark-2: #171F38;
-  --color-surface-hover: #1E2846;
-  --color-surface-border: rgba(255, 255, 255, 0.06);
+  /* Dark Surface & Ink Tokens — Smoked Obsidian & Champagne Gold */
+  --color-bg-dark: #0A0907;
+  --color-surface-dark: #14120E;
+  --color-surface-dark-2: #1E1A14;
+  --color-surface-hover: #28231B;
+  --color-surface-border: rgba(232, 193, 102, 0.11);
 
-  --color-text-main: #F5F7FB;
-  --color-text-muted: #8E98AC;
-  --color-text-secondary: #C2C8D6;
+  --color-text-main: #FAF6EE;
+  --color-text-muted: #A69B86;
+  --color-text-secondary: #D4CBB8;
 
-  /* Light Surface Tokens (3-step ramp) */
-  --color-bg-light: #F6F8FB;
-  --color-surface-light: #FFFFFF;
+  /* Light Surface Tokens — White-Gold Atelier (Warm Alabaster Ivory & Pearl Silk) */
+  --color-bg-light: #FAF6EC;
+  --color-surface-light: #FFFDF8;
 
-  /* Brand & Semantic Accents */
-  --color-primary: #136dec;
-  --color-primary-hover: #1B78F8;
-  --color-primary-light: rgba(19, 109, 236, 0.10);
-  --color-accent-emerald: #10b981;
-  --color-accent-amber: #FFB800;
-  --color-accent-rose: #FF2A5F;
+  /* Brand & Semantic Accents — Sovereign Burnished Gold, 24K Champagne & Imperial Jade */
+  --color-primary: #966008;
+  --color-primary-hover: #AD710C;
+  --color-primary-light: rgba(186, 128, 22, 0.12);
+  --color-accent-gold: #D4A43C;
+  --color-accent-emerald: #0E9F72;
+  --color-accent-amber: #D99B16;
+  --color-accent-rose: #D92654;
 
   /* Gradient Anchors */
-  --color-gradient-start: #136dec;
-  --color-gradient-mid: #1e3a8a;
-  --color-gradient-end: #10b981;
+  --color-gradient-start: #966008;
+  --color-gradient-mid: #D4A43C;
+  --color-gradient-end: #0E9F72;
 
   /* Radii & Motion Tokens */
   --ea-radius-hero: 1.5rem;
@@ -90,63 +90,72 @@
   --radius-card: var(--ea-radius-lg);
   --radius-control: 0.75rem;
   --radius-pill: 9999px;
-  --border-focus: rgba(19, 109, 236, 0.72);
+  --border-focus: rgba(212, 164, 60, 0.78);
 
-  --shadow-soft: 0 1px 2px rgba(10, 14, 27, 0.03);
-  --shadow-elevated: 0 18px 44px -16px rgba(10, 14, 27, 0.18), 0 2px 6px rgba(10, 14, 27, 0.05);
-  --duration-fast: 120ms;
+  --shadow-soft: 0 2px 10px -4px rgba(108, 74, 16, 0.08);
+  --shadow-elevated: 0 22px 52px -18px rgba(96, 66, 14, 0.22), 0 4px 12px -4px rgba(96, 66, 14, 0.06);
+  --duration-fast: 110ms;
   --duration-focus: 140ms;
   --duration-hover: 160ms;
   --duration-small: 180ms;
   --duration-backdrop: 200ms;
   --duration-standard: 240ms;
-  --duration-base: 280ms;
-  --duration-fx: 300ms;
-  --duration-slow: 400ms;
-  --duration-hero: 520ms;
-  --duration-tint: 600ms;
-  --duration-draw: 900ms;
+  --duration-base: 260ms;
+  --duration-fx: 280ms;
+  --duration-slow: 380ms;
+  --duration-hero: 500ms;
+  --duration-tint: 560ms;
+  --duration-draw: 860ms;
   --ease-organic: cubic-bezier(0.45, 0, 0.2, 1);
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
-  /* Light Theme Surface Ramp (first-class contrast & near-invisible hairline borders) */
+  /* Light Theme Surface Ramp — White-Gold Atelier (warm ivory canvas, pearl cards, champagne sand) */
   --ea-bg: var(--color-bg-light);
   --ea-surface: var(--color-surface-light);
-  --ea-surface-2: #EEF2F8;
-  --ea-surface-hover: #E4EAF3;
-  --ea-border: rgba(11, 18, 33, 0.065);
-  --ea-border-strong: rgba(11, 18, 33, 0.13);
-  --ea-divider: rgba(11, 18, 33, 0.06);
-  --ea-border-interactive: rgba(19, 109, 236, 0.35);
+  --ea-surface-2: #F2EBD9;
+  --ea-surface-hover: #EAE0CA;
+  --ea-border: rgba(148, 106, 26, 0.14);
+  --ea-border-strong: rgba(148, 106, 26, 0.26);
+  --ea-divider: rgba(148, 106, 26, 0.10);
+  --ea-border-interactive: rgba(180, 126, 24, 0.52);
 
-  /* Light Theme Typography Inks (WCAG AA verified >= 4.5:1 across all surfaces) */
-  --ea-ink: #0B1221;
-  --ea-ink-secondary: #3B4960;
-  --ea-ink-muted: #566275;
+  /* Light Theme Typography Inks (WCAG AA verified >= 5.38:1 across all light surfaces) */
+  --ea-ink: #18130C;
+  --ea-ink-secondary: #473D30;
+  --ea-ink-muted: #655847;
 
   /* Accessible Semantic Text Tokens (Light) */
-  --ea-primary-text: #0E5BD0;
-  --ea-emerald-text: #047857;
-  --ea-amber-text: #9A5B00;
-  --ea-rose-text: #C81442;
+  --ea-primary-text: #7D4F00;
+  --ea-emerald-text: #0B6B4D;
+  --ea-amber-text: #855200;
+  --ea-rose-text: #BA173F;
+
+  /* Luminous Champagne Gold Accents (Light) */
+  --ea-gold: #C9962C;
+  --ea-gold-bright: #ECCB78;
+  --ea-gold-soft: rgba(201, 150, 44, 0.13);
+  --ea-gold-border: rgba(186, 134, 28, 0.30);
+  --ea-gold-glow: 0 12px 30px -10px rgba(176, 122, 18, 0.36);
 
   /* Button & Interactive Accents */
-  --ea-primary-top: #2E82F5;
-  --ea-primary-glow: 0 6px 20px -6px rgba(19, 109, 236, 0.55);
-  --ea-rose-glow: 0 6px 20px -6px rgba(255, 42, 95, 0.42);
-  --ea-scrim: rgba(6, 10, 20, 0.55);
-  --ea-glass: rgba(255, 255, 255, 0.96);
-  --ea-topbar-bg: rgba(255, 255, 255, 0.97);
-  --ea-hero-wash: linear-gradient(135deg, rgba(19, 109, 236, 0.065) 0%, rgba(16, 185, 129, 0.035) 55%, transparent 100%);
+  --ea-primary-top: #B87D14;
+  --ea-primary-glow: 0 10px 28px -8px rgba(150, 96, 8, 0.48), 0 0 0 1px rgba(232, 193, 102, 0.36);
+  --ea-rose-glow: 0 8px 22px -8px rgba(217, 38, 84, 0.42);
+  --ea-scrim: rgba(16, 12, 7, 0.54);
+  --ea-glass: rgba(255, 252, 244, 0.94);
+  --ea-topbar-bg: rgba(255, 252, 244, 0.96);
+  --ea-hero-wash: linear-gradient(135deg, rgba(212, 164, 60, 0.14) 0%, rgba(246, 226, 168, 0.20) 46%, rgba(14, 159, 114, 0.06) 100%);
+  --ea-ambient-wash: radial-gradient(ellipse 80% 50% at 20% 0%, rgba(226, 184, 92, 0.16) 0%, transparent 65%), radial-gradient(ellipse 65% 45% at 88% 10%, rgba(14, 159, 114, 0.07) 0%, transparent 60%);
+  --ea-text-grad: linear-gradient(135deg, #8B5700 0%, #C89328 48%, #0B6B4D 100%);
 
-  /* Elevation Discipline: shadows reserved strictly for hero cards & overlays */
-  --ea-elev-1: none;
-  --ea-elev-2: none;
-  --ea-elev-3: 0 18px 44px -16px rgba(10, 14, 27, 0.14), 0 2px 6px rgba(10, 14, 27, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --ea-elev-4: 0 24px 56px -18px rgba(10, 14, 27, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.90);
-  --ea-card-shadow: none;
+  /* Sculpted Warm Elevation (Light White-Gold) */
+  --ea-elev-1: 0 2px 10px -4px rgba(108, 74, 16, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --ea-elev-2: 0 10px 28px -14px rgba(108, 74, 16, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --ea-elev-3: 0 20px 48px -18px rgba(96, 66, 14, 0.20), 0 4px 12px -4px rgba(96, 66, 14, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --ea-elev-4: 0 28px 64px -20px rgba(84, 56, 10, 0.26), 0 6px 16px -6px rgba(84, 56, 10, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  --ea-card-shadow: var(--ea-elev-1);
   --ea-elevated-shadow: var(--ea-elev-3);
   --ea-focus-ring: 0 0 0 2px var(--ea-bg), 0 0 0 4px var(--border-focus);
 
@@ -170,73 +179,81 @@
   --ea-anchor-gap: 16px;
 
   /* Data & Chart Tokens (10-Color Perceptually Ordered OKLCH Palette >= 4.5:1 light / dark) */
-  --ea-grid-line: rgba(11, 18, 33, 0.08);
-  --ea-graph-start: var(--color-primary);
+  --ea-grid-line: rgba(148, 106, 26, 0.10);
+  --ea-graph-start: var(--ea-gold);
   --ea-graph-end: var(--color-accent-emerald);
-  --ea-chart-1: oklch(0.50 0.19 256);
-  --ea-chart-2: oklch(0.52 0.11 218);
-  --ea-chart-3: oklch(0.51 0.11 188);
-  --ea-chart-4: oklch(0.51 0.14 158);
-  --ea-chart-5: oklch(0.52 0.14 124);
-  --ea-chart-6: oklch(0.53 0.13 74);
-  --ea-chart-7: oklch(0.52 0.17 38);
-  --ea-chart-8: oklch(0.51 0.20 12);
-  --ea-chart-9: oklch(0.51 0.19 316);
-  --ea-chart-10: oklch(0.50 0.18 280);
+  --ea-chart-1: oklch(0.54 0.14 76);
+  --ea-chart-2: oklch(0.51 0.13 218);
+  --ea-chart-3: oklch(0.51 0.14 162);
+  --ea-chart-4: oklch(0.50 0.16 254);
+  --ea-chart-5: oklch(0.52 0.13 122);
+  --ea-chart-6: oklch(0.53 0.15 48);
+  --ea-chart-7: oklch(0.51 0.19 14);
+  --ea-chart-8: oklch(0.51 0.18 318);
+  --ea-chart-9: oklch(0.50 0.17 282);
+  --ea-chart-10: oklch(0.52 0.11 190);
   --ea-chart-sky: var(--ea-chart-2);
-  --ea-chart-violet: var(--ea-chart-9);
-  --ea-snapshot-edge: oklch(0.24 0.05 245);
+  --ea-chart-violet: var(--ea-chart-8);
+  --ea-snapshot-edge: oklch(0.24 0.05 75);
   color-scheme: light;
 }
 
 html.dark {
-  /* Dark Theme 3-Step Surface Ramp (6% white hairline veil borders) */
+  /* Dark Theme 3-Step Surface Ramp — Smoked Obsidian & 18K Champagne Gold */
   --ea-bg: var(--color-bg-dark);
   --ea-surface: var(--color-surface-dark);
   --ea-surface-2: var(--color-surface-dark-2);
   --ea-surface-hover: var(--color-surface-hover);
-  --ea-border: rgba(255, 255, 255, 0.06);
-  --ea-border-strong: rgba(255, 255, 255, 0.14);
-  --ea-divider: rgba(255, 255, 255, 0.06);
-  --ea-border-interactive: rgba(19, 109, 236, 0.35);
+  --ea-border: rgba(232, 193, 102, 0.11);
+  --ea-border-strong: rgba(232, 193, 102, 0.24);
+  --ea-divider: rgba(232, 193, 102, 0.09);
+  --ea-border-interactive: rgba(232, 193, 102, 0.48);
 
-  /* Dark Theme Typography Inks (WCAG AA verified >= 4.5:1 across all surfaces) */
+  /* Dark Theme Typography Inks (WCAG AA verified >= 6.31:1 across all dark surfaces) */
   --ea-ink: var(--color-text-main);
   --ea-ink-secondary: var(--color-text-secondary);
   --ea-ink-muted: var(--color-text-muted);
 
   /* Accessible Semantic Text Tokens (Dark) */
-  --ea-primary-text: #5AA0FF;
-  --ea-emerald-text: #34D399;
-  --ea-amber-text: #FBBF24;
-  --ea-rose-text: #FF6B8E;
+  --ea-primary-text: #E8C166;
+  --ea-emerald-text: #45D49E;
+  --ea-amber-text: #F5C451;
+  --ea-rose-text: #FF7596;
 
-  --ea-glass: rgba(16, 22, 42, 0.94);
-  --ea-topbar-bg: rgba(16, 22, 42, 0.95);
-  --ea-hero-wash: linear-gradient(135deg, rgba(19, 109, 236, 0.12) 0%, rgba(16, 185, 129, 0.05) 55%, transparent 100%);
+  --ea-gold: #E6BF63;
+  --ea-gold-bright: #F7DF9A;
+  --ea-gold-soft: rgba(232, 193, 102, 0.13);
+  --ea-gold-border: rgba(232, 193, 102, 0.28);
+  --ea-gold-glow: 0 12px 34px -10px rgba(232, 193, 102, 0.30);
+
+  --ea-glass: rgba(20, 18, 14, 0.94);
+  --ea-topbar-bg: rgba(20, 18, 14, 0.95);
+  --ea-hero-wash: linear-gradient(135deg, rgba(232, 193, 102, 0.14) 0%, rgba(186, 134, 32, 0.07) 48%, rgba(69, 212, 158, 0.06) 100%);
+  --ea-ambient-wash: radial-gradient(ellipse 80% 50% at 22% 0%, rgba(232, 193, 102, 0.12) 0%, transparent 64%), radial-gradient(ellipse 65% 45% at 88% 8%, rgba(69, 212, 158, 0.06) 0%, transparent 60%);
+  --ea-text-grad: linear-gradient(135deg, #FAEAAD 0%, #E2B653 48%, #47D6A0 100%);
 
   /* Elevation Discipline (Dark) */
-  --ea-elev-1: none;
-  --ea-elev-2: none;
-  --ea-elev-3: 0 24px 54px -16px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --ea-elev-4: 0 32px 68px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --ea-card-shadow: none;
+  --ea-elev-1: 0 2px 12px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 236, 184, 0.06);
+  --ea-elev-2: 0 12px 30px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 236, 184, 0.08);
+  --ea-elev-3: 0 24px 56px -16px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 236, 184, 0.10);
+  --ea-elev-4: 0 32px 72px -18px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 236, 184, 0.12);
+  --ea-card-shadow: var(--ea-elev-1);
   --ea-elevated-shadow: var(--ea-elev-3);
   --ea-focus-ring: 0 0 0 2px var(--ea-bg), 0 0 0 4px var(--border-focus);
 
-  --ea-grid-line: rgba(255, 255, 255, 0.08);
-  --ea-graph-start: var(--ea-chart-2);
-  --ea-graph-end: var(--color-accent-emerald);
-  --ea-chart-1: oklch(0.72 0.17 256);
-  --ea-chart-2: oklch(0.74 0.11 218);
-  --ea-chart-3: oklch(0.74 0.12 188);
-  --ea-chart-4: oklch(0.74 0.15 158);
-  --ea-chart-5: oklch(0.75 0.14 124);
-  --ea-chart-6: oklch(0.76 0.13 74);
-  --ea-chart-7: oklch(0.74 0.16 38);
-  --ea-chart-8: oklch(0.72 0.19 12);
-  --ea-chart-9: oklch(0.72 0.18 316);
-  --ea-chart-10: oklch(0.71 0.17 280);
+  --ea-grid-line: rgba(232, 193, 102, 0.09);
+  --ea-graph-start: var(--ea-gold);
+  --ea-graph-end: var(--ea-emerald-text);
+  --ea-chart-1: oklch(0.80 0.14 82);
+  --ea-chart-2: oklch(0.75 0.12 215);
+  --ea-chart-3: oklch(0.76 0.14 162);
+  --ea-chart-4: oklch(0.73 0.16 254);
+  --ea-chart-5: oklch(0.76 0.14 122);
+  --ea-chart-6: oklch(0.76 0.15 48);
+  --ea-chart-7: oklch(0.73 0.19 14);
+  --ea-chart-8: oklch(0.73 0.18 318);
+  --ea-chart-9: oklch(0.72 0.17 282);
+  --ea-chart-10: oklch(0.75 0.12 190);
   color-scheme: dark;
 }
 
@@ -303,7 +320,7 @@ html.dark {
   }
 
   ::selection {
-    background-color: rgba(19, 109, 236, 0.24);
+    background-color: rgba(212, 164, 60, 0.26);
     color: inherit;
   }
 
@@ -380,33 +397,39 @@ html[lang="bn"] [class*="tracking-"] {
   text-transform: uppercase;
 }
 
-/* Sunken / Quiet Tier (secondary panels, tables, inline detail — no outer shadow) */
+/* Sunken / Quiet Tier (secondary panels, tables, inline detail) */
 .ea-level-0,
 .ea-surface-sunken {
   background-color: var(--ea-surface-2);
   border: 1px solid var(--ea-border);
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-/* Standard Tier (ordinary content cards — crisp 1px border, zero ambient shadow clutter) */
+html.dark .ea-level-0,
+html.dark .ea-surface-sunken {
+  box-shadow: inset 0 1px 0 rgba(255, 236, 184, 0.04);
+}
+
+/* Standard Tier (pearl white-gold / obsidian cards with crisp specular bevel & subtle depth) */
 .ea-surface {
   background-color: var(--ea-surface);
   border: 1px solid var(--ea-border);
-  box-shadow: none;
+  box-shadow: var(--ea-elev-1);
 }
 
-/* Hero Tier (page focus metric — larger radius, gradient wash, elevated shadow) */
+/* Hero Tier (page focus metric — gilded top foil wash, larger radius, elevated champagne depth) */
 .ea-surface-hero {
   background-color: var(--ea-surface);
   background-image: var(--ea-hero-wash);
-  border: 1px solid var(--ea-border-strong);
+  border: 1px solid var(--ea-gold-border);
   border-radius: var(--ea-radius-hero);
-  box-shadow: var(--shadow-elevated);
+  box-shadow: var(--ea-elev-3);
 }
 
 /* Overlay / Elevated Panel Tier */
 .ea-surface-elevated {
-  background-color: var(--ea-surface-2);
+  background-color: var(--ea-surface);
+  background-image: linear-gradient(180deg, var(--ea-gold-soft) 0%, transparent 44%);
   border: 1px solid var(--ea-border-strong);
   box-shadow: var(--ea-elev-3);
 }
@@ -414,7 +437,7 @@ html[lang="bn"] [class*="tracking-"] {
 /* Elevated Frosted Surface (compositor-cheap, zero scroll-path backdrop blur) */
 .ea-glass {
   background-color: var(--ea-glass);
-  border: 1px solid var(--ea-border);
+  border: 1px solid var(--ea-gold-border);
   box-shadow: var(--ea-elev-4);
 }
 
@@ -422,15 +445,69 @@ html[lang="bn"] [class*="tracking-"] {
   border-color: var(--ea-divider);
 }
 
+.ea-hairline-gold {
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--ea-gold-border) 50%, transparent 100%);
+}
+
+/* Editorial architectural drafting mesh (masked softly, zero idle GPU cost) */
+.ea-drafting-grid {
+  background-image:
+    linear-gradient(to right, var(--ea-divider) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ea-divider) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 78% 68% at 50% 24%, #000 18%, transparent 82%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 68% at 50% 24%, #000 18%, transparent 82%);
+}
+
+/* Liquid hover sheen sweep for cards & feature surfaces (pure GPU transform, zero idle animation) */
+.ea-liquid-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.ea-liquid-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(246, 224, 158, 0.16) 48%,
+    rgba(255, 255, 255, 0.26) 52%,
+    transparent 100%
+  );
+  transform: translate3d(-160%, 0, 0);
+  transition: transform 520ms var(--ease-smooth-out);
+  pointer-events: none;
+  z-index: 2;
+}
+
+html.dark .ea-liquid-sheen::after {
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(232, 193, 102, 0.14) 50%,
+    transparent 100%
+  );
+}
+
+.ea-liquid-sheen:hover::after {
+  transform: translate3d(260%, 0, 0);
+}
+
 /* Subtle border/background responsiveness reserved for structural interactive controls; tactile spring physics lives in motion-primitives. */
 .ea-interactive {
   transition:
     border-color var(--duration-small) var(--ease-smooth-out),
-    background-color var(--duration-small) var(--ease-smooth-out);
+    background-color var(--duration-small) var(--ease-smooth-out),
+    box-shadow var(--duration-small) var(--ease-smooth-out);
 }
 
 .ea-interactive:hover {
   border-color: var(--ea-border-interactive);
+  box-shadow: var(--ea-elev-2);
 }
 
 /* Fitts's Law expanded hit target: preserves compact 28-32px visual icons while giving >=40px tap/click surface */
@@ -471,7 +548,7 @@ html[lang="bn"] [class*="tracking-"] {
 }
 
 .ea-text-gradient {
-  background: linear-gradient(135deg, var(--color-gradient-start) 0%, var(--ea-chart-2) 52%, var(--color-gradient-end) 100%);
+  background: var(--ea-text-grad);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

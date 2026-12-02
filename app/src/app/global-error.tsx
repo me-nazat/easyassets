@@ -15,22 +15,22 @@ export default function RootGlobalError({
 
   return (
     <html lang="en">
-      <body className="min-h-dvh flex items-center justify-center bg-[#f4f7fb] text-[#0b1120] p-6 antialiased">
-        <div className="max-w-md w-full rounded-[16px] border border-[#dce3ee] bg-white p-8 text-center shadow-sm space-y-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#be123c]">
+      <body className="min-h-dvh flex items-center justify-center bg-[#FAF6EC] text-[#18130C] p-6 antialiased">
+        <div className="max-w-md w-full rounded-[16px] border border-[#D4A43C]/40 bg-[#FFFDF8] p-8 text-center shadow-sm space-y-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#BA173F]">
             Session Protected · Recovery Mode
           </p>
           <h1 className="text-xl font-bold tracking-tight">
             EasyAssets encountered an unexpected error
           </h1>
-          <p className="text-sm text-[#475569]">
+          <p className="text-sm text-[#473D30]">
             Your encrypted ledger and account balances are safe. Reload the application to continue.
           </p>
           <div className="flex justify-center gap-3 pt-2">
             <button
               type="button"
               onClick={reset}
-              className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[#136dec] px-5 text-sm font-semibold text-white hover:brightness-110 cursor-pointer"
+              className="inline-flex h-10 items-center justify-center rounded-[10px] bg-[#966008] px-5 text-sm font-semibold text-white hover:brightness-110 cursor-pointer"
             >
               Reload Application
             </button>

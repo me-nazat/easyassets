@@ -180,13 +180,13 @@ export function PricingSection({
                 padding="md"
                 className={cn(
                   "flex w-full flex-col justify-between gap-[var(--space-6)] transition-colors duration-[var(--duration-hover)]",
-                  tier.highlighted && "ring-1 ring-primary/25 border-primary/40 shadow-[var(--ea-elev-2)]"
+                  tier.highlighted && "ring-1 ring-[var(--ea-gold-border)] border-[var(--ea-gold)]/55 shadow-[var(--ea-elev-3)]"
                 )}
               >
                 {tier.highlighted ? (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-6 top-0 h-[3px] rounded-b-full bg-primary"
+                    className="pointer-events-none absolute inset-x-6 top-0 h-[3px] rounded-b-full bg-gradient-to-r from-[var(--color-primary)] via-[var(--ea-gold-bright)] to-[var(--color-primary)]"
                   />
                 ) : null}
                 <div className="space-y-4">

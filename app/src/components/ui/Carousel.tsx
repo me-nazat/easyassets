@@ -28,7 +28,7 @@ export function Carousel({
 
   return (
     <div className={cn("space-y-3", className)}>
-      <div className="relative overflow-hidden rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
+      <div className="relative overflow-hidden rounded-[var(--ea-radius-lg)] border border-[var(--ea-gold-border)] bg-[var(--ea-surface)] p-4 shadow-[var(--ea-elev-1)] ea-liquid-sheen">
         <AnimatePresence mode="popLayout" custom={dir} initial={false}>
           <motion.div
             key={slides[safeIndex].id}

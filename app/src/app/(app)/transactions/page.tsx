@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { lazy, Suspense, useRef } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { TX_CATEGORIES, useTransactionsPage } from "@/hooks/useTransactionsPage";
@@ -11,16 +11,23 @@ import { cn } from "@/lib/utils";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
-import { QuickAddModal } from "@/components/layout/QuickAddModal";
 import { Badge } from "@/components/ui/Badge";
-import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
-import { Modal } from "@/components/ui/Modal";
 import { RubberBandScroll } from "@/components/ui/motion-primitives";
+
+const QuickAddModal = lazy(() =>
+  import("@/components/layout/QuickAddModal").then((m) => ({ default: m.QuickAddModal }))
+);
+const BottomSheet = lazy(() =>
+  import("@/components/ui/BottomSheet").then((m) => ({ default: m.BottomSheet }))
+);
+const Modal = lazy(() =>
+  import("@/components/ui/Modal").then((m) => ({ default: m.Modal }))
+);
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { PrivacyAmount } from "@/components/ui/PrivacyAmount";
@@ -474,34 +481,42 @@ export default function TransactionsPage() {
         ) : null}
       </AnimatePresence>
 
-      <QuickAddModal open={vm.quickAddOpen} onClose={() => vm.setQuickAddOpen(false)} onCreated={() => vm.mutate()} />
+      <Suspense fallback={null}>
+        {vm.quickAddOpen ? (
+          <QuickAddModal open={vm.quickAddOpen} onClose={() => vm.setQuickAddOpen(false)} onCreated={() => vm.mutate()} />
+        ) : null}
 
-      <BottomSheet open={Boolean(vm.editTarget)} onClose={() => vm.setEditTarget(null)} title="Edit Ledger Entry" subtitle={vm.editTarget ? `${vm.editTarget.category} · ${vm.editTarget.date}` : undefined}>
-        <form onSubmit={vm.handleSaveEdit} className="space-y-4">
-          <SegmentedControl layoutId="tx-edit-type" value={vm.editType} onChange={vm.setEditType} options={[{ value: "expense", label: "Expense" }, { value: "earning", label: "Earning" }, { value: "transfer", label: "Transfer" }]} />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input label="Amount" type="number" step="0.01" min="0.01" required value={vm.editAmount} onChange={(e) => vm.setEditAmount(e.target.value)} />
-            <Select label="Currency" value={vm.editCurrency} onChange={(e) => vm.setEditCurrency(e.target.value)} options={SUPPORTED_CURRENCIES.map((c) => ({ value: c, label: c }))} />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Select label="Category" value={vm.editCategory} onChange={(e) => vm.setEditCategory(e.target.value)} options={TX_CATEGORIES.map((c) => ({ value: c, label: c }))} />
-            <Input label="Date" type="date" required value={vm.editDate} onChange={(e) => vm.setEditDate(e.target.value)} />
-          </div>
-          <Input label="Description" value={vm.editDescription} onChange={(e) => vm.setEditDescription(e.target.value)} />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => vm.setEditTarget(null)}>Cancel</Button>
-            <Button type="submit" loading={vm.editSaving} sheen>Save Changes</Button>
-          </div>
-        </form>
-      </BottomSheet>
+        {vm.editTarget ? (
+          <BottomSheet open={Boolean(vm.editTarget)} onClose={() => vm.setEditTarget(null)} title="Edit Ledger Entry" subtitle={vm.editTarget ? `${vm.editTarget.category} · ${vm.editTarget.date}` : undefined}>
+            <form onSubmit={vm.handleSaveEdit} className="space-y-4">
+              <SegmentedControl layoutId="tx-edit-type" value={vm.editType} onChange={vm.setEditType} options={[{ value: "expense", label: "Expense" }, { value: "earning", label: "Earning" }, { value: "transfer", label: "Transfer" }]} />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input label="Amount" type="number" step="0.01" min="0.01" required value={vm.editAmount} onChange={(e) => vm.setEditAmount(e.target.value)} />
+                <Select label="Currency" value={vm.editCurrency} onChange={(e) => vm.setEditCurrency(e.target.value)} options={SUPPORTED_CURRENCIES.map((c) => ({ value: c, label: c }))} />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Select label="Category" value={vm.editCategory} onChange={(e) => vm.setEditCategory(e.target.value)} options={TX_CATEGORIES.map((c) => ({ value: c, label: c }))} />
+                <Input label="Date" type="date" required value={vm.editDate} onChange={(e) => vm.setEditDate(e.target.value)} />
+              </div>
+              <Input label="Description" value={vm.editDescription} onChange={(e) => vm.setEditDescription(e.target.value)} />
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="ghost" onClick={() => vm.setEditTarget(null)}>Cancel</Button>
+                <Button type="submit" loading={vm.editSaving} sheen>Save Changes</Button>
+              </div>
+            </form>
+          </BottomSheet>
+        ) : null}
 
-      <Modal open={vm.scanOpen} onClose={() => vm.setScanOpen(false)} title="Smart Receipt Scanner" description={`Upload or photograph a receipt to extract an editable ${formatCurrency(0, vm.currency).slice(0, 1)} entry via Gemini Vision.`}>
-        <div className="space-y-4">
-          <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" disabled={vm.scanning} onChange={(e) => void vm.handleReceiptFile(e.target.files?.[0])} className="block w-full text-sm text-[var(--ea-ink-secondary)] file:mr-4 file:rounded-[var(--radius-control)] file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white cursor-pointer" />
-          {vm.scanning ? <p className="text-xs text-[var(--ea-primary-text)] font-medium">Extracting merchant, total, currency, and date with Gemini Vision...</p> : null}
-          {vm.scanNotice ? <p className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs text-[var(--ea-ink-secondary)]">{vm.scanNotice}</p> : null}
-        </div>
-      </Modal>
+        {vm.scanOpen ? (
+          <Modal open={vm.scanOpen} onClose={() => vm.setScanOpen(false)} title="Smart Receipt Scanner" description={`Upload or photograph a receipt to extract an editable ${formatCurrency(0, vm.currency).slice(0, 1)} entry via Gemini Vision.`}>
+            <div className="space-y-4">
+              <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" disabled={vm.scanning} onChange={(e) => void vm.handleReceiptFile(e.target.files?.[0])} className="block w-full text-sm text-[var(--ea-ink-secondary)] file:mr-4 file:rounded-[var(--radius-control)] file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white cursor-pointer" />
+              {vm.scanning ? <p className="text-xs text-[var(--ea-primary-text)] font-medium">Extracting merchant, total, currency, and date with Gemini Vision...</p> : null}
+              {vm.scanNotice ? <p className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs text-[var(--ea-ink-secondary)]">{vm.scanNotice}</p> : null}
+            </div>
+          </Modal>
+        ) : null}
+      </Suspense>
     </PageIntro>
   );
 }

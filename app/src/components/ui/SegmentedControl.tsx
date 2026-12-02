@@ -51,7 +51,7 @@ export function SegmentedControl<T extends string = string>({
       <div
         role="radiogroup"
         className={cn(
-          "inline-flex min-h-10 max-w-full flex-nowrap items-center overflow-x-auto rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-[3px] gap-0.5",
+          "inline-flex min-h-10 max-w-full flex-wrap items-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-[3px] gap-0.5",
           className
         )}
       >
@@ -69,7 +69,7 @@ export function SegmentedControl<T extends string = string>({
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
               onClick={() => onChange(opt.value)}
               className={cn(
-                "ea-focus-outline relative whitespace-nowrap inline-flex items-center justify-center rounded-[var(--ea-radius-sm)] px-3 h-8 text-xs font-semibold cursor-pointer transition-colors duration-[var(--duration-hover)] shrink-0",
+                "ea-focus-outline relative whitespace-nowrap inline-flex items-center justify-center rounded-[var(--ea-radius-sm)] px-2.5 sm:px-3 h-8 text-xs font-semibold cursor-pointer transition-colors duration-[var(--duration-hover)] shrink-0",
                 "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
                 selected
                   ? "text-white font-bold"
@@ -96,7 +96,7 @@ export function SegmentedControl<T extends string = string>({
                       }
                       : INSTANT_TRANSITION
                   }
-                  className="absolute inset-0 rounded-[var(--ea-radius-sm)] bg-primary border border-primary-hover shadow-[var(--shadow-soft)]"
+                  className="absolute inset-0 rounded-[var(--ea-radius-sm)] bg-[linear-gradient(180deg,var(--ea-primary-top),var(--color-primary))] border border-[var(--ea-gold-border)] shadow-[inset_0_1px_0_rgba(255,244,210,0.42),var(--ea-gold-glow)]"
                 />
               ) : null}
               <span className="relative z-10">{opt.label}</span>

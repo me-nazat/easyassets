@@ -53,7 +53,6 @@ import { cn } from "@/lib/utils";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
-import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import {
   ICON_BUTTON_TAP,
@@ -67,7 +66,13 @@ import {
 import { Tooltip } from "@/components/ui/Tooltip";
 import { RubberBandScroll } from "@/components/ui/motion-primitives";
 import { SmoothScroll } from "@/components/ui/SmoothScroll";
-import { PwaInstallPrompt } from "./PwaInstallPrompt";
+
+const BottomSheet = lazy(() =>
+  import("@/components/ui/BottomSheet").then((m) => ({ default: m.BottomSheet }))
+);
+const PwaInstallPrompt = lazy(() =>
+  import("./PwaInstallPrompt").then((m) => ({ default: m.PwaInstallPrompt }))
+);
 
 const CommandPalette = lazy(() =>
   import("@/components/ui/CommandPalette").then((m) => ({ default: m.CommandPalette }))
@@ -460,6 +465,33 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mainRef = useRef<HTMLElement>(null);
   const notifWrapRef = useRef<HTMLDivElement>(null);
   const avatarWrapRef = useRef<HTMLDivElement>(null);
+  const scrollBarRef = useRef<HTMLDivElement>(null);
+  const [pwaMounted, setPwaMounted] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPwaMounted(true), 1200);
+    let raf = 0;
+    const syncBar = () => {
+      raf = 0;
+      const bar = scrollBarRef.current;
+      if (!bar) return;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(syncBar);
+    };
+    syncBar();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [pathname]);
 
   const { data: notifData } = useSWR<{
     unreadCount: number;
@@ -531,11 +563,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <aside
           aria-label="Primary navigation"
           className={cn(
-            "hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:overflow-hidden lg:flex flex-col shrink-0 border-r border-[var(--ea-divider)] bg-[var(--ea-surface)]",
+            "hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:overflow-hidden lg:flex flex-col shrink-0 border-r border-[var(--ea-divider)] bg-[var(--ea-surface)] shadow-[var(--ea-elev-1)]",
             collapsed ? "w-[72px]" : "w-[260px]"
           )}
         >
-          <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--ea-divider)]">
+          <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--ea-divider)] bg-[linear-gradient(180deg,var(--ea-gold-soft)_0%,transparent_100%)]">
             <Link
               href="/dashboard"
               aria-label="EasyAssets Dashboard"
@@ -612,40 +644,47 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </motion.span>
                   </button>
 
-                  {groupSwitcherOpen ? (
-                    <div
-                      role="listbox"
-                      aria-label="Sidebar sections"
-                      className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-1 space-y-0.5"
-                    >
-                      {SIDEBAR_GROUPS.map((grp) => {
-                        const isSel = grp.groupKey === expandedGroupKey;
-                        return (
-                          <button
-                            key={grp.groupKey}
-                            type="button"
-                            role="option"
-                            aria-selected={isSel}
-                            onClick={() => {
-                              setManualGroup({ routeGroup: activeGroupKey, groupKey: grp.groupKey });
-                              setGroupSwitcherState({ routeGroup: activeGroupKey, open: false });
-                            }}
-                            className={cn(
-                              "ea-focus-outline flex w-full items-center justify-between rounded-[var(--ea-radius-sm)] px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer transition-colors duration-[var(--duration-hover)]",
-                              isSel
-                                ? "bg-primary/12 text-[var(--ea-primary-text)] font-semibold"
-                                : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)]"
-                            )}
-                          >
-                            <span>{t(grp.groupKey)}</span>
-                            <span className="text-[10px] tabular-nums text-[var(--ea-ink-muted)]">
-                              {grp.items.length}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : null}
+                  <AnimatePresence>
+                    {groupSwitcherOpen ? (
+                      <motion.div
+                        role="listbox"
+                        aria-label="Sidebar sections"
+                        variants={variants(popoverOriginVariants)}
+                        initial={enabled ? "hidden" : false}
+                        animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
+                        exit={enabled ? "exit" : undefined}
+                        style={{ transformOrigin: "top center" }}
+                        className="rounded-[var(--radius-control)] border border-[var(--ea-gold-border)] bg-[var(--ea-surface)] p-1 space-y-0.5 shadow-[var(--ea-elev-2)]"
+                      >
+                        {SIDEBAR_GROUPS.map((grp) => {
+                          const isSel = grp.groupKey === expandedGroupKey;
+                          return (
+                            <button
+                              key={grp.groupKey}
+                              type="button"
+                              role="option"
+                              aria-selected={isSel}
+                              onClick={() => {
+                                setManualGroup({ routeGroup: activeGroupKey, groupKey: grp.groupKey });
+                                setGroupSwitcherState({ routeGroup: activeGroupKey, open: false });
+                              }}
+                              className={cn(
+                                "ea-focus-outline flex w-full items-center justify-between rounded-[var(--ea-radius-sm)] px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                                isSel
+                                  ? "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] font-semibold"
+                                  : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)]"
+                              )}
+                            >
+                              <span>{t(grp.groupKey)}</span>
+                              <span className="text-[10px] tabular-nums text-[var(--ea-ink-muted)]">
+                                {grp.items.length}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
                 </div>
               ) : null}
 
@@ -702,12 +741,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                             <motion.span
                               layoutId={enabled ? "ea-sidebar-active" : undefined}
                               style={{ transformOrigin: "left center" }}
-                              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                              className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-border-strong)] shadow-[var(--shadow-soft)]"
+                              transition={enabled ? SPRINGS.liquid : INSTANT_TRANSITION}
+                              className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-gold-soft)] border border-[var(--ea-gold-border)] shadow-[var(--shadow-soft)]"
                             >
                               <span
                                 aria-hidden="true"
-                                className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary"
+                                className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[linear-gradient(180deg,var(--ea-gold-bright),var(--color-primary))]"
                               />
                             </motion.span>
                           ) : null}
@@ -772,12 +811,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
 
         {/* Main Content Column */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="relative flex-1 flex flex-col min-w-0">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-16 h-96 bg-[var(--ea-ambient-wash)] z-0"
+          />
           {/* Sticky Top Bar grouped into Workspace Command | Primary Action | Display Controls | Account */}
           <header
             data-app-header="true"
-            className="sticky top-0 z-30 h-16 bg-[var(--ea-surface)] border-b border-[var(--ea-divider)] shadow-[var(--shadow-soft)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
+            className="sticky top-0 z-30 h-16 bg-[var(--ea-topbar-bg)] border-b border-[var(--ea-divider)] shadow-[var(--ea-elev-1)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
           >
+            {enabled ? (
+              <div
+                ref={scrollBarRef}
+                aria-hidden="true"
+                style={{ transform: "scaleX(0)", transformOrigin: "left center" }}
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-[var(--ea-gold)] via-[var(--ea-gold-bright)] to-[var(--color-accent-emerald)] transition-transform duration-100 ease-out"
+              />
+            ) : null}
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <Link href="/dashboard" className="lg:hidden shrink-0" aria-label="EasyAssets">
                 <EasyAssetsLogo showWordmark={false} size={28} />
@@ -1037,14 +1088,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             ref={mainRef}
             id="main-content"
             tabIndex={-1}
-            className="flex-1 min-w-0 mx-auto w-full max-w-7xl px-4 py-[var(--space-8)] sm:px-6 lg:px-8 pb-28 lg:pb-10"
+            className="relative z-10 flex-1 min-w-0 mx-auto w-full max-w-7xl px-4 py-[var(--space-8)] sm:px-6 lg:px-8 pb-28 lg:pb-10"
           >
             <div className="ea-print-header hidden" aria-hidden="true">
               <div className="flex items-center gap-2 font-heading font-bold text-base">
                 <span>EasyAssets</span>
-                <span className="text-xs font-normal text-slate-600">· {pageTitle}</span>
+                <span className="text-xs font-normal text-[var(--ea-ink-secondary)]">· {pageTitle}</span>
               </div>
-              <div suppressHydrationWarning className="text-xs text-slate-600">
+              <div suppressHydrationWarning className="text-xs text-[var(--ea-ink-secondary)]">
                 {currency} · {pathname} · Printed {new Date().toISOString().slice(0, 10)}
               </div>
             </div>
@@ -1053,7 +1104,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               Generated from EasyAssets workspace ({currency}) · Privacy-first personal ledger
             </div>
           </main>
-          <PwaInstallPrompt />
+          {pwaMounted ? (
+            <Suspense fallback={null}>
+              <PwaInstallPrompt />
+            </Suspense>
+          ) : null}
         </div>
 
         {/* Persistent Mobile Quick-Add FAB with optional Radial Action Arc */}
@@ -1098,7 +1153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         ? { ...SPRINGS.snappy, delay: idx * 0.04 }
                         : INSTANT_TRANSITION
                     }
-                    className="ea-focus-outline ea-hit-expand absolute right-1 bottom-0 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--ea-border-strong)] bg-[var(--ea-surface-elevated)] text-[var(--ea-ink)] shadow-[var(--shadow-card)] cursor-pointer"
+                    className="ea-focus-outline ea-hit-expand ea-surface-elevated absolute right-1 bottom-0 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--ea-gold-border)] text-[var(--ea-ink)] shadow-[var(--ea-elev-3)] cursor-pointer"
                   >
                     <arcItem.Icon className="h-4 w-4 text-[var(--ea-primary-text)]" strokeWidth={1.5} aria-hidden="true" />
                   </motion.button>
@@ -1113,7 +1168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => setMobileArcOpen((v) => !v)}
               ariaLabel="More quick actions"
               ariaExpanded={mobileArcOpen}
-              className="ea-hit-expand h-8 w-8 rounded-full border border-[var(--ea-border-strong)] bg-[var(--ea-surface-elevated)] text-[var(--ea-ink-secondary)] shadow-[var(--shadow-soft)]"
+              className="ea-hit-expand ea-surface-elevated h-8 w-8 rounded-full border border-[var(--ea-gold-border)] text-[var(--ea-primary-text)] shadow-[var(--ea-elev-2)]"
             >
               <motion.span
                 animate={{ rotate: mobileArcOpen ? 45 : 0 }}
@@ -1131,7 +1186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 window.dispatchEvent(new CustomEvent("ea:quick-add-open"));
               }}
               ariaLabel="Quick add transaction"
-              className="h-12 w-12 rounded-full bg-primary text-white shadow-[var(--ea-primary-glow)] hover:brightness-110"
+              className="h-12 w-12 rounded-full bg-[linear-gradient(180deg,var(--ea-primary-top),var(--color-primary))] text-white border border-[var(--ea-gold-border)] shadow-[var(--ea-primary-glow)] hover:brightness-110"
             >
               <PlusIcon className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
             </ShellIconGlyphButton>
@@ -1167,8 +1222,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {active ? (
                     <motion.span
                       layoutId={enabled ? "ea-mobile-active-tab" : undefined}
-                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                      className="absolute inset-x-2 top-0.5 h-[3px] rounded-full bg-primary"
+                      transition={enabled ? SPRINGS.liquid : INSTANT_TRANSITION}
+                      className="absolute inset-x-2 top-0.5 h-[3px] rounded-full bg-[linear-gradient(90deg,var(--ea-gold),var(--ea-gold-bright))]"
                     />
                   ) : null}
                   <motion.span
@@ -1208,73 +1263,77 @@ export function AppShell({ children }: { children: ReactNode }) {
         </LayoutGroup>
 
         {/* Mobile Slide-Up More Sheet */}
-        <BottomSheet
-          open={mobileMenuOpen}
-          onClose={() => setMobileMenuOpen(false)}
-          title={t("nav.modulesTitle")}
-          subtitle={t("nav.modulesSubtitle")}
-        >
-          <div className="space-y-5">
-            <div className="flex items-center justify-between gap-2">
-              <Button
-                size="sm"
-                leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  window.dispatchEvent(new CustomEvent("ea:quick-add-open"));
-                }}
-              >
-                {t("nav.logEntry")}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setLocale(locale === "en" ? "bn" : "en")}
-              >
-                {locale === "en" ? "Switch to বাংলা" : "Switch to English"}
-              </Button>
-            </div>
-            {SIDEBAR_GROUPS.map((group) => (
-              <div key={group.groupKey} className="space-y-2">
-                <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
-                  {t(group.groupKey)}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {group.items.map((item) => {
-                    const active = pathname === item.href;
-                    const ItemIcon = item.Icon;
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        prefetch
-                        onMouseEnter={() => router.prefetch(item.href)}
-                        onFocus={() => router.prefetch(item.href)}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={cn(
-                          "ea-focus-outline flex items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs font-medium min-h-11 transition-colors duration-[var(--duration-hover)]",
-                          active
-                            ? "bg-[var(--ea-surface-2)] text-[var(--ea-ink)] border-primary/40 font-semibold"
-                            : "bg-[var(--ea-surface)] text-[var(--ea-ink)] border-[var(--ea-border)] hover:bg-[var(--ea-surface-hover)]"
-                        )}
-                      >
-                        <ItemIcon
-                          className={cn(
-                            "h-4 w-4 shrink-0",
-                            active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)]"
-                          )}
-                          strokeWidth={1.5}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{t(item.labelKey)}</span>
-                      </Link>
-                    );
-                  })}
+        {mobileMenuOpen ? (
+          <Suspense fallback={null}>
+            <BottomSheet
+              open={mobileMenuOpen}
+              onClose={() => setMobileMenuOpen(false)}
+              title={t("nav.modulesTitle")}
+              subtitle={t("nav.modulesSubtitle")}
+            >
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <Button
+                    size="sm"
+                    leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      window.dispatchEvent(new CustomEvent("ea:quick-add-open"));
+                    }}
+                  >
+                    {t("nav.logEntry")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setLocale(locale === "en" ? "bn" : "en")}
+                  >
+                    {locale === "en" ? "Switch to বাংলা" : "Switch to English"}
+                  </Button>
                 </div>
+                {SIDEBAR_GROUPS.map((group) => (
+                  <div key={group.groupKey} className="space-y-2">
+                    <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                      {t(group.groupKey)}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {group.items.map((item) => {
+                        const active = pathname === item.href;
+                        const ItemIcon = item.Icon;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            prefetch
+                            onMouseEnter={() => router.prefetch(item.href)}
+                            onFocus={() => router.prefetch(item.href)}
+                            onClick={() => setMobileMenuOpen(false)}
+                            className={cn(
+                              "ea-focus-outline flex items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs font-medium min-h-11 transition-colors duration-[var(--duration-hover)]",
+                              active
+                                ? "bg-[var(--ea-surface-2)] text-[var(--ea-ink)] border-primary/40 font-semibold"
+                                : "bg-[var(--ea-surface)] text-[var(--ea-ink)] border-[var(--ea-border)] hover:bg-[var(--ea-surface-hover)]"
+                            )}
+                          >
+                            <ItemIcon
+                              className={cn(
+                                "h-4 w-4 shrink-0",
+                                active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)]"
+                              )}
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{t(item.labelKey)}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </BottomSheet>
+            </BottomSheet>
+          </Suspense>
+        ) : null}
 
         <AppOverlayControllers />
         {showScrollHud ? (

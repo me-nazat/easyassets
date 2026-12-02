@@ -221,23 +221,16 @@ export function useDashboardPage() {
   const descriptors = useMemo<BlockDescriptor[]>(() => {
     const firstAcct = summary.accounts[0];
     const hb = summary.healthBreakdown;
-    const nwSeries = summary.monthlyTrends.slice(-6).map((m) => ({ label: m.month, value: m.income - m.expense }));
-    const areaSeries = summary.monthlyTrends.slice(-6).map((m) => ({ label: m.month, amount: Math.max(0, m.income - m.expense) }));
+    const netReserveDelta = summary.netWorth - summary.liquidCash;
+    const totalBudgetCap = summary.budgets.reduce((sum, b) => sum + b.limit, 0);
+    const totalBudgetSpent = summary.budgets.reduce((sum, b) => sum + b.spent, 0);
+    const budgetUtilPct = totalBudgetCap > 0 ? Math.round((totalBudgetSpent / totalBudgetCap) * 100) : 0;
+    const runwayMonths =
+      summary.monthlyExpense > 0
+        ? Math.max(0, Math.round((summary.liquidCash / summary.monthlyExpense) * 10) / 10)
+        : 0;
 
     return [
-      {
-        id: "figure",
-        analyticsId: "dash-networth-figure",
-        props: {
-          label: t("dashboard.heroNetWorth"),
-          value: summary.netWorth,
-          currency: activeCurrency,
-          delta: formatDelta(summary.deltas.netWorthPct),
-          deltaTone: nwSem.tone,
-          hint: `${summary.accounts.length} ${t("dashboard.heroAccountsLabel")}`,
-          sparkline: summary.sparklines.netWorth,
-        },
-      },
       {
         id: "grid",
         analyticsId: "dash-kpi-grid",
@@ -245,36 +238,10 @@ export function useDashboardPage() {
           columns: 4,
           items: [
             { id: "nw", label: "Liquid Cash", value: formatCurrency(summary.liquidCash, activeCurrency), hint: `${summary.accounts.length} active` },
-            { id: "inc", label: t("dashboard.kpiIncome"), value: formatCurrency(summary.monthlyIncome, activeCurrency), hint: formatDelta(summary.deltas.incomePct) },
-            { id: "exp", label: t("dashboard.kpiExpense"), value: formatCurrency(summary.monthlyExpense, activeCurrency), hint: formatDelta(summary.deltas.expensePct) },
-            { id: "sav", label: t("dashboard.kpiSavings"), value: formatCurrency(summary.netSavings, activeCurrency), hint: `${summary.savingsRate}% rate` },
+            { id: "assets", label: "Invested Reserve", value: formatCurrency(netReserveDelta, activeCurrency), hint: netReserveDelta >= 0 ? "Assets minus cash" : "Covered by cash" },
+            { id: "budget", label: "Budget Used", value: totalBudgetCap > 0 ? `${budgetUtilPct}%` : "Unset", hint: totalBudgetCap > 0 ? `${summary.budgets.length} guardrails` : "Configure caps" },
+            { id: "health", label: "Resilience Score", value: `${summary.healthScore} / 100`, hint: summary.monthlyExpense > 0 ? `${runwayMonths} mo runway` : "Liquidity banked" },
           ],
-        },
-      },
-      {
-        id: "gather",
-        analyticsId: "dash-liquidity-gather",
-        props: {
-          title: "Consolidated Account Balances",
-          sources:
-            summary.accounts.length > 0
-              ? summary.accounts.slice(0, 3).map((a) => ({
-                  label: a.name,
-                  amount: formatCurrency(a.balance, a.currency),
-                }))
-              : undefined,
-          totalLabel: t("dashboard.kpiLiquid"),
-          totalValue: formatCurrency(summary.liquidCash, activeCurrency),
-        },
-      },
-      {
-        id: "measure",
-        analyticsId: "dash-runway-measure",
-        props: {
-          label: "Savings Retention Ratio",
-          valueLabel: `${summary.savingsRate}%`,
-          deltaLabel: formatDelta(summary.deltas.netSavingsPct),
-          percent: Math.min(100, Math.max(0, Math.round(summary.savingsRate))),
         },
       },
       {
@@ -286,26 +253,6 @@ export function useDashboardPage() {
           subtitle: firstAcct ? `${firstAcct.type} account` : summary.periodLabel,
           metric: formatCurrency(firstAcct ? firstAcct.balance : summary.liquidCash, activeCurrency),
           detail: `${summary.accounts.length} synced accounts · ${summary.periodLabel}`,
-        },
-      },
-      {
-        id: "line-chart",
-        analyticsId: "dash-networth-line",
-        props: {
-          title: "6-Month Net Flow Line",
-          subtitle: `Period retained cash in ${activeCurrency}`,
-          ...(nwSeries.length >= 2 ? { series: nwSeries } : {}),
-          unitPrefix: activeCurrency === "BDT" ? "৳" : `${activeCurrency} `,
-        },
-      },
-      {
-        id: "chart-area-gradient",
-        analyticsId: "dash-runway-area",
-        props: {
-          title: "Cumulative Surplus Area",
-          subtitle: "Post-expense margin across recent cycles",
-          ...(areaSeries.length >= 2 ? { series: areaSeries } : {}),
-          unitPrefix: activeCurrency === "BDT" ? "৳" : `${activeCurrency} `,
         },
       },
       {
@@ -328,33 +275,7 @@ export function useDashboardPage() {
           body: growthInsights[0] ?? "Keep automated BDT transfers scheduled right after salary deposit.",
           tone: summary.netSavings >= 0 ? "emerald" : "warning",
           actionLabel: "Open Financial Coach",
-          actionHref: "/ai-coach",
-        },
-      },
-      {
-        id: "toast",
-        analyticsId: "dash-toast-feedback",
-        props: {
-          title: "Dashboard telemetry live",
-          description: `Rates & balances reconciled for ${summary.periodLabel}.`,
-          buttonLabel: "Send Sync Ping",
-          tone: "info",
-          showInlineCard: false,
-        },
-      },
-      {
-        id: "rows",
-        analyticsId: "dash-recent-rows",
-        props: {
-          rows: recentTxRows.slice(0, 4).map((r) => ({
-            id: String(r.id),
-            title: r.description || r.category,
-            category: r.category,
-            date: r.date,
-            amount: r.amount,
-            type: r.type === "earning" ? ("income" as const) : ("expense" as const),
-            account: r.currency,
-          })),
+          actionHref: "/chat",
         },
       },
       {
@@ -363,7 +284,7 @@ export function useDashboardPage() {
         props: { preset: "kpis", rows: 4 },
       },
     ];
-  }, [summary, activeCurrency, t, nwSem.tone, growthInsights, recentTxRows]);
+  }, [summary, activeCurrency, growthInsights]);
 
   async function saveWidgetLayout(
     nextLayout: typeof DEFAULT_WIDGET_ORDER,

@@ -118,7 +118,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             : "hover:border-[var(--ea-border-strong)]",
           error
             ? "border-accent-rose focus-within:border-accent-rose"
-            : "border-[var(--ea-border)] focus-within:border-primary"
+            : "border-[var(--ea-border)] focus-within:border-[var(--ea-border-interactive)] focus-within:shadow-[var(--ea-elev-1)]"
         )}
       >
         {supportsFloating && label ? (

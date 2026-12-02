@@ -13,22 +13,22 @@ export function FeatureDiagram({ className }: { className?: string }) {
   const { enabled } = useMotionSafe();
 
   const modules = [
-    { x: 24, y: 26, title: "Banks & Wallets", meta: "BDT + 9 FX pairs", accent: "var(--color-primary)" },
+    { x: 24, y: 26, title: "Banks & Wallets", meta: "BDT + 9 FX pairs", accent: "var(--ea-gold)" },
     { x: 24, y: 112, title: "CSV & Receipts", meta: "Deduplicated import", accent: "var(--color-accent-amber)" },
     { x: 24, y: 198, title: "Shared Ledgers", meta: "Trips & Households", accent: "var(--color-accent-emerald)" },
-    { x: 256, y: 98, title: "EasyAssets Kernel", meta: "Private Vault · Health", accent: "var(--color-primary)" },
+    { x: 256, y: 98, title: "EasyAssets Kernel", meta: "Private Vault · Health", accent: "var(--ea-gold)" },
     { x: 500, y: 26, title: "Cash-Flow Guardrails", meta: "Waterfalls & Bullets", accent: "var(--color-accent-amber)" },
     { x: 500, y: 112, title: "Forecast & FIRE", meta: "Confidence Bands", accent: "var(--color-accent-emerald)" },
-    { x: 500, y: 198, title: "AI Coach & Audit", meta: "BYOK + PDF/XLSX", accent: "var(--color-primary)" },
+    { x: 500, y: 198, title: "AI Coach & Audit", meta: "BYOK + PDF/XLSX", accent: "var(--ea-gold)" },
   ];
 
   const wires = [
-    { d: "M 188 54 C 222 54, 224 126, 256 126", color: "var(--color-primary)" },
+    { d: "M 188 54 C 222 54, 224 126, 256 126", color: "var(--ea-gold)" },
     { d: "M 188 140 L 256 134", color: "var(--color-accent-amber)" },
     { d: "M 188 226 C 222 226, 224 142, 256 142", color: "var(--color-accent-emerald)" },
     { d: "M 432 126 C 466 126, 466 54, 500 54", color: "var(--color-accent-amber)" },
     { d: "M 432 134 L 500 140", color: "var(--color-accent-emerald)" },
-    { d: "M 432 142 C 466 142, 466 226, 500 226", color: "var(--color-primary)" },
+    { d: "M 432 142 C 466 142, 466 226, 500 226", color: "var(--ea-gold)" },
   ];
 
   return (
@@ -141,7 +141,7 @@ export function TrustSchematicMark({
   className?: string;
 }) {
   const frameStroke = monochrome ? "currentColor" : "var(--ea-border-strong)";
-  const primaryStroke = monochrome ? "currentColor" : "var(--color-primary)";
+  const primaryStroke = monochrome ? "currentColor" : "var(--ea-gold)";
   const accentStroke = monochrome ? "currentColor" : "var(--color-accent-emerald)";
 
   return (

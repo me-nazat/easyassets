@@ -33,7 +33,7 @@ export function PageIntro({
   const resolvedKey = frequencyKey ?? (pathname ? `route:${pathname}` : undefined);
   const { enabled, skipEntrance, variants } = useMotionSafe({
     frequencyKey: resolvedKey,
-    threshold: 3,
+    threshold: 12,
   });
   const animateIntro = enabled && !skipEntrance;
 

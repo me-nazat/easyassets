@@ -47,33 +47,33 @@ export interface TactileMotionProps {
 }
 
 export const HOVER_LIFT_TARGET: TargetAndTransition = {
-  y: -2,
+  y: -2.5,
   borderColor: "var(--ea-border-interactive)",
-  transition: SPRINGS.snappy,
+  transition: SPRINGS.liquid,
 };
 
 export const ROW_HOVER_TARGET: TargetAndTransition = {
-  y: -2,
+  y: -1.5,
   transition: SPRINGS.snappy,
 };
 
 /* Squash & Stretch tactile press targets: soft elastic yield rather than stiff linear scale */
 export const PRESSABLE_TARGET: TargetAndTransition = {
   scaleX: 1.012,
-  scaleY: 0.975,
+  scaleY: 0.978,
   transition: SPRINGS.snappy,
 };
 
 export const PRIMARY_BUTTON_HOVER: TargetAndTransition = {
   y: -1.5,
-  filter: "brightness(1.08)",
-  transition: { duration: MOTION.durations.hoverLift, ease: MOTION.easings.smoothOut },
+  filter: "brightness(1.09)",
+  transition: SPRINGS.snappy,
 };
 
 export const SOFT_BUTTON_HOVER: TargetAndTransition = {
   y: -1,
   filter: "brightness(1.03)",
-  transition: { duration: MOTION.durations.hoverLift, ease: MOTION.easings.smoothOut },
+  transition: SPRINGS.snappy,
 };
 
 export const PRIMARY_BUTTON_TAP: TargetAndTransition = {
@@ -212,7 +212,7 @@ export function useCursorTilt(options?: { maxDeg?: number; disabled?: boolean })
   const rotateY = useTransform(sx, [-0.5, 0.5], [-maxDeg, maxDeg]);
   const gx = useTransform(sx, [-0.5, 0.5], [15, 85]);
   const gy = useTransform(sy, [-0.5, 0.5], [15, 85]);
-  const glareBackground = useMotionTemplate`radial-gradient(280px circle at ${gx}% ${gy}%, rgba(19, 109, 236, 0.11), transparent 72%)`;
+  const glareBackground = useMotionTemplate`radial-gradient(310px circle at ${gx}% ${gy}%, rgba(216, 166, 56, 0.16), transparent 72%)`;
 
   function handlePointerMove(e: ReactPointerEvent<HTMLElement>) {
     if (!active || e.pointerType === "touch") return;
@@ -393,7 +393,7 @@ export function MicroBurst({
 
   const strokeColor =
     tone === "primary"
-      ? "var(--color-primary)"
+      ? "var(--ea-gold)"
       : tone === "amber"
         ? "var(--color-accent-amber)"
         : "var(--color-accent-emerald)";
@@ -497,8 +497,10 @@ export function launchCurvedArcToken({
   node.style.fontVariantNumeric = "tabular-nums";
   node.style.color = "#ffffff";
   node.style.background =
-    tone === "primary" ? "var(--color-primary)" : "var(--color-accent-emerald)";
-  node.style.boxShadow = "0 6px 18px rgba(10,14,27,0.22)";
+    tone === "primary"
+      ? "linear-gradient(135deg, var(--ea-gold), var(--color-primary))"
+      : "var(--color-accent-emerald)";
+  node.style.boxShadow = "0 8px 22px rgba(108, 74, 16, 0.30)";
   document.body.appendChild(node);
 
   const anim = node.animate(

@@ -59,7 +59,7 @@ export function SnapshotCardGenerator() {
     const tkSurfaceDark = readCssToken("--color-surface-dark");
     const tkSurfaceDark2 = readCssToken("--color-surface-dark-2");
     const tkEdge = readCssToken("--ea-snapshot-edge");
-    const tkPrimary = readCssToken("--color-primary");
+    const tkPrimary = readCssToken("--ea-gold") || readCssToken("--color-primary");
     const tkEmerald = readCssToken("--color-accent-emerald");
     const tkAmber = readCssToken("--color-accent-amber");
     const tkRose = readCssToken("--color-accent-rose");
@@ -76,8 +76,8 @@ export function SnapshotCardGenerator() {
     ctx.fillRect(0, 0, W, H);
 
     const glow = ctx.createRadialGradient(1320, 180, 40, 1320, 180, 420);
-    glow.addColorStop(0, "rgba(19, 109, 236, 0.24)");
-    glow.addColorStop(1, "rgba(19, 109, 236, 0)");
+    glow.addColorStop(0, "rgba(218, 168, 62, 0.24)");
+    glow.addColorStop(1, "rgba(218, 168, 62, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 

@@ -1,6 +1,6 @@
 # EasyAssets Design Language Architecture
 
-Every surface, route, and interaction in EasyAssets obeys **Calm Precision**: a single coherent architectural voice across Dark (**Obsidian Vault**) and Light (**Porcelain Studio**) themes.
+Every surface, route, and interaction in EasyAssets obeys **Sovereign Liquidity**: a single coherent architectural voice across Light (**White-Gold Atelier**) and Dark (**Smoked Obsidian & 18K Gold**) themes.
 
 ---
 

@@ -70,7 +70,11 @@ export default function RegisterPage() {
     <main className="relative min-h-dvh flex items-center justify-center px-4 py-12 bg-[var(--ea-bg)] overflow-hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[38rem] rounded-full bg-gradient-to-tr from-primary/16 via-gradient-mid/12 to-accent-emerald/14 blur-3xl ea-aurora"
+        className="ea-drafting-grid pointer-events-none absolute inset-0 z-0 opacity-65"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[40rem] rounded-full bg-[radial-gradient(circle,rgba(218,168,62,0.20)_0%,rgba(14,159,114,0.08)_55%,transparent_75%)]"
       />
 
       <motion.div

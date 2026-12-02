@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { CHART_EASE } from "@/lib/chart-motion";
 import { drawIn, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -73,7 +73,7 @@ export function BentoCapabilities() {
                   viewport={MOTION.viewport.standard}
                   transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
                   style={{ transformOrigin: "left center" }}
-                  className="h-full w-full rounded-full bg-primary"
+                  className="h-full w-full rounded-full bg-[linear-gradient(90deg,var(--color-primary),var(--ea-gold))]"
                 />
               </div>
             </div>
@@ -100,7 +100,7 @@ export function BentoCapabilities() {
               <motion.path
                 d="M 10,74 L 54,58 L 98,64 L 142,42 L 186,48 L 230,31 L 270,34"
                 fill="none"
-                stroke="var(--color-primary)"
+                stroke="var(--ea-gold)"
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -133,39 +133,48 @@ export function BentoCapabilities() {
           </div>
 
           <div className="space-y-2.5">
-            <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/55 p-3 grid grid-cols-7 gap-1.5">
-              {CALENDAR_SAMPLES.map((cell) => {
-                const isSelected = cell.idx === selectedDayIdx;
-                return (
-                  <motion.button
-                    key={cell.idx}
-                    type="button"
-                    aria-pressed={isSelected}
-                    aria-label={`Inspect ${cell.dayLabel}`}
-                    {...chipMotion}
-                    onClick={() => setSelectedDayIdx(cell.idx)}
-                    className={cn(
-                      "ea-focus-outline rounded-[var(--ea-radius-sm)] border px-1.5 py-1.5 text-center space-y-1 cursor-pointer transition-colors duration-[var(--duration-hover)]",
-                      isSelected
-                        ? "border-primary bg-primary/14 shadow-[var(--shadow-soft)]"
-                        : "border-[var(--ea-border)] bg-[var(--ea-surface)] hover:border-[var(--ea-border-interactive)]"
-                    )}
-                  >
-                    <span className="block text-[11px] font-bold tabular-nums text-[var(--ea-ink)]">
-                      {cell.idx + 5}
-                    </span>
-                    <span className="flex h-[3px] w-full rounded-full bg-[var(--ea-surface-2)] overflow-hidden">
-                      {cell.hasIn ? (
-                        <span className="h-full flex-1 bg-accent-emerald" />
+            <LayoutGroup id="bento-cal-matrix">
+              <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/55 p-3 grid grid-cols-7 gap-1.5">
+                {CALENDAR_SAMPLES.map((cell) => {
+                  const isSelected = cell.idx === selectedDayIdx;
+                  return (
+                    <motion.button
+                      key={cell.idx}
+                      type="button"
+                      aria-pressed={isSelected}
+                      aria-label={`Inspect ${cell.dayLabel}`}
+                      {...chipMotion}
+                      onClick={() => setSelectedDayIdx(cell.idx)}
+                      className={cn(
+                        "ea-focus-outline relative rounded-[var(--ea-radius-sm)] border px-1.5 py-1.5 text-center space-y-1 cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                        isSelected
+                          ? "border-transparent text-[var(--ea-ink)]"
+                          : "border-[var(--ea-border)] bg-[var(--ea-surface)] hover:border-[var(--ea-border-interactive)]"
+                      )}
+                    >
+                      {isSelected ? (
+                        <motion.span
+                          layoutId={enabled ? "bento-cal-selected" : undefined}
+                          transition={enabled ? SPRINGS.liquid : INSTANT_TRANSITION}
+                          className="absolute inset-0 rounded-[var(--ea-radius-sm)] border border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)] shadow-[var(--shadow-soft)]"
+                        />
                       ) : null}
-                      {cell.hasOut ? (
-                        <span className="h-full flex-1 bg-accent-rose" />
-                      ) : null}
-                    </span>
-                  </motion.button>
-                );
-              })}
-            </div>
+                      <span className="relative z-10 block text-[11px] font-bold tabular-nums text-[var(--ea-ink)]">
+                        {cell.idx + 5}
+                      </span>
+                      <span className="relative z-10 flex h-[3px] w-full rounded-full bg-[var(--ea-surface-2)] overflow-hidden">
+                        {cell.hasIn ? (
+                          <span className="h-full flex-1 bg-accent-emerald" />
+                        ) : null}
+                        {cell.hasOut ? (
+                          <span className="h-full flex-1 bg-accent-rose" />
+                        ) : null}
+                      </span>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
 
             <div className="flex items-center justify-between px-1 text-[11px] text-[var(--ea-ink-muted)]">
               <span className="inline-flex items-center gap-1.5">
@@ -236,7 +245,7 @@ export function BentoCapabilities() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={MOTION.viewport.standard}
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-              className="w-full rounded-[var(--radius-control)] bg-primary px-3 py-2 text-white flex items-center justify-between gap-2"
+              className="w-full rounded-[var(--radius-control)] bg-[linear-gradient(135deg,var(--ea-primary-top),var(--color-primary))] border border-[var(--ea-gold-border)] px-3 py-2 text-white flex items-center justify-between gap-2 shadow-[var(--shadow-soft)]"
             >
               <span className="truncate font-medium">Scanned Unimart</span>
               <span className="font-bold tabular-nums shrink-0">

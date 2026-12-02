@@ -63,10 +63,19 @@ export default async function PublicSnapshotPage({
   }
 
   return (
-    <main className="min-h-dvh flex items-center justify-center bg-[var(--ea-bg)] p-6">
-      <MotionRouteReveal principle="staggering" className="max-w-3xl w-full">
+    <main className="relative min-h-dvh flex items-center justify-center overflow-hidden bg-[var(--ea-bg)] p-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 ea-drafting-grid opacity-30"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-44 left-1/2 h-[440px] w-[760px] -translate-x-1/2 rounded-full opacity-50"
+        style={{ background: "radial-gradient(closest-side, var(--ea-gold-glow), transparent 72%)" }}
+      />
+      <MotionRouteReveal principle="staggering" className="relative z-10 max-w-3xl w-full">
         <SolidSurface>
-          <Card elevated className="w-full space-y-6 p-8">
+          <Card tier="hero" className="w-full space-y-6 p-8 ea-liquid-sheen">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--ea-divider)] pb-4">
               <EasyAssetsLogo showWordmark />
               <FollowThrough delayMs={70}>

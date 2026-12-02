@@ -44,8 +44,17 @@ function VaultRecoverySvg() {
 
 export function GlobalRootErrorPanel({ reset }: { reset: () => void }) {
   return (
-    <main className="min-h-dvh flex items-center justify-center px-4 py-12 bg-[var(--ea-bg)]">
-      <Card tier="hero" padding="lg" className="relative z-10 max-w-md w-full text-center space-y-[var(--space-6)]">
+    <main className="relative min-h-dvh flex items-center justify-center overflow-hidden px-4 py-12 bg-[var(--ea-bg)]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 ea-drafting-grid opacity-25"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-36 left-1/2 h-[400px] w-[680px] -translate-x-1/2 rounded-full opacity-45"
+        style={{ background: "radial-gradient(closest-side, var(--ea-gold-glow), transparent 72%)" }}
+      />
+      <Card tier="hero" padding="lg" className="relative z-10 max-w-md w-full text-center space-y-[var(--space-6)] ea-liquid-sheen">
         <div className="flex justify-center">
           <EasyAssetsLogo showWordmark size={38} />
         </div>

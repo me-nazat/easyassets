@@ -202,8 +202,8 @@ export function Table<T>({
                     className={cn(
                       "group relative origin-top transition-colors duration-[var(--duration-hover)]",
                       selected
-                        ? "bg-primary/[0.09] hover:bg-primary/[0.13]"
-                        : "even:bg-[var(--ea-surface-2)]/30 hover:bg-[var(--ea-surface-hover)]/65 active:bg-primary/10",
+                        ? "bg-[var(--ea-gold-soft)] hover:bg-[var(--ea-gold-soft)]"
+                        : "even:bg-[var(--ea-surface-2)]/35 hover:bg-[var(--ea-gold-soft)]/55 active:bg-[var(--ea-gold-soft)]",
                       "focus-within:bg-[var(--ea-surface-hover)]/50",
                       "ea-focus-outline",
                       onRowClick && "cursor-pointer"
@@ -238,7 +238,7 @@ export function Table<T>({
                             <span
                               aria-hidden="true"
                               className={cn(
-                                "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--color-primary)] transition-opacity duration-[var(--duration-hover)]",
+                                "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[linear-gradient(180deg,var(--ea-gold-bright),var(--color-primary))] transition-opacity duration-[var(--duration-hover)]",
                                 selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                               )}
                             />

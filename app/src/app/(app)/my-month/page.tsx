@@ -207,8 +207,8 @@ export default function MyMonthPage() {
                             className={cn(
                               "ea-focus-outline min-h-[84px] rounded-[var(--radius-control)] border border-[var(--ea-border)] p-2 text-left flex flex-col justify-between cursor-pointer",
                               isWeekend ? "bg-[var(--ea-surface-sunken)]" : "bg-[var(--ea-surface-2)]/40",
-                              "hover:bg-[var(--ea-surface-hover)] transition-colors duration-[var(--duration-hover)]",
-                              vm.selectedDay === isoDay && "border-primary bg-primary/8"
+                              "hover:bg-[var(--ea-surface-hover)] hover:border-[var(--ea-border-interactive)] transition-colors duration-[var(--duration-hover)]",
+                              vm.selectedDay === isoDay && "border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)] shadow-[var(--shadow-soft)]"
                             )}
                           >
                             <div className="flex items-center justify-between w-full">
