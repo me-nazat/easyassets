@@ -102,7 +102,7 @@ export function EasyAssetsLogo({
           }
           transition={
             runHeroMotion
-              ? { duration: MOTION.durations.logoFloat, repeat: Infinity, ease: "easeInOut" }
+              ? { duration: MOTION.durations.logoFloat, repeat: 1, ease: "easeInOut" }
               : undefined
           }
         />

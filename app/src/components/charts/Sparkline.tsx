@@ -342,13 +342,13 @@ export function Sparkline({
                   cy: { duration: MOTION.durations.chartMorph, ease: CHART_EASE },
                   scale: {
                     duration: MOTION.durations.sparkPulse,
-                    repeat: Infinity,
+                    repeat: 1,
                     ease: MOTION.easings.standard,
                     delay: CHART_DURATIONS.areaFillDelaySec,
                   },
                   opacity: {
                     duration: MOTION.durations.sparkPulse,
-                    repeat: Infinity,
+                    repeat: 1,
                     ease: MOTION.easings.standard,
                     delay: CHART_DURATIONS.areaFillDelaySec,
                   },

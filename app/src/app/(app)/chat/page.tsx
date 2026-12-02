@@ -12,16 +12,17 @@ import { toMonthKey } from "@/lib/dateUtils";
 import { INSTANT_TRANSITION, MOTION, popoverOriginVariants, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { GuestGuard } from "@/components/layout/GuestGuard";
-import { EmptyIllustration } from "@/components/illustrations";
+import { EmptyIllustration } from "@/components/illustrations/EmptyIllustrations";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
-import { useTactileProps } from "@/components/ui/motion-primitives";
+import { MicroBurst, RubberBandScroll, useTactileProps } from "@/components/ui/motion-primitives";
 import { MotionTabPanel } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SurfaceErrorState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
@@ -131,6 +132,8 @@ export default function ChatCoachPage() {
   const [pendingSilentProposal, setPendingSilentProposal] = useState<ProposedAction | null>(null);
   const [handledMessageIds, setHandledMessageIds] = useState<Set<number>>(new Set());
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
+  const [confirmBurstSeq, setConfirmBurstSeq] = useState(0);
+  const [confirmedActionNote, setConfirmedActionNote] = useState<string | null>(null);
   const [clearingThread, setClearingThread] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -201,13 +204,15 @@ export default function ChatCoachPage() {
           payload,
         }),
       });
-      toast.success(
+      const okMsg =
         proposal.action === "log_transaction"
           ? "Confirmed & logged transaction"
           : proposal.action === "set_budget"
             ? "Confirmed & saved budget guardrail"
-            : "Confirmed goal contribution"
-      );
+            : "Confirmed goal contribution";
+      setConfirmBurstSeq((k) => k + 1);
+      setConfirmedActionNote(okMsg);
+      toast.success(okMsg);
       if (msgId !== undefined) {
         setHandledMessageIds((prev) => new Set(prev).add(msgId));
       } else {
@@ -572,227 +577,251 @@ export default function ChatCoachPage() {
 
         {/* Zone 2 & 3: Streaming Thread + Input Dock */}
         <Card className="lg:col-span-8 flex flex-col justify-between gap-4 min-h-[460px]">
-          <div
-            role="log"
-            aria-live="polite"
-            aria-relevant="additions text"
-            aria-label="AI coach conversation"
-            className="space-y-4 overflow-y-auto max-h-[54dvh] pr-1 flex-1"
-          >
-            {error ? (
-              <SurfaceErrorState
-                message={error instanceof Error ? error.message : "Could not load conversation thread"}
-                onRetry={() => void mutate()}
-              />
-            ) : isLoading && !data ? (
-              <div className="space-y-3 py-6">
-                <div className="ea-skeleton h-12 w-2/3 ml-auto rounded-[var(--ea-radius-md)]" />
-                <div className="ea-skeleton h-20 w-4/5 rounded-[var(--ea-radius-md)]" />
-                <div className="ea-skeleton h-14 w-3/4 rounded-[var(--ea-radius-md)]" />
-              </div>
-            ) : messages.length === 0 && !streamingReply ? (
-              <div className="py-8 text-center space-y-5">
-                <div className="flex justify-center">
-                  <EmptyIllustration kind="chat" size="md" breathe />
+          <RubberBandScroll className="overflow-y-auto max-h-[54dvh] pr-1 flex-1">
+            <div
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions text"
+              aria-label="AI coach conversation"
+              className="space-y-4"
+            >
+              {error ? (
+                <SurfaceErrorState
+                  message={error instanceof Error ? error.message : "Could not load conversation thread"}
+                  onRetry={() => void mutate()}
+                />
+              ) : isLoading && !data ? (
+                <div className="space-y-3 py-6">
+                  <div className="ea-skeleton h-12 w-2/3 ml-auto rounded-[var(--ea-radius-md)]" />
+                  <div className="ea-skeleton h-20 w-4/5 rounded-[var(--ea-radius-md)]" />
+                  <div className="ea-skeleton h-14 w-3/4 rounded-[var(--ea-radius-md)]" />
                 </div>
-                <div className="space-y-1">
-                  <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
-                    Ask EasyAssets Coach anything
-                  </h2>
-                  <p className="text-xs text-[var(--ea-ink-muted)] max-w-md mx-auto">
-                    Select a capability card below or switch to Silent Storage to parse entries directly.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-left">
-                  {CAPABILITY_STARTERS.map((q) => (
-                    <motion.button
-                      key={q.label}
-                      type="button"
-                      disabled={!user || sending}
-                      {...chipMotion}
-                      onClick={() => void sendPrompt(q.prompt)}
-                      className="ea-focus-outline rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-3.5 py-3 text-xs font-medium text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-[var(--duration-hover)]"
-                    >
-                      <span className="font-semibold block">{q.label}</span>
-                      <span className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5">
-                        {q.prompt}
-                      </span>
-                    </motion.button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <>
-                {messages.map((m) => {
-                  const { cleanText, proposal } =
-                    m.role === "assistant"
-                      ? extractProposedAction(m.content)
-                      : { cleanText: m.content, proposal: null };
-                  const alreadyHandled = handledMessageIds.has(m.id);
-                  const groundedChips =
-                    m.role === "assistant" ? deriveGroundedChips(cleanText) : [];
-
-                  return (
-                    <div key={m.id} className="space-y-2">
-                      <motion.div
-                        initial={
-                          enabled
-                            ? m.role === "user"
-                              ? { opacity: 0, x: 16, scale: 0.98 }
-                              : { opacity: 0, x: -10, y: 4 }
-                            : false
-                        }
-                        animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                        transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                        className={
-                          m.role === "user"
-                            ? "ml-auto max-w-[84%] rounded-[var(--ea-radius-md)] bg-primary px-4 py-3 text-sm text-white"
-                            : "mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] space-y-2"
-                        }
-                      >
-                        {groundedChips.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5 pb-1">
-                            {groundedChips.map((chip) => (
-                              <span
-                                key={chip}
-                                className="rounded-[var(--radius-pill)] border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-primary-text)]"
-                              >
-                                {chip}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-
-                        {m.role === "user" ? (
-                          <span>{cleanText}</span>
-                        ) : (
-                          <div className="prose prose-sm dark:prose-invert max-w-none [&_table]:w-full [&_table]:text-xs [&_th]:border-b [&_th]:border-[var(--ea-divider)] [&_th]:py-1.5 [&_td]:py-1.5 [&_pre]:rounded-[var(--radius-control)] [&_pre]:bg-[var(--ea-surface)] [&_pre]:p-3 [&_pre]:border [&_pre]:border-[var(--ea-border)]">
-                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{cleanText}</ReactMarkdown>
-                          </div>
-                        )}
-                      </motion.div>
-
-                      {proposal && !alreadyHandled ? (
-                        <motion.div
-                          initial={enabled ? { opacity: 0, scale: 0.96 } : false}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
-                          className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-primary/8 p-3.5 flex flex-wrap items-center justify-between gap-3"
-                        >
-                          <div className="text-xs">
-                            <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-primary-text)] block">
-                              Proposed Action · Requires Confirmation
-                            </span>
-                            <span className="font-semibold text-[var(--ea-ink)]">{proposal.label}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                setHandledMessageIds((prev) => new Set(prev).add(m.id))
-                              }
-                            >
-                              Dismiss
-                            </Button>
-                            <Button
-                              size="sm"
-                              loading={confirmingKey === String(m.id)}
-                              onClick={() => void handleConfirmProposal(proposal, m.id)}
-                              leftIcon={<MaterialIcon name="check_circle" size={20} />}
-                            >
-                              Confirm &amp; Write
-                            </Button>
-                          </div>
-                        </motion.div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-
-                {streamingReply ? (
-                  <motion.div
-                    initial={enabled ? { opacity: 0 } : false}
-                    animate={{ opacity: 1 }}
-                    transition={enabled ? { duration: MOTION.durations.hoverLift } : INSTANT_TRANSITION}
-                    className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] prose prose-sm dark:prose-invert max-w-none"
-                  >
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {extractProposedAction(streamingReply).cleanText}
-                    </ReactMarkdown>
-                    {sending && enabled ? (
-                      <span
-                        aria-hidden="true"
-                        className="inline-block ml-1 h-4 w-0.5 align-middle bg-primary animate-pulse"
-                      />
-                    ) : null}
-                  </motion.div>
-                ) : sending ? (
-                  <div className="mr-auto inline-flex items-center gap-1.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3">
-                    <span className="h-2 w-2 rounded-full bg-primary animate-bounce" />
-                    <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:120ms]" />
-                    <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:240ms]" />
+              ) : messages.length === 0 && !streamingReply ? (
+                <div className="py-8 text-center space-y-5">
+                  <div className="flex justify-center">
+                    <EmptyIllustration kind="chat" size="md" breathe />
                   </div>
-                ) : null}
-              </>
-            )}
+                  <div className="space-y-1">
+                    <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">
+                      Ask EasyAssets Coach anything
+                    </h2>
+                    <p className="text-xs text-[var(--ea-ink-muted)] max-w-md mx-auto">
+                      Select a capability card below or switch to Silent Storage to parse entries directly.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-left">
+                    {CAPABILITY_STARTERS.map((q, qIdx) => (
+                      <motion.button
+                        key={q.label}
+                        type="button"
+                        disabled={!user || sending}
+                        {...chipMotion}
+                        onClick={() => void sendPrompt(q.prompt)}
+                        className={cn(
+                          "ea-focus-outline rounded-[var(--radius-control)] border px-3.5 py-3 text-xs font-medium text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-[var(--duration-hover)]",
+                          qIdx === 0
+                            ? "border-primary/40 bg-primary/[0.06] ring-1 ring-primary/15"
+                            : "border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60"
+                        )}
+                      >
+                        <span className="font-semibold flex items-center justify-between gap-2">
+                          <span>{q.label}</span>
+                          {qIdx === 0 ? (
+                            <Badge tone="primary">Popular</Badge>
+                          ) : null}
+                        </span>
+                        <span className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5 block">
+                          {q.prompt}
+                        </span>
+                      </motion.button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {messages.map((m) => {
+                    const { cleanText, proposal } =
+                      m.role === "assistant"
+                        ? extractProposedAction(m.content)
+                        : { cleanText: m.content, proposal: null };
+                    const alreadyHandled = handledMessageIds.has(m.id);
+                    const groundedChips =
+                      m.role === "assistant" ? deriveGroundedChips(cleanText) : [];
 
-            {chatError ? (
-              <div
-                role="alert"
-                data-chat-error-bubble="true"
-                className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-accent-rose/35 bg-accent-rose/10 px-4 py-3 text-sm space-y-2.5"
-              >
-                <p className="font-medium text-[var(--ea-rose-text)]">{chatError.message}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={sending || cooldownSec > 0}
-                    onClick={() => void sendPrompt(chatError.prompt, true)}
-                    leftIcon={<MaterialIcon name="refresh" size={16} />}
-                  >
-                    {cooldownSec > 0 ? `Retry in ${cooldownSec}s` : "Retry"}
-                  </Button>
-                  <span className="text-[11px] text-[var(--ea-ink-muted)]">
-                    Your message was preserved in the composer.
-                  </span>
-                </div>
-              </div>
-            ) : null}
+                    return (
+                      <div key={m.id} className="space-y-2">
+                        <motion.div
+                          initial={
+                            enabled
+                              ? m.role === "user"
+                                ? { opacity: 0, x: 16, scale: 0.98 }
+                                : { opacity: 0, x: -10, y: 4 }
+                              : false
+                          }
+                          animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                          transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                          className={
+                            m.role === "user"
+                              ? "ml-auto max-w-[84%] rounded-[var(--ea-radius-md)] bg-primary px-4 py-3 text-sm text-white"
+                              : "mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] space-y-2"
+                          }
+                        >
+                          {groundedChips.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5 pb-1">
+                              {groundedChips.map((chip) => (
+                                <span
+                                  key={chip}
+                                  className="rounded-[var(--radius-pill)] border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-primary-text)]"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
 
-            {pendingSilentProposal ? (
-              <motion.div
-                initial={enabled ? { opacity: 0, scale: 0.96 } : false}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
-                className="rounded-[var(--ea-radius-md)] border border-accent-emerald/35 bg-accent-emerald/10 p-3.5 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div className="text-xs">
-                  <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-emerald-text)] block">
-                    Silent Capture Ready
-                  </span>
-                  <span className="font-semibold text-[var(--ea-ink)]">
-                    {pendingSilentProposal.label}
-                  </span>
+                          {m.role === "user" ? (
+                            <span>{cleanText}</span>
+                          ) : (
+                            <div className="prose prose-sm dark:prose-invert max-w-none [&_table]:w-full [&_table]:text-xs [&_th]:border-b [&_th]:border-[var(--ea-divider)] [&_th]:py-1.5 [&_td]:py-1.5 [&_pre]:rounded-[var(--radius-control)] [&_pre]:bg-[var(--ea-surface)] [&_pre]:p-3 [&_pre]:border [&_pre]:border-[var(--ea-border)]">
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{cleanText}</ReactMarkdown>
+                            </div>
+                          )}
+                        </motion.div>
+
+                        {proposal && !alreadyHandled ? (
+                          <motion.div
+                            initial={enabled ? { opacity: 0, scale: 0.96 } : false}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
+                            className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-primary/8 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                          >
+                            <div className="text-xs">
+                              <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-primary-text)] block">
+                                Proposed Action · Requires Confirmation
+                              </span>
+                              <span className="font-semibold text-[var(--ea-ink)]">{proposal.label}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setHandledMessageIds((prev) => new Set(prev).add(m.id))
+                                }
+                              >
+                                Dismiss
+                              </Button>
+                              <div className="relative inline-flex">
+                                <MicroBurst triggerKey={confirmBurstSeq} tone="emerald" radius={18} />
+                                <Button
+                                  size="sm"
+                                  loading={confirmingKey === String(m.id)}
+                                  onClick={() => void handleConfirmProposal(proposal, m.id)}
+                                  leftIcon={<MaterialIcon name="check_circle" size={20} />}
+                                >
+                                  Confirm &amp; Write
+                                </Button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+
+                  {streamingReply ? (
+                    <motion.div
+                      initial={enabled ? { opacity: 0 } : false}
+                      animate={{ opacity: 1 }}
+                      transition={enabled ? { duration: MOTION.durations.hoverLift } : INSTANT_TRANSITION}
+                      className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-primary/30 bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] prose prose-sm dark:prose-invert max-w-none"
+                    >
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {extractProposedAction(streamingReply).cleanText}
+                      </ReactMarkdown>
+                      {sending && enabled ? (
+                        <span
+                          aria-hidden="true"
+                          className="inline-block ml-1 h-4 w-0.5 align-middle bg-primary animate-pulse"
+                        />
+                      ) : null}
+                    </motion.div>
+                  ) : sending ? (
+                    <div className="mr-auto inline-flex items-center gap-1.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3">
+                      <span className="h-2 w-2 rounded-full bg-primary animate-bounce" />
+                      <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:120ms]" />
+                      <span className="h-2 w-2 rounded-full bg-primary animate-bounce [animation-delay:240ms]" />
+                    </div>
+                  ) : null}
+                </>
+              )}
+
+              {chatError ? (
+                <div
+                  role="alert"
+                  data-chat-error-bubble="true"
+                  className="mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-accent-rose/35 bg-accent-rose/10 px-4 py-3 text-sm space-y-2.5"
+                >
+                  <p className="font-medium text-[var(--ea-rose-text)]">{chatError.message}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={sending || cooldownSec > 0}
+                      onClick={() => void sendPrompt(chatError.prompt, true)}
+                      leftIcon={<MaterialIcon name="refresh" size={16} />}
+                    >
+                      {cooldownSec > 0 ? `Retry in ${cooldownSec}s` : "Retry"}
+                    </Button>
+                    <span className="text-[11px] text-[var(--ea-ink-muted)]">
+                      Your message was preserved in the composer.
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => setPendingSilentProposal(null)}>
-                    Discard
-                  </Button>
-                  <Button
-                    size="sm"
-                    loading={confirmingKey === "silent"}
-                    onClick={() => void handleConfirmProposal(pendingSilentProposal)}
-                    leftIcon={<MaterialIcon name="check_circle" size={20} />}
-                  >
-                    Confirm &amp; Store
-                  </Button>
-                </div>
-              </motion.div>
-            ) : null}
-            <div ref={scrollBottomRef} aria-hidden="true" />
-          </div>
+              ) : null}
+
+              {pendingSilentProposal ? (
+                <motion.div
+                  initial={enabled ? { opacity: 0, scale: 0.96 } : false}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
+                  className="rounded-[var(--ea-radius-md)] border border-accent-emerald/35 bg-accent-emerald/10 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="text-xs">
+                    <span className="font-semibold uppercase tracking-[0.14em] text-[var(--ea-emerald-text)] block">
+                      Silent Capture Ready
+                    </span>
+                    <span className="font-semibold text-[var(--ea-ink)]">
+                      {pendingSilentProposal.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="ghost" onClick={() => setPendingSilentProposal(null)}>
+                      Discard
+                    </Button>
+                    <div className="relative inline-flex">
+                      <MicroBurst triggerKey={confirmBurstSeq} tone="emerald" radius={18} />
+                      <Button
+                        size="sm"
+                        loading={confirmingKey === "silent"}
+                        onClick={() => void handleConfirmProposal(pendingSilentProposal)}
+                        leftIcon={<MaterialIcon name="check_circle" size={20} />}
+                      >
+                        Confirm &amp; Store
+                      </Button>
+                    </div>
+                  </div>
+                </motion.div>
+              ) : null}
+              <PeakCompletionBanner
+                show={Boolean(confirmedActionNote)}
+                compact
+                title={confirmedActionNote ?? ""}
+                subtitle="Committed directly to your EasyAssets ledger."
+              />
+              <div ref={scrollBottomRef} aria-hidden="true" />
+            </div>
+          </RubberBandScroll>
 
           {/* Zone 3: Input Dock with Mode Pill & Morphing Send -> Stop Button */}
           <div className="space-y-2.5 pt-3 border-t border-[var(--ea-divider)]">
@@ -882,14 +911,26 @@ export default function ChatCoachPage() {
                 <Button
                   type="submit"
                   size="sm"
-                  className="h-11"
+                  className="h-11 group"
                   loading={sending}
                   disabled={!user || sending || !input.trim()}
-                  leftIcon={<MaterialIcon name="send" size={20} />}
+                  leftIcon={
+                    <motion.span
+                      animate={
+                        enabled && composerFocused && input.trim().length > 0
+                          ? { rotate: -14, x: 1, y: -1 }
+                          : { rotate: 0, x: 0, y: 0 }
+                      }
+                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                      className="inline-flex"
+                    >
+                      <MaterialIcon name="send" size={20} />
+                    </motion.span>
+                  }
                 >
                   {t("chat.sendMessage")}
                 </Button>
-                <AnimatePresence>
+                <AnimatePresence mode="popLayout">
                   {sending ? (
                     <motion.div
                       key="stop-btn"

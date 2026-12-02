@@ -1,12 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { INSTANT_TRANSITION, modalPanelVariants, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import {
+  errorShakeVariants,
+  INSTANT_TRANSITION,
+  modalPanelVariants,
+  MOTION,
+  SPRINGS,
+  useMotionSafe,
+} from "@/lib/motion";
+import { computePanelTransformOrigin, getRecentInteractionOrigin } from "@/lib/origin-tracker";
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
 import { IconButton } from "./Button";
+import { RubberBandScroll } from "./motion-primitives";
 
 export interface ModalProps {
   open: boolean;
@@ -17,6 +26,8 @@ export interface ModalProps {
   footer?: ReactNode;
   layoutId?: string;
   maxWidthClassName?: string;
+  /** Increment to trigger an exaggerated lock-shake feedback on invalid submission */
+  shakeKey?: number;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -31,17 +42,41 @@ export function Modal({
   footer,
   layoutId,
   maxWidthClassName = "max-w-lg",
+  shakeKey = 0,
 }: ModalProps) {
   const { enabled, variants } = useMotionSafe();
   const panelRef = useRef<HTMLDivElement>(null);
   const dialogContainerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [isShaking, setIsShaking] = useState(false);
+  const prevShakeKeyRef = useRef(shakeKey);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (shakeKey > prevShakeKeyRef.current) {
+      setIsShaking(true);
+      const t = window.setTimeout(() => setIsShaking(false), 460);
+      prevShakeKeyRef.current = shakeKey;
+      return () => window.clearTimeout(t);
+    }
+    prevShakeKeyRef.current = shakeKey;
+  }, [shakeKey]);
+
+  useLayoutEffect(() => {
+    if (!open || !panelRef.current || !enabled) return;
+    const origin = getRecentInteractionOrigin(700);
+    if (!origin) {
+      panelRef.current.style.transformOrigin = "50% 50%";
+      return;
+    }
+    const rect = panelRef.current.getBoundingClientRect();
+    panelRef.current.style.transformOrigin = computePanelTransformOrigin(rect, origin);
+  }, [open, enabled]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,47 +175,61 @@ export function Modal({
           />
 
           <motion.div
-            ref={panelRef}
-            tabIndex={-1}
-            layoutId={enabled ? layoutId : undefined}
-            variants={variants(modalPanelVariants)}
-            initial={enabled ? "hidden" : false}
-            animate={enabled ? "visible" : { opacity: 1, scale: 1, y: 0 }}
-            exit={enabled ? "exit" : undefined}
-            transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
-            className={cn(
-              "relative z-10 w-full rounded-[var(--ea-radius-lg)] ea-surface-elevated p-6 max-h-[88dvh] flex flex-col",
-              maxWidthClassName
-            )}
+            variants={errorShakeVariants}
+            animate={enabled && isShaking ? "shake" : "idle"}
+            className={cn("relative z-10 w-full flex justify-center", maxWidthClassName)}
           >
-            {(title || description) && (
-              <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--ea-divider)]">
-                <div className="space-y-1">
-                  {title ? (
-                    <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">{title}</h2>
-                  ) : null}
-                  {description ? (
-                    <p className="text-xs text-[var(--ea-ink-muted)]">{description}</p>
-                  ) : null}
+            <motion.div
+              ref={panelRef}
+              tabIndex={-1}
+              layoutId={enabled ? layoutId : undefined}
+              variants={variants(modalPanelVariants)}
+              initial={enabled ? "hidden" : false}
+              animate={enabled ? "visible" : { opacity: 1, scale: 1, y: 0 }}
+              exit={enabled ? "exit" : undefined}
+              transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
+              className="relative w-full rounded-[var(--ea-radius-lg)] ea-surface-elevated p-6 max-h-[88dvh] flex flex-col"
+            >
+              {(title || description) && (
+                <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--ea-divider)]">
+                  <div className="space-y-1">
+                    {title ? (
+                      <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">{title}</h2>
+                    ) : null}
+                    {description ? (
+                      <p className="text-xs text-[var(--ea-ink-muted)]">{description}</p>
+                    ) : null}
+                  </div>
+                  <IconButton
+                    label="Close modal"
+                    tooltipSide="bottom"
+                    onClick={onClose}
+                    className="h-9 w-9 shrink-0 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
+                  >
+                    <MaterialIcon name="close" size={20} />
+                  </IconButton>
                 </div>
-                <IconButton
-                  label="Close modal"
-                  tooltipSide="bottom"
-                  onClick={onClose}
-                  className="h-9 w-9 shrink-0 text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
+              )}
+
+              <RubberBandScroll data-lenis-prevent className="flex-1 overflow-y-auto py-4">
+                {children}
+              </RubberBandScroll>
+
+              {footer ? (
+                <motion.div
+                  initial={enabled ? { opacity: 0, y: 5 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={
+                    enabled
+                      ? { delay: 0.07, duration: MOTION.durations.small, ease: MOTION.easings.smoothOut }
+                      : INSTANT_TRANSITION
+                  }
+                  className="pt-4 border-t border-[var(--ea-divider)] flex items-center justify-end gap-2"
                 >
-                  <MaterialIcon name="close" size={20} />
-                </IconButton>
-              </div>
-            )}
-
-            <div className="flex-1 overflow-y-auto py-4">{children}</div>
-
-            {footer ? (
-              <div className="pt-4 border-t border-[var(--ea-divider)] flex items-center justify-end gap-2">
-                {footer}
-              </div>
-            ) : null}
+                  {footer}
+                </motion.div>
+              ) : null}
+            </motion.div>
           </motion.div>
         </div>
       ) : null}

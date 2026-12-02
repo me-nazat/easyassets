@@ -2,13 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { CheckIcon } from "@heroicons/react/24/outline";
 import { useAppCore } from "@/contexts/AppContext";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { Money } from "@/components/ui/Money";
+import { MicroBurst } from "@/components/ui/motion-primitives";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 
 interface TierSpec {
@@ -81,20 +85,22 @@ const COMPARISON_ROWS: Array<{
   pro: string;
   household: string;
 }> = [
-  { capability: "Connected Wallets & Accounts", core: "Up to 3", pro: "Unlimited", household: "Unlimited" },
-  { capability: "Currencies & Hourly FX Sync", core: "BDT + 2 FX", pro: "All 10 FX", household: "All 10 FX" },
-  { capability: "PDF & Multi-Sheet Excel Audit", core: "CSV only", pro: "Included", household: "Included" },
-  { capability: "BYOK AI Coach & Receipt OCR", core: "Read preview", pro: "Full BYOK", household: "Shared BYOK" },
-  { capability: "Shared Household & Trip Splits", core: "—", pro: "1 active trip", household: "Up to 6 seats" },
-];
+    { capability: "Connected Wallets & Accounts", core: "Up to 3", pro: "Unlimited", household: "Unlimited" },
+    { capability: "Currencies & Hourly FX Sync", core: "BDT + 2 FX", pro: "All 10 FX", household: "All 10 FX" },
+    { capability: "PDF & Multi-Sheet Excel Audit", core: "CSV only", pro: "Included", household: "Included" },
+    { capability: "BYOK AI Coach & Receipt OCR", core: "Read preview", pro: "Full BYOK", household: "Shared BYOK" },
+    { capability: "Shared Household & Trip Splits", core: "—", pro: "1 active trip", household: "Up to 6 seats" },
+  ];
 
 export function PricingSection({
   userSignedIn,
 }: {
   userSignedIn: boolean;
 }) {
+  const { enabled } = useMotionSafe();
   const { t } = useAppCore();
   const [billing, setBilling] = useState<"monthly" | "annual">("annual");
+  const [billingBurstKey, setBillingBurstKey] = useState(0);
 
   return (
     <section
@@ -113,16 +119,27 @@ export function PricingSection({
           </p>
         </div>
 
-        <div className="flex flex-col items-start md:items-end gap-2">
-          <SegmentedControl
-            layoutId="landing-pricing-billing"
-            value={billing}
-            onChange={setBilling}
-            options={[
-              { value: "monthly", label: "Monthly" },
-              { value: "annual", label: "Annual (Save 20%)" },
-            ]}
-          />
+        <div className="relative flex flex-col items-start md:items-end gap-2">
+          <div className="relative inline-flex items-center">
+            <SegmentedControl
+              layoutId="landing-pricing-billing"
+              value={billing}
+              onChange={(next) => {
+                setBilling(next);
+                if (next === "annual") setBillingBurstKey((k) => k + 1);
+              }}
+              options={[
+                { value: "monthly", label: "Monthly" },
+                { value: "annual", label: "Annual (Save 20%)" },
+              ]}
+            />
+            <MicroBurst
+              triggerKey={billingBurstKey}
+              tone="primary"
+              radius={22}
+              className="right-6 left-auto translate-x-0"
+            />
+          </div>
           <p className="text-[length:var(--text-small)] text-[var(--ea-ink-muted)] tabular-nums">
             {billing === "annual"
               ? "Billed annually in BDT — cancel anytime."
@@ -131,89 +148,113 @@ export function PricingSection({
         </div>
       </div>
 
-      {/* Three Real BDT Tiers with Spring Counter Price Roll */}
+      {/* Three Real BDT Tiers with Von Restorff Hero Focus & Solid Drawing Tilt */}
       <div className="grid grid-cols-1 gap-[var(--space-5)] lg:grid-cols-12 items-stretch">
-        {PRICING_TIERS.map((tier) => {
+        {PRICING_TIERS.map((tier, idx) => {
           const price = billing === "annual" ? tier.annualMonthlyBdt : tier.monthlyBdt;
           const annualTotal = tier.annualMonthlyBdt * 12;
 
           return (
-            <div
+            <motion.div
               key={tier.id}
+              initial={enabled ? { opacity: 0, y: 16 } : false}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={MOTION.viewport.standard}
+              transition={
+                enabled
+                  ? { ...SPRINGS.smooth, delay: idx * MOTION.stagger.cards }
+                  : INSTANT_TRANSITION
+              }
               className={cn(
-                "flex flex-col justify-between gap-[var(--space-6)] p-[var(--space-6)] transition-colors duration-[var(--duration-hover)]",
+                "flex",
                 tier.highlighted
-                  ? "lg:col-span-5 ea-surface-hero"
+                  ? "lg:col-span-5"
                   : tier.id === "core"
-                    ? "lg:col-span-3 ea-surface-sunken rounded-[var(--radius-card)]"
-                    : "lg:col-span-4 ea-surface rounded-[var(--radius-card)]"
+                    ? "lg:col-span-3"
+                    : "lg:col-span-4"
               )}
             >
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)]">
-                    {tier.name}
-                  </h3>
-                  {tier.badge ? (
-                    <Badge tone={tier.highlighted ? "primary" : "emerald"} dot>
-                      {tier.badge}
-                    </Badge>
-                  ) : null}
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-baseline gap-1.5">
-                    <AnimatedCounter
-                      value={price}
-                      currency="BDT"
-                      decimals={0}
-                      className="font-heading text-[length:var(--text-title)] font-bold tracking-tight text-[var(--ea-ink)]"
-                    />
-                    <span className="text-[length:var(--text-small)] text-[var(--ea-ink-muted)]">
-                      / month
-                    </span>
+              <Card
+                variant={tier.highlighted ? "hero" : tier.id === "core" ? "sunken" : "default"}
+                tilt={Boolean(tier.highlighted)}
+                padding="md"
+                className={cn(
+                  "flex w-full flex-col justify-between gap-[var(--space-6)] transition-colors duration-[var(--duration-hover)]",
+                  tier.highlighted && "ring-1 ring-primary/25 border-primary/40 shadow-[var(--ea-elev-2)]"
+                )}
+              >
+                {tier.highlighted ? (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-6 top-0 h-[3px] rounded-b-full bg-primary"
+                  />
+                ) : null}
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-heading text-[length:var(--text-heading)] font-semibold text-[var(--ea-ink)]">
+                      {tier.name}
+                    </h3>
+                    {tier.badge ? (
+                      <Badge tone={tier.highlighted ? "primary" : "emerald"} dot>
+                        {tier.badge}
+                      </Badge>
+                    ) : null}
                   </div>
-                  <p className="text-[length:var(--text-small)] text-[var(--ea-ink-muted)] tabular-nums min-h-5">
-                    {price === 0 ? (
-                      "No card required"
-                    ) : billing === "annual" ? (
-                      <>
-                        <Money value={annualTotal} currency="BDT" decimals={0} /> billed yearly
-                      </>
-                    ) : (
-                      "Switch to annual to save 20%"
-                    )}
+
+                  <div className="space-y-1">
+                    <div className="flex items-baseline gap-1.5">
+                      <AnimatedCounter
+                        value={price}
+                        currency="BDT"
+                        decimals={0}
+                        className="font-heading text-[length:var(--text-title)] font-bold tracking-tight text-[var(--ea-ink)]"
+                      />
+                      <span className="text-[length:var(--text-small)] text-[var(--ea-ink-muted)]">
+                        / month
+                      </span>
+                    </div>
+                    <p className="text-[length:var(--text-small)] text-[var(--ea-ink-muted)] tabular-nums min-h-5">
+                      {price === 0 ? (
+                        "No card required"
+                      ) : billing === "annual" ? (
+                        <>
+                          <Money value={annualTotal} currency="BDT" decimals={0} /> billed yearly
+                        </>
+                      ) : (
+                        "Switch to annual to save 20%"
+                      )}
+                    </p>
+                  </div>
+
+                  <p className="text-[length:var(--text-small)] leading-relaxed text-[var(--ea-ink-secondary)]">
+                    {tier.tagline}
                   </p>
+
+                  <ul className="space-y-2.5 pt-2 border-t border-[var(--ea-divider)] text-[length:var(--text-small)] text-[var(--ea-ink-secondary)]">
+                    {tier.features.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2.5">
+                        <CheckIcon
+                          className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ea-emerald-text)]"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                <p className="text-[length:var(--text-small)] leading-relaxed text-[var(--ea-ink-secondary)]">
-                  {tier.tagline}
-                </p>
-
-                <ul className="space-y-2.5 pt-2 border-t border-[var(--ea-divider)] text-[length:var(--text-small)] text-[var(--ea-ink-secondary)]">
-                  {tier.features.map((feat) => (
-                    <li key={feat} className="flex items-start gap-2.5">
-                      <CheckIcon
-                        className="h-4 w-4 shrink-0 mt-0.5 text-[var(--ea-emerald-text)]"
-                        strokeWidth={1.5}
-                        aria-hidden="true"
-                      />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <Link href={userSignedIn ? "/dashboard" : tier.href}>
-                <Button
-                  variant={tier.highlighted ? "primary" : "secondary"}
-                  sheen={Boolean(tier.highlighted)}
-                  className="w-full"
-                >
-                  {userSignedIn ? "Open Dashboard" : tier.cta}
-                </Button>
-              </Link>
-            </div>
+                <Link href={userSignedIn ? "/dashboard" : tier.href}>
+                  <Button
+                    variant={tier.highlighted ? "primary" : "secondary"}
+                    sheen={Boolean(tier.highlighted)}
+                    className="w-full"
+                  >
+                    {userSignedIn ? "Open Dashboard" : tier.cta}
+                  </Button>
+                </Link>
+              </Card>
+            </motion.div>
           );
         })}
       </div>

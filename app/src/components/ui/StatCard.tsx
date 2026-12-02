@@ -2,14 +2,14 @@
 
 import { useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { riseIn, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, riseIn, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { AnimatedCounter } from "./AnimatedCounter";
 import { Badge, type BadgeTone } from "./Badge";
 import { type CardTier } from "./Card";
 import { AppIcon } from "./Icon";
-import { AnimatedFocusRing, useTactileProps } from "./motion-primitives";
+import { AnimatedFocusRing, useCursorTilt, useTactileProps } from "./motion-primitives";
 
 export interface StatCardProps {
   label: string;
@@ -30,6 +30,8 @@ export interface StatCardProps {
   tier?: CardTier;
   featured?: boolean;
   compact?: boolean;
+  tilt?: boolean;
+  frequencyKey?: string;
   /** Only set interactive or provide onClick when the card navigates or opens a detail view */
   interactive?: boolean;
   onClick?: () => void;
@@ -70,16 +72,21 @@ export function StatCard({
   tier,
   featured = false,
   compact = false,
+  tilt,
+  frequencyKey,
   interactive = false,
   onClick,
   className,
 }: StatCardProps) {
-  const { enabled, variants } = useMotionSafe();
+  const { enabled, skipEntrance, variants } = useMotionSafe({ frequencyKey, threshold: 4 });
   const [isFocusVisible, setIsFocusVisible] = useState(false);
   const isInteractive = Boolean(interactive || onClick);
   const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard");
 
   const resolvedTier: CardTier = tier ?? (featured ? "hero" : compact ? "sunken" : "standard");
+  const shouldTilt = tilt ?? resolvedTier === "hero";
+  const tiltCtrl = useCursorTilt({ maxDeg: 2.2, disabled: !shouldTilt || !enabled });
+  const animateEntrance = enabled && !skipEntrance;
   const resolvedIconTone: BadgeTone =
     iconTone ??
     (sparklineTone === "rose"
@@ -95,8 +102,8 @@ export function StatCard({
   return (
     <motion.div
       variants={variants(riseIn)}
-      initial={enabled ? "hidden" : false}
-      animate={enabled ? "visible" : { opacity: 1, y: 0 }}
+      initial={animateEntrance ? "hidden" : false}
+      animate={animateEntrance ? "visible" : { opacity: 1, y: 0 }}
       onClick={onClick}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
@@ -117,6 +124,8 @@ export function StatCard({
           : undefined
       }
       {...tactileProps}
+      {...(shouldTilt && enabled ? tiltCtrl.handlers : {})}
+      style={shouldTilt && enabled ? tiltCtrl.tiltStyle : undefined}
       className={cn(
         resolvedTier === "hero"
           ? "ea-surface-hero p-[var(--space-6)]"
@@ -133,13 +142,27 @@ export function StatCard({
         className
       )}
     >
+      {shouldTilt && enabled ? (
+        <motion.span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[inherit]"
+          style={{ background: tiltCtrl.glareBackground }}
+        />
+      ) : null}
       {isInteractive ? <AnimatedFocusRing visible={isFocusVisible} /> : null}
       <div className="flex items-start justify-between gap-3">
         <span className="ea-eyebrow text-[var(--ea-ink-muted)] leading-snug">
           {label}
         </span>
         {icon ? (
-          <span
+          <motion.span
+            initial={animateEntrance ? { opacity: 0, scale: 0.85, y: 3 } : false}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={
+              animateEntrance
+                ? { delay: 0.08, duration: MOTION.durations.small, ease: MOTION.easings.smoothOut }
+                : INSTANT_TRANSITION
+            }
             data-icon-tone={resolvedIconTone}
             className={cn(
               "flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border [&_svg]:h-4 [&_svg]:w-4",
@@ -149,7 +172,7 @@ export function StatCard({
             )}
           >
             {icon}
-          </span>
+          </motion.span>
         ) : null}
       </div>
 
@@ -159,6 +182,7 @@ export function StatCard({
           currency={currency}
           prefix={prefix}
           suffix={suffix}
+          frequencyKey={frequencyKey}
           className={cn(
             "font-heading font-semibold text-[var(--ea-ink)] tabular-nums block leading-tight",
             resolvedTier === "hero"
@@ -173,7 +197,16 @@ export function StatCard({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)] min-w-0">
+      <motion.div
+        initial={animateEntrance ? { opacity: 0, y: 4 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={
+          animateEntrance
+            ? { delay: 0.11, duration: MOTION.durations.small, ease: MOTION.easings.smoothOut }
+            : INSTANT_TRANSITION
+        }
+        className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--ea-divider)] min-w-0"
+      >
         {delta ? (
           <Badge
             tone={deltaTone}
@@ -212,7 +245,7 @@ export function StatCard({
             className="max-w-full"
           />
         ) : null}
-      </div>
+      </motion.div>
     </motion.div>
   );
 }

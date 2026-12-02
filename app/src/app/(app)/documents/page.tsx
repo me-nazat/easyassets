@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { MOTION } from "@/lib/motion";
+import { AnticipationButton, MotionRouteReveal } from "@/components/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
-import { FlowDiagram } from "@/components/illustrations";
+import { FlowDiagram } from "@/components/illustrations/FlowDiagram";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -47,9 +48,21 @@ export default function DocumentsVaultPage() {
     ? `/api/documents?q=${encodeURIComponent(search)}${aiSearchMode ? "&mode=ai" : ""}`
     : null;
   const { data, isLoading, error, mutate } = useSWR<{ documents: VaultDoc[]; aiSearchUsed?: boolean }>(
-    queryUrl
+    queryUrl,
+    { keepPreviousData: true }
   );
-  const docs = data?.documents ?? [];
+  const docs = useMemo(() => {
+    const rawDocs = data?.documents ?? [];
+    const q = search.trim().toLowerCase();
+    if (!q || aiSearchMode) return rawDocs;
+    const filtered = rawDocs.filter(
+      (d) =>
+        d.fileName.toLowerCase().includes(q) ||
+        d.documentType.toLowerCase().includes(q) ||
+        (d.ocrText?.toLowerCase().includes(q) ?? false)
+    );
+    return filtered.length > 0 || !isLoading ? filtered : rawDocs;
+  }, [data?.documents, search, aiSearchMode, isLoading]);
 
   function handlePickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -116,14 +129,16 @@ export default function DocumentsVaultPage() {
         </GuestGuard>
       ) : null}
 
-      <FlowDiagram
-        title="Encrypted Document Vault Pipeline"
-        nodes={[
-          { id: "scan", label: "Receipt / Tax PDF", sublabel: "Upload or transaction scan", tone: "primary" },
-          { id: "ocr", label: "OCR & Indexing", sublabel: "AI semantic keyword tag", tone: "amber" },
-          { id: "vault", label: "Vault & Drive", sublabel: "Encrypted sync storage", tone: "emerald" },
-        ]}
-      />
+      <MotionRouteReveal principle="slow-in-slow-out">
+        <FlowDiagram
+          title="Encrypted Document Vault Pipeline"
+          nodes={[
+            { id: "scan", label: "Receipt / Tax PDF", sublabel: "Upload or transaction scan", tone: "primary" },
+            { id: "ocr", label: "OCR & Indexing", sublabel: "AI semantic keyword tag", tone: "amber" },
+            { id: "vault", label: "Vault & Drive", sublabel: "Encrypted sync storage", tone: "emerald" },
+          ]}
+        />
+      </MotionRouteReveal>
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <div className="flex-1">
@@ -137,19 +152,20 @@ export default function DocumentsVaultPage() {
             placeholder='Try natural language: "Laptop receipt from last month" or invoice keywords...'
           />
         </div>
-        <Button
-          type="button"
-          variant={aiSearchMode ? "primary" : "secondary"}
-          size="md"
-          className="h-12"
-          onClick={() => {
+        <AnticipationButton
+          onAction={() => {
             setAiSearchMode((prev) => !prev);
             mutate();
           }}
-          leftIcon={<MaterialIcon name="auto_awesome" size={20} />}
+          className={
+            aiSearchMode
+              ? "inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] bg-primary px-4 text-sm font-semibold text-white"
+              : "inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-4 text-sm font-semibold text-[var(--ea-ink)] hover:border-primary/40"
+          }
         >
+          <MaterialIcon name="auto_awesome" size={20} />
           AI Search
-        </Button>
+        </AnticipationButton>
       </div>
 
       <SurfaceState
@@ -178,21 +194,21 @@ export default function DocumentsVaultPage() {
             return (
               <MotionListItem key={doc.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
                 <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-2.5 h-full">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)] truncate">
-                    {doc.fileName}
-                  </h3>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {doc.matchReason ? <Badge tone="primary">{doc.matchReason}</Badge> : null}
-                    <Badge tone={doc.driveFileId ? "emerald" : "neutral"}>
-                      {doc.driveFileId ? "Drive Synced" : doc.documentType}
-                    </Badge>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)] truncate">
+                      {doc.fileName}
+                    </h3>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {doc.matchReason ? <Badge tone="primary">{doc.matchReason}</Badge> : null}
+                      <Badge tone={doc.driveFileId ? "emerald" : "neutral"}>
+                        {doc.driveFileId ? "Drive Synced" : doc.documentType}
+                      </Badge>
+                    </div>
                   </div>
-                </div>
-                <p className="text-xs text-[var(--ea-ink-secondary)] line-clamp-3">
-                  {doc.ocrText || "No extracted text preview."}
-                </p>
-                <p className="text-[11px] text-[var(--ea-ink-muted)] tabular-nums">{doc.createdAt.slice(0, 10)}</p>
+                  <p className="text-xs text-[var(--ea-ink-secondary)] line-clamp-3">
+                    {doc.ocrText || "No extracted text preview."}
+                  </p>
+                  <p className="text-[11px] text-[var(--ea-ink-muted)] tabular-nums">{doc.createdAt.slice(0, 10)}</p>
                 </Card>
               </MotionListItem>
             );

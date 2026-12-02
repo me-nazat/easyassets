@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   chartStageContainer,
@@ -16,22 +17,31 @@ import { cn } from "@/lib/utils";
 
 /**
  * Orchestrates route content entrance ONCE on first mount per route visit.
+ * Skips redundant entrance staggers after repeat session visits (Frequency of use).
  * Background SWR revalidations never reset or replay entrance choreography.
  */
 export function PageIntro({
   children,
+  frequencyKey,
   className,
 }: {
   children: ReactNode;
+  frequencyKey?: string;
   className?: string;
 }) {
-  const { enabled, variants } = useMotionSafe();
+  const pathname = usePathname();
+  const resolvedKey = frequencyKey ?? (pathname ? `route:${pathname}` : undefined);
+  const { enabled, skipEntrance, variants } = useMotionSafe({
+    frequencyKey: resolvedKey,
+    threshold: 3,
+  });
+  const animateIntro = enabled && !skipEntrance;
 
   return (
     <motion.div
       variants={variants(staggerContainer)}
-      initial={enabled ? "hidden" : false}
-      animate={enabled ? "visible" : { opacity: 1 }}
+      initial={animateIntro ? "hidden" : false}
+      animate={animateIntro ? "visible" : { opacity: 1 }}
       className={cn("space-y-8", className)}
     >
       {children}
@@ -85,7 +95,7 @@ export function PageSection({
         variants={variants(stageVariant)}
         initial="hidden"
         whileInView="visible"
-        viewport={MOTION.viewport.standard}
+        viewport={{ once: true, amount: 0.05 }}
         className={className}
       >
         {children}

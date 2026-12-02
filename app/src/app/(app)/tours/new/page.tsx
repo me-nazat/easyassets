@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Select } from "@/components/ui/Select";
+import { MotionRouteReveal, SolidSurface } from "@/components/motion";
 import { toast } from "@/components/ui/Toast";
 
 export default function NewTourPage() {
@@ -59,30 +60,34 @@ export default function NewTourPage() {
           subtitle="Set up shared expenses, itinerary segments, and a packing checklist."
         />
       </PageSection>
-      <Card>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input label="Trip Name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Sylhet Tea Valley Escape" />
-          <Input label="Destination" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Sylhet, Bangladesh" />
-          <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="Currency"
-              value={tourCurrency}
-              onChange={(e) => setTourCurrency(e.target.value)}
-              options={SUPPORTED_CURRENCIES.map((c) => ({ value: c, label: c }))}
-            />
-            <Input label="Group Budget" type="number" value={budget} onChange={(e) => setBudget(e.target.value)} />
-          </div>
-          <Input
-            label="Participants (comma-separated)"
-            required
-            value={participantsRaw}
-            onChange={(e) => setParticipantsRaw(e.target.value)}
-          />
-          <Button type="submit" loading={saving} className="w-full">
-            Launch Trip Workspace
-          </Button>
-        </form>
-      </Card>
+      <MotionRouteReveal principle="slow-in-slow-out">
+        <SolidSurface>
+          <Card>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Input label="Trip Name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Sylhet Tea Valley Escape" />
+              <Input label="Destination" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Sylhet, Bangladesh" />
+              <div className="grid grid-cols-2 gap-3">
+                <Select
+                  label="Currency"
+                  value={tourCurrency}
+                  onChange={(e) => setTourCurrency(e.target.value)}
+                  options={SUPPORTED_CURRENCIES.map((c) => ({ value: c, label: c }))}
+                />
+                <Input label="Group Budget" type="number" value={budget} onChange={(e) => setBudget(e.target.value)} />
+              </div>
+              <Input
+                label="Participants (comma-separated)"
+                required
+                value={participantsRaw}
+                onChange={(e) => setParticipantsRaw(e.target.value)}
+              />
+              <Button type="submit" loading={saving} className="w-full">
+                Launch Trip Workspace
+              </Button>
+            </form>
+          </Card>
+        </SolidSurface>
+      </MotionRouteReveal>
     </PageIntro>
   );
 }

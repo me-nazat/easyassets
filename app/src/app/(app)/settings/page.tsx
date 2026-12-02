@@ -6,8 +6,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { startRegistration } from "@simplewebauthn/browser";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
+import { downloadExport, type ExportFormat } from "@/lib/export-client";
 import { CURRENCY_CATALOG, formatCurrency, SUPPORTED_CURRENCIES } from "@/lib/currency";
-import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { errorShakeVariants, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
@@ -16,11 +17,13 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { InputOtp } from "@/components/ui/InputOtp";
 import { Modal } from "@/components/ui/Modal";
 import { Money } from "@/components/ui/Money";
 import { MotionTabPanel } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -60,6 +63,7 @@ const SETTINGS_TABS = ["profile", "security", "data"] as const;
 
 export default function SettingsPage() {
   const { enabled } = useMotionSafe();
+  const [exportingFmt, setExportingFmt] = useState<ExportFormat | null>(null);
   const {
     user,
     theme,
@@ -86,6 +90,9 @@ export default function SettingsPage() {
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [totpSecret, setTotpSecret] = useState<string | null>(null);
   const [totpVerifyCode, setTotpVerifyCode] = useState("");
+  const [totpShakeKey, setTotpShakeKey] = useState(0);
+  const [disableShakeKey, setDisableShakeKey] = useState(0);
+  const [pwShakeKey, setPwShakeKey] = useState(0);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [disableCode, setDisableCode] = useState("");
   const [disable2faConfirmOpen, setDisable2faConfirmOpen] = useState(false);
@@ -97,6 +104,7 @@ export default function SettingsPage() {
 
   const [passkeyName, setPasskeyName] = useState("MacBook / Primary Device");
   const [pkBusy, setPkBusy] = useState(false);
+  const [pkSuccessNote, setPkSuccessNote] = useState(false);
   const [confirmPasskey, setConfirmPasskey] = useState<PasskeyItem | null>(null);
 
   const [revokeOthersOpen, setRevokeOthersOpen] = useState(false);
@@ -186,6 +194,7 @@ export default function SettingsPage() {
       await refreshUser();
       toast.success("Two-factor authentication enabled");
     } catch (err) {
+      setTotpShakeKey((k) => k + 1);
       toast.error(err instanceof Error ? err.message : "Invalid TOTP code");
     } finally {
       setTwoFaBusy(false);
@@ -204,6 +213,7 @@ export default function SettingsPage() {
       await refreshUser();
       toast.success("Two-factor authentication disabled");
     } catch (err) {
+      setDisableShakeKey((k) => k + 1);
       toast.error(err instanceof Error ? err.message : "Could not disable 2FA");
     } finally {
       setTwoFaBusy(false);
@@ -223,6 +233,7 @@ export default function SettingsPage() {
       toast.success("Password updated. Please sign in again.");
       await refreshUser();
     } catch (err) {
+      setPwShakeKey((k) => k + 1);
       toast.error(err instanceof Error ? err.message : "Password update failed");
     } finally {
       setPwBusy(false);
@@ -246,6 +257,7 @@ export default function SettingsPage() {
         }),
       });
       await mutatePasskeys();
+      setPkSuccessNote(true);
       toast.success("Passkey registered");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Passkey registration cancelled or failed");
@@ -531,8 +543,8 @@ export default function SettingsPage() {
                 title="Two-Factor Authentication (TOTP)"
                 subtitle="Protect sign-in with an authenticator app and one-time recovery codes."
                 action={
-                  <Badge tone={user?.totpEnabled ? "emerald" : "neutral"}>
-                    {user?.totpEnabled ? "Enabled" : "Not Enabled"}
+                  <Badge tone={user?.totpEnabled ? "emerald" : "primary"}>
+                    {user?.totpEnabled ? "Enabled" : "Recommended"}
                   </Badge>
                 }
               />
@@ -542,7 +554,7 @@ export default function SettingsPage() {
                     <>
                       {!qrUrl ? (
                         <Button
-                          variant="secondary"
+                          variant="primary"
                           loading={twoFaBusy}
                           onClick={handleSetup2fa}
                           leftIcon={<MaterialIcon name="qr_code_2" size={20} />}
@@ -550,7 +562,12 @@ export default function SettingsPage() {
                           Set up Authenticator App
                         </Button>
                       ) : (
-                        <form onSubmit={handleEnable2fa} className="space-y-4 max-w-md">
+                        <motion.form
+                          onSubmit={handleEnable2fa}
+                          variants={enabled ? errorShakeVariants : undefined}
+                          animate={enabled && totpShakeKey > 0 ? ["shake", "idle"] : "idle"}
+                          className="space-y-4 max-w-md"
+                        >
                           <div className="flex flex-col sm:flex-row items-center gap-4 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] p-4 bg-[var(--ea-surface-2)]/40">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
@@ -567,30 +584,35 @@ export default function SettingsPage() {
                               </code>
                             </div>
                           </div>
-                          <Input
+                          <InputOtp
                             label="6-digit verification code"
                             value={totpVerifyCode}
-                            onChange={(e) => setTotpVerifyCode(e.target.value)}
-                            placeholder="123456"
-                            required
+                            onChange={setTotpVerifyCode}
                           />
                           <Button type="submit" loading={twoFaBusy}>
                             Verify &amp; Enable 2FA
                           </Button>
-                        </form>
+                        </motion.form>
                       )}
 
                       {recoveryCodes ? (
-                        <div className="rounded-[var(--ea-radius-md)] border border-accent-emerald/30 bg-accent-emerald/10 p-4 space-y-2">
-                          <p className="text-xs font-semibold text-[var(--ea-emerald-text)]">
-                            Save these one-time recovery codes securely:
-                          </p>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
-                            {recoveryCodes.map((c) => (
-                              <span key={c} className="rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2 py-1 text-center">
-                                {c}
-                              </span>
-                            ))}
+                        <div className="space-y-3">
+                          <PeakCompletionBanner
+                            show
+                            title="Two-factor protection active"
+                            subtitle="Store your one-time recovery codes in a safe offline place."
+                          />
+                          <div className="rounded-[var(--ea-radius-md)] border border-accent-emerald/30 bg-accent-emerald/10 p-4 space-y-2">
+                            <p className="text-xs font-semibold text-[var(--ea-emerald-text)]">
+                              Save these one-time recovery codes securely:
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
+                              {recoveryCodes.map((c) => (
+                                <span key={c} className="rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] px-2 py-1 text-center">
+                                  {c}
+                                </span>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       ) : null}
@@ -612,7 +634,12 @@ export default function SettingsPage() {
                 subtitle="Updating your password invalidates all active sessions."
               />
               {user ? (
-                <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
+                <motion.form
+                  onSubmit={handleChangePassword}
+                  variants={enabled ? errorShakeVariants : undefined}
+                  animate={enabled && pwShakeKey > 0 ? ["shake", "idle"] : "idle"}
+                  className="mt-4 space-y-3"
+                >
                   <Input
                     label="Current password"
                     type="password"
@@ -636,7 +663,7 @@ export default function SettingsPage() {
                   >
                     Update Password
                   </Button>
-                </form>
+                </motion.form>
               ) : null}
             </Card>
 
@@ -647,6 +674,11 @@ export default function SettingsPage() {
               />
               {user ? (
                 <div className="mt-4 space-y-4">
+                  <PeakCompletionBanner
+                    show={pkSuccessNote}
+                    title="Passkey registered"
+                    subtitle="You can now unlock EasyAssets with biometric authentication."
+                  />
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="flex-1 min-w-[200px]">
                       <Input
@@ -829,21 +861,50 @@ export default function SettingsPage() {
                 subtitle="Download your encrypted ledger in CSV, Excel (.xlsx), or PDF."
               />
               <div className="mt-5 flex flex-wrap gap-3">
-                <a href="/api/export?format=csv">
-                  <Button variant="secondary" leftIcon={<MaterialIcon name="download" size={20} />}>
-                    Export CSV
-                  </Button>
-                </a>
-                <a href="/api/export?format=xlsx">
-                  <Button variant="secondary" leftIcon={<MaterialIcon name="download" size={20} />}>
-                    Export Excel
-                  </Button>
-                </a>
-                <a href="/api/export?format=pdf">
-                  <Button leftIcon={<MaterialIcon name="download" size={20} />}>
-                    Export PDF Statement
-                  </Button>
-                </a>
+                <Button
+                  variant="secondary"
+                  loading={exportingFmt === "csv"}
+                  onClick={async () => {
+                    setExportingFmt("csv");
+                    try {
+                      await downloadExport({ format: "csv", currency, fallbackName: "easyassets-summary-ledger.csv" });
+                    } finally {
+                      setExportingFmt(null);
+                    }
+                  }}
+                  leftIcon={<MaterialIcon name="download" size={20} />}
+                >
+                  Export CSV
+                </Button>
+                <Button
+                  variant="secondary"
+                  loading={exportingFmt === "xlsx"}
+                  onClick={async () => {
+                    setExportingFmt("xlsx");
+                    try {
+                      await downloadExport({ format: "xlsx", currency, fallbackName: "easyassets-summary-ledger.xlsx" });
+                    } finally {
+                      setExportingFmt(null);
+                    }
+                  }}
+                  leftIcon={<MaterialIcon name="download" size={20} />}
+                >
+                  Export Excel
+                </Button>
+                <Button
+                  loading={exportingFmt === "pdf"}
+                  onClick={async () => {
+                    setExportingFmt("pdf");
+                    try {
+                      await downloadExport({ format: "pdf", currency, fallbackName: "easyassets-summary-ledger.pdf" });
+                    } finally {
+                      setExportingFmt(null);
+                    }
+                  }}
+                  leftIcon={<MaterialIcon name="download" size={20} />}
+                >
+                  Export PDF Statement
+                </Button>
               </div>
             </Card>
 
@@ -857,9 +918,16 @@ export default function SettingsPage() {
                   Generate Snapshot Link
                 </Button>
                 {snapshotLink ? (
-                  <p className="break-all rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs font-mono">
-                    {snapshotLink}
-                  </p>
+                  <div className="space-y-2.5">
+                    <PeakCompletionBanner
+                      show
+                      title="Snapshot link generated"
+                      subtitle="30-day read-only progress link copied to share."
+                    />
+                    <p className="break-all rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs font-mono">
+                      {snapshotLink}
+                    </p>
+                  </div>
                 ) : null}
               </div>
             </Card>
@@ -871,15 +939,15 @@ export default function SettingsPage() {
       <Modal
         open={disable2faConfirmOpen}
         onClose={() => setDisable2faConfirmOpen(false)}
+        shakeKey={disableShakeKey}
         title="Disable Two-Factor Authentication"
         description="Removing TOTP lowers vault protection. Enter a current 6-digit authenticator code to proceed."
       >
         <div className="space-y-4">
-          <Input
+          <InputOtp
             label="Confirm 6-digit code"
             value={disableCode}
-            onChange={(e) => setDisableCode(e.target.value)}
-            placeholder="123456"
+            onChange={setDisableCode}
           />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setDisable2faConfirmOpen(false)}>

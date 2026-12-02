@@ -86,7 +86,7 @@ export function PwaInstallPrompt() {
     <aside
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-40 flex items-center justify-between gap-2.5 rounded-[var(--radius-control)] border border-primary/30 bg-[var(--ea-topbar-bg)] backdrop-blur-xl px-3.5 py-2 text-xs shadow-[var(--ea-elev-4)]"
+      className="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-40 flex items-center justify-between gap-2.5 rounded-[var(--radius-control)] border border-primary/30 bg-[var(--ea-surface)] px-3.5 py-2 text-xs shadow-[var(--ea-elev-4)]"
     >
       <div className="flex items-center gap-2 min-w-0">
         <MaterialIcon name="download" size={16} className="shrink-0 text-[var(--ea-primary-text)]" />

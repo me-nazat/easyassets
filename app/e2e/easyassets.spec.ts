@@ -88,16 +88,29 @@ test.describe("EasyAssets core quality gate", () => {
     await page.getByRole("button", { name: "Toggle color theme" }).first().click();
     await page.getByLabel("Base currency").selectOption("USD");
     await expect(page.getByLabel("Base currency")).toHaveValue("USD");
+    const bdtSave = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/settings") &&
+        res.request().method() === "PATCH" &&
+        (res.request().postData() ?? "").includes("BDT")
+    );
     await page.getByLabel("Base currency").selectOption("BDT");
+    await bdtSave;
     await page.locator("button[aria-label='Account menu']").click();
     const bnSave = page.waitForResponse(
-      (res) => res.url().includes("/api/settings") && res.request().method() === "PATCH"
+      (res) =>
+        res.url().includes("/api/settings") &&
+        res.request().method() === "PATCH" &&
+        (res.request().postData() ?? "").includes('"bn"')
     );
     await page.locator("button:has-text('English → বাং')").click();
     await bnSave;
     await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe("bn");
     const enSave = page.waitForResponse(
-      (res) => res.url().includes("/api/settings") && res.request().method() === "PATCH"
+      (res) =>
+        res.url().includes("/api/settings") &&
+        res.request().method() === "PATCH" &&
+        (res.request().postData() ?? "").includes('"en"')
     );
     await page.locator("button:has-text('বাংলা → EN')").click();
     await enSave;

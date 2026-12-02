@@ -5,8 +5,9 @@ import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { MOTION } from "@/lib/motion";
+import { AnticipationButton, MotionRouteReveal, PeakEnd, usePeakEnd } from "@/components/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
-import { FlowDiagram } from "@/components/illustrations";
+import { FlowDiagram } from "@/components/illustrations/FlowDiagram";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -15,18 +16,21 @@ import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { MotionListItem } from "@/components/ui/MotionList";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
 
 export default function BankImportPage() {
   const { user, currency } = useApp();
+  const peak = usePeakEnd();
   const [bankName, setBankName] = useState("City Bank Statement");
   const [csvText, setCsvText] = useState(
     "2026-11-20,Shwapno Superstore,2450,expense,Food\n2026-11-21,Salary Credit,120000,earning,Salary"
   );
   const [importing, setImporting] = useState(false);
   const [resolvingId, setResolvingId] = useState<number | null>(null);
+  const [reconcileNote, setReconcileNote] = useState<string | null>(null);
 
   const { data, isLoading, error, mutate } = useSWR<{
     batches: Array<{ id: number; bankName: string; fileName: string; totalRows: number; createdAt: string }>;
@@ -63,6 +67,9 @@ export default function BankImportPage() {
           rows,
         }),
       });
+      setReconcileNote(
+        `Imported ${res.importedCount} entries (${res.queuedCount} flagged for duplicate review).`
+      );
       toast.success(`Imported ${res.importedCount} rows (${res.queuedCount} flagged for duplicate review)`);
       mutate();
     } catch (err) {
@@ -121,15 +128,31 @@ export default function BankImportPage() {
             onChange={(e) => setCsvText(e.target.value)}
             className="ea-focus-outline w-full rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-3.5 font-mono text-xs text-[var(--ea-ink)] focus:outline-none focus:border-primary transition-colors duration-[var(--duration-hover)]"
           />
-          <Button
-            onClick={handleCommit}
-            sheen
-            loading={importing}
-            disabled={!user}
-            leftIcon={<MaterialIcon name="upload_file" size={20} />}
+          <AnticipationButton
+            onAction={() => {
+              peak.climax(900);
+              void handleCommit();
+            }}
+            frequencyActionId="action:bank-import"
+            disabled={!user || importing}
+            className="inline-flex h-11 items-center gap-2 rounded-[var(--radius-control)] bg-primary px-5 text-sm font-semibold text-white shadow-[var(--ea-elev-2)] hover:opacity-95 disabled:opacity-50"
           >
-            Import &amp; Reconcile Rows
-          </Button>
+            <MaterialIcon name="upload_file" size={20} />
+            {importing ? "Reconciling..." : "Import & Reconcile Rows"}
+          </AnticipationButton>
+          <PeakEnd
+            phase={peak.phase}
+            title="Statement reconciled"
+            subtitle={reconcileNote ?? "Imported ledger batches updated."}
+            frequencyActionId="action:bank-import"
+          />
+          <MotionRouteReveal principle="slow-in-slow-out">
+            <PeakCompletionBanner
+              show={Boolean(reconcileNote)}
+              title="Statement reconciled"
+              subtitle={reconcileNote ?? undefined}
+            />
+          </MotionRouteReveal>
         </Card>
 
         <div className="lg:col-span-5 space-y-5">

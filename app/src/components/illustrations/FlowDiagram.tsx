@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { CHART_EASE } from "@/lib/chart-motion";
 import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
+import { useInViewOnce } from "@/components/motion/useInViewOnce";
 import { cn } from "@/lib/utils";
 
 export interface FlowStageNode {
@@ -33,6 +34,7 @@ export function FlowDiagram({
   className?: string;
 }) {
   const { enabled } = useMotionSafe();
+  const { ref, inView } = useInViewOnce();
   if (nodes.length === 0) return null;
 
   const count = nodes.length;
@@ -44,6 +46,9 @@ export function FlowDiagram({
 
   return (
     <div
+      ref={ref}
+      data-ambient="flow-diagram"
+      data-visible={inView ? "true" : "false"}
       className={cn(
         "rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/40 p-3.5 overflow-x-auto",
         className
@@ -90,10 +95,10 @@ export function FlowDiagram({
                     strokeWidth="1.75"
                     strokeLinecap="round"
                     strokeDasharray="6 6"
-                    animate={enabled ? { strokeDashoffset: [24, 0] } : undefined}
+                    animate={enabled && inView ? { strokeDashoffset: [24, 0] } : undefined}
                     transition={
-                      enabled
-                        ? { duration: MOTION.durations.ambientFlow, repeat: Infinity, ease: "linear" }
+                      enabled && inView
+                        ? { duration: MOTION.durations.ambientFlow, repeat: Infinity, ease: [0.42, 0, 0.58, 1] }
                         : INSTANT_TRANSITION
                     }
                   />

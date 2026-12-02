@@ -358,6 +358,7 @@ export default function OverviewPage() {
                           layoutId={enabled && !isDrilling ? `ov-cat-drill-${c.category}` : undefined}
                           type="button"
                           whileHover={enabled ? { x: 2, transition: SPRINGS.snappy } : undefined}
+                          whileTap={enabled ? { scale: 0.985, transition: SPRINGS.snappy } : undefined}
                           onClick={() => setDrillCategory(c.category)}
                           className="ea-focus-outline flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-1.5 hover:bg-[var(--ea-surface-hover)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
                         >

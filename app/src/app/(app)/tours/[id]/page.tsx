@@ -17,6 +17,7 @@ import { Money } from "@/components/ui/Money";
 import { MotionListItem, MotionTabPanel } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Select } from "@/components/ui/Select";
 import { RouteSkeleton } from "@/components/ui/Skeleton";
@@ -499,6 +500,11 @@ export default function TourDetailPage() {
             }
           />
           <ProgressBar value={packedCount} max={Math.max(1, checklist.length)} showLabel />
+          <PeakCompletionBanner
+            show={checklist.length > 0 && packedCount === checklist.length}
+            title="All trip essentials packed"
+            subtitle={`${packedCount}/${checklist.length} checklist items complete.`}
+          />
           <form onSubmit={addChecklistItem} className="flex flex-wrap gap-2">
             <Input value={chkName} onChange={(e) => setChkName(e.target.value)} placeholder="Item name..." required />
             <Input value={chkCat} onChange={(e) => setChkCat(e.target.value)} placeholder="Category" />

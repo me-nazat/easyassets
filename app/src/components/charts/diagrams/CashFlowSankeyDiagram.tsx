@@ -8,6 +8,7 @@ import { deriveCashFlowSankeyData, type SankeyLink, type SankeyNode } from "@/li
 import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
 import type { DashboardSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useInViewOnce } from "@/components/motion/useInViewOnce";
 import { CHART_FONT_FAMILY, ChartFrame, ChartSvgText, FloatingChartTooltip, useChartTheme } from "@/components/charts/kit";
 
 interface PositionedNode extends SankeyNode {
@@ -41,6 +42,7 @@ export function CashFlowSankeyDiagram({
   onRetry?: () => void;
 }) {
   const { enabled } = useMotionSafe();
+  const { ref: visibilityRef, inView } = useInViewOnce({ rootMargin: "40px 0px" });
   const theme = useChartTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -287,7 +289,11 @@ export function CashFlowSankeyDiagram({
       dataTable={dataTable}
     >
       <div
-        ref={containerRef}
+        ref={(node) => {
+          containerRef.current = node;
+          visibilityRef.current = node;
+        }}
+        data-visible={inView ? "true" : "false"}
         onMouseMove={(e) => {
           const rect = containerRef.current?.getBoundingClientRect();
           if (!rect) return;

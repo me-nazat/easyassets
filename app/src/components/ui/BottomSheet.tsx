@@ -13,6 +13,7 @@ import { bottomSheetVariants, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
 import { IconButton } from "./Button";
+import { RubberBandScroll } from "./motion-primitives";
 
 const SHEET_FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -159,8 +160,8 @@ export function BottomSheet({
             drag={enabled ? "y" : false}
             dragControls={dragControls}
             dragListener={false}
-            dragConstraints={MOTION.drag.sheetConstraints}
-            dragElastic={MOTION.drag.sheetElastic}
+            dragConstraints={{ top: -18 }}
+            dragElastic={{ top: 0.24, bottom: 0.55 }}
             dragTransition={MOTION.drag.sheetBounce}
             transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
             onDragEnd={(_, info) => {
@@ -213,7 +214,7 @@ export function BottomSheet({
                 </IconButton>
               </div>
             )}
-            <div className="flex-1 overflow-y-auto pt-4">{children}</div>
+            <RubberBandScroll data-lenis-prevent className="flex-1 overflow-y-auto pt-4">{children}</RubberBandScroll>
           </motion.div>
         </div>
       ) : null}

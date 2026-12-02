@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SurfaceErrorState } from "@/components/ui/SurfaceState";
+import { MotionRouteReveal, RubberBand } from "@/components/motion";
 
 export default function TransactionFileViewerPage() {
   const { fileToken } = useParams<{ transactionSlug: string; fileToken: string }>();
@@ -48,22 +49,26 @@ export default function TransactionFileViewerPage() {
           description="The requested receipt file could not be found."
         />
       ) : (
-        <PageSection stage="section">
-          <Card>
-            <CardHeader
-              title={data.file.fileName}
-              subtitle={data.file.mimeType}
-            />
-            <div className="mt-4 overflow-hidden rounded-[var(--ea-radius-md)] border border-[var(--ea-border)]">
-              {data.file.mimeType.startsWith("image/") ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={data.file.dataUrl} alt={data.file.fileName} className="max-h-[70dvh] w-full object-contain" />
-              ) : (
-                <iframe title={data.file.fileName} src={data.file.dataUrl} className="h-[70dvh] w-full" />
-              )}
-            </div>
-          </Card>
-        </PageSection>
+        <MotionRouteReveal principle="slow-in-slow-out">
+          <PageSection stage="section">
+            <RubberBand axis="y" maxStretch={20}>
+              <Card>
+                <CardHeader
+                  title={data.file.fileName}
+                  subtitle={data.file.mimeType}
+                />
+                <div className="mt-4 overflow-hidden rounded-[var(--ea-radius-md)] border border-[var(--ea-border)]">
+                  {data.file.mimeType.startsWith("image/") ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={data.file.dataUrl} alt={data.file.fileName} className="max-h-[70dvh] w-full object-contain" />
+                  ) : (
+                    <iframe title={data.file.fileName} src={data.file.dataUrl} className="h-[70dvh] w-full" />
+                  )}
+                </div>
+              </Card>
+            </RubberBand>
+          </PageSection>
+        </MotionRouteReveal>
       )}
     </PageIntro>
   );

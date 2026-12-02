@@ -5,9 +5,11 @@ import dynamic from "next/dynamic";
 import { MotionConfig, MotionGlobalConfig } from "framer-motion";
 import { SWRConfig } from "swr";
 import { AppProvider, useAppCore } from "@/contexts/AppContext";
-import { SmoothScroll } from "@/components/ui/SmoothScroll";
+import { HeaderHeightProvider } from "@/components/layout/HeaderHeightProvider";
 import { apiFetch } from "@/lib/client-api";
 import { INSTANT_TRANSITION, SPRINGS } from "@/lib/motion";
+import { installOriginTracker } from "@/lib/origin-tracker";
+import { hydrateVisitFrequencyRegistry } from "@/lib/visit-frequency";
 
 const AppToaster = dynamic(
   () => import("@/components/ui/Toast").then((m) => m.AppToaster),
@@ -19,6 +21,11 @@ function MotionShell({ children }: { children: ReactNode }) {
   const skipAnimations = motionPreference === "off";
 
   useEffect(() => {
+    installOriginTracker();
+    hydrateVisitFrequencyRegistry();
+  }, []);
+
+  useEffect(() => {
     MotionGlobalConfig.skipAnimations = skipAnimations;
   }, [skipAnimations]);
 
@@ -28,10 +35,10 @@ function MotionShell({ children }: { children: ReactNode }) {
       skipAnimations={skipAnimations}
       transition={motionPreference === "full" ? SPRINGS.smooth : INSTANT_TRANSITION}
     >
-      <SmoothScroll enabled={motionPreference === "full"}>
+      <HeaderHeightProvider>
         {children}
         <AppToaster />
-      </SmoothScroll>
+      </HeaderHeightProvider>
     </MotionConfig>
   );
 }

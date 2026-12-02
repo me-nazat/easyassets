@@ -2,12 +2,16 @@
 
 import {
   forwardRef,
+  useEffect,
   useId,
+  useRef,
   useState,
   type FocusEvent,
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
+import { motion } from "framer-motion";
+import { errorShakeVariants, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "./Icon";
 
@@ -49,7 +53,23 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   const inputId = id ?? autoId;
   const descId = error ? `${inputId}-err` : helperText ? `${inputId}-help` : undefined;
   const isNumeric = type === "number" || type === "date";
+  const { enabled } = useMotionSafe();
   const [focused, setFocused] = useState(false);
+  const [isShaking, setIsShaking] = useState(false);
+  const prevErrorRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (error && error !== prevErrorRef.current) {
+      setIsShaking(true);
+      const timer = window.setTimeout(() => setIsShaking(false), 460);
+      prevErrorRef.current = error;
+      return () => window.clearTimeout(timer);
+    }
+    if (!error) {
+      prevErrorRef.current = undefined;
+      setIsShaking(false);
+    }
+  }, [error]);
 
   const hasControlledValue =
     value !== undefined
@@ -86,7 +106,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         </label>
       ) : null}
 
-      <div
+      <motion.div
+        variants={errorShakeVariants}
+        animate={enabled && isShaking ? "shake" : "idle"}
         className={cn(
           "ea-focus-outline relative flex items-center gap-2.5 rounded-[var(--radius-control)] border bg-[var(--ea-surface)] px-3.5",
           compact ? "h-10" : "h-12",
@@ -103,7 +125,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           <label
             htmlFor={inputId}
             className={cn(
-              "pointer-events-none absolute left-3 top-1/2 origin-left transition-[transform,color,background-color] duration-[var(--duration-hover)] ease-out rounded px-1",
+              "pointer-events-none absolute left-3 top-1/2 origin-left transition-[transform,color,background-color] duration-[var(--duration-hover)] ease-[var(--ease-smooth-out)] rounded px-1",
               isFloated
                 ? "-translate-y-[1.85rem] scale-[0.82] font-semibold bg-[var(--ea-surface)] leading-none"
                 : "-translate-y-1/2 scale-100 text-sm font-medium bg-transparent",
@@ -158,7 +180,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             type="button"
             onClick={onClear}
             aria-label="Clear input"
-            className="ea-focus-outline shrink-0 flex h-6 w-6 items-center justify-center rounded-full text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] transition-colors duration-[var(--duration-hover)] cursor-pointer"
+            className="ea-focus-outline ea-hit-expand shrink-0 flex h-8 w-8 items-center justify-center rounded-full text-[var(--ea-ink-muted)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)] transition-colors duration-[var(--duration-hover)] cursor-pointer"
           >
             <AppIcon name="close" size={16} />
           </button>
@@ -167,7 +189,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         {rightAdornment ? (
           <span className="shrink-0 flex items-center text-[var(--ea-ink-muted)]">{rightAdornment}</span>
         ) : null}
-      </div>
+      </motion.div>
 
       {error ? (
         <p id={`${inputId}-err`} role="alert" className="text-xs font-medium text-[var(--ea-rose-text)] pt-0.5">

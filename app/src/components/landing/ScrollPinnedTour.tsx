@@ -215,7 +215,7 @@ export function ScrollPinnedTour() {
   const activeScene = TOUR_SCENES[activeIdx];
 
   return (
-    <div id="tour" className="border-t border-[var(--ea-divider)]">
+    <section id="tour" className="border-t border-[var(--ea-divider)]">
       {/* Mobile + Reduced Motion Fallback: clean stacked cards */}
       <div className={cn("mx-auto max-w-7xl px-4 py-[var(--ea-section-y)] sm:px-6 space-y-8", enabled && "lg:hidden")}>
         <div className="space-y-2 max-w-2xl">
@@ -335,7 +335,7 @@ export function ScrollPinnedTour() {
               </div>
 
               <div className="col-span-7">
-                <AnimatePresence mode="wait">
+                <AnimatePresence mode="popLayout">
                   <motion.div
                     key={activeScene.id}
                     initial={{ opacity: 0, y: 12 }}
@@ -351,6 +351,6 @@ export function ScrollPinnedTour() {
           </div>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }

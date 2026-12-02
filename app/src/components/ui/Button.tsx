@@ -1,15 +1,15 @@
 "use client";
 
-import { forwardRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, type HTMLMotionProps } from "framer-motion";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { AppIcon } from "./Icon";
 import { Tooltip } from "./Tooltip";
 import {
   AnimatedFocusRing,
   ICON_GLYPH_HOVER,
   ICON_GLYPH_REST,
+  MicroBurst,
   useTactileProps,
 } from "./motion-primitives";
 
@@ -107,6 +107,15 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const { enabled } = useMotionSafe();
   const [isHovered, setIsHovered] = useState(false);
   const [isFocusVisible, setIsFocusVisible] = useState(false);
+  const [successBurstKey, setSuccessBurstKey] = useState(0);
+  const prevSuccessRef = useRef(success);
+  useEffect(() => {
+    if (!prevSuccessRef.current && success) {
+      setSuccessBurstKey((k) => k + 1);
+    }
+    prevSuccessRef.current = success;
+  }, [success]);
+
   const isDisabled = Boolean(disabled || loading || success);
   const tactileKind =
     size === "icon"
@@ -212,12 +221,33 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
             exit={enabled ? { opacity: 0, scale: 0.88 } : undefined}
             transition={
               enabled
-                ? { duration: MOTION.durations.feedback, ease: MOTION.easings.emphasized }
+                ? { duration: MOTION.durations.feedback, ease: MOTION.easings.smoothOut }
                 : INSTANT_TRANSITION
             }
             className="absolute inset-0 z-10 inline-flex items-center justify-center gap-1.5"
           >
-            <AppIcon name="check" size={16} />
+            <MicroBurst triggerKey={successBurstKey} tone="emerald" radius={20} />
+            <svg
+              viewBox="0 0 18 18"
+              className="h-4 w-4 shrink-0"
+              fill="none"
+              aria-hidden="true"
+            >
+              <motion.path
+                d="M3.75 9.5L7.25 13L14.25 5.5"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                initial={enabled ? { pathLength: 0 } : false}
+                animate={{ pathLength: 1 }}
+                transition={
+                  enabled
+                    ? { duration: 0.28, ease: MOTION.easings.smoothOut }
+                    : INSTANT_TRANSITION
+                }
+              />
+            </svg>
             <span>{successLabel}</span>
           </motion.span>
         ) : loading ? (
@@ -252,11 +282,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return buttonNode;
 });
 
-/** Convenience wrapper for accessible icon-only actions with 9° icon spring hover, 1px press, and optional tooltip fade-in. */
+/** Convenience wrapper for accessible icon-only actions with 9° icon spring hover, Fitts's law hit-area padding, and optional tooltip fade-in. */
 export const IconButton = forwardRef<
   HTMLButtonElement,
   Omit<ButtonProps, "size"> & { label: string }
->(function IconButton({ label, tooltip, variant = "ghost", ...rest }, ref) {
+>(function IconButton({ label, tooltip, variant = "ghost", className, ...rest }, ref) {
   return (
     <Button
       ref={ref}
@@ -264,6 +294,7 @@ export const IconButton = forwardRef<
       size="icon"
       aria-label={label}
       tooltip={tooltip ?? label}
+      className={cn("ea-hit-expand", className)}
       {...rest}
     />
   );

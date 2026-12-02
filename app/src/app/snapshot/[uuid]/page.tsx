@@ -5,6 +5,7 @@ import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Money } from "@/components/ui/Money";
+import { FollowThrough, MotionRouteReveal, SolidSurface } from "@/components/motion";
 
 export const dynamic = "force-dynamic";
 
@@ -54,20 +55,29 @@ export default async function PublicSnapshotPage({
     );
   }
 
-  const snap = JSON.parse(row.payloadJson) as SnapshotPayload;
+  let snap: SnapshotPayload;
+  try {
+    snap = JSON.parse(row.payloadJson) as SnapshotPayload;
+  } catch {
+    notFound();
+  }
 
   return (
     <main className="min-h-dvh flex items-center justify-center bg-[var(--ea-bg)] p-6">
-      <Card elevated className="max-w-3xl w-full space-y-6 p-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--ea-divider)] pb-4">
-          <EasyAssetsLogo showWordmark />
-          <div className="flex items-center gap-2">
-            <Badge tone="primary">{snap.monthKey}</Badge>
-            <Badge tone={snap.maskNumbers ? "amber" : "emerald"}>
-              {snap.maskNumbers ? "Relative Privacy View" : snap.currency}
-            </Badge>
-          </div>
-        </div>
+      <MotionRouteReveal principle="staggering" className="max-w-3xl w-full">
+        <SolidSurface>
+          <Card elevated className="w-full space-y-6 p-8">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--ea-divider)] pb-4">
+              <EasyAssetsLogo showWordmark />
+              <FollowThrough delayMs={70}>
+                <div className="flex items-center gap-2">
+                  <Badge tone="primary">{snap.monthKey}</Badge>
+                  <Badge tone={snap.maskNumbers ? "amber" : "emerald"}>
+                    {snap.maskNumbers ? "Relative Privacy View" : snap.currency}
+                  </Badge>
+                </div>
+              </FollowThrough>
+            </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
           <div className="sm:col-span-6 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-4">
@@ -135,7 +145,9 @@ export default async function PublicSnapshotPage({
             EasyAssets Platform →
           </Link>
         </div>
-      </Card>
+          </Card>
+        </SolidSurface>
+      </MotionRouteReveal>
     </main>
   );
 }

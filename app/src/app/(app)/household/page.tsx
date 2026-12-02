@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { MOTION } from "@/lib/motion";
+import { MotionRouteReveal, SolidSurface } from "@/components/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -122,22 +123,26 @@ export default function HouseholdPage() {
         </GuestGuard>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader title="Create Household" />
-          <form onSubmit={handleCreate} className="mt-4 flex gap-2.5 items-start">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rahman Family" required />
-            <Button type="submit" className="h-12" loading={submitting === "create"} disabled={!user}>Create</Button>
-          </form>
-        </Card>
-        <Card className="lg:col-span-5">
-          <CardHeader title="Join with Invite Code" />
-          <form onSubmit={handleJoin} className="mt-4 flex gap-2.5 items-start">
-            <Input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Enter invite code" required />
-            <Button type="submit" className="h-12" variant="secondary" loading={submitting === "join"} disabled={!user}>Join</Button>
-          </form>
-        </Card>
-      </div>
+      <MotionRouteReveal principle="staggering">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <SolidSurface className="lg:col-span-7">
+            <Card>
+              <CardHeader title="Create Household" />
+              <form onSubmit={handleCreate} className="mt-4 flex gap-2.5 items-start">
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Rahman Family" required />
+                <Button type="submit" className="h-12" loading={submitting === "create"} disabled={!user}>Create</Button>
+              </form>
+            </Card>
+          </SolidSurface>
+          <Card className="lg:col-span-5">
+            <CardHeader title="Join with Invite Code" />
+            <form onSubmit={handleJoin} className="mt-4 flex gap-2.5 items-start">
+              <Input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Enter invite code" required />
+              <Button type="submit" className="h-12" variant="secondary" loading={submitting === "join"} disabled={!user}>Join</Button>
+            </form>
+          </Card>
+        </div>
+      </MotionRouteReveal>
 
       <SurfaceState
         loading={isLoading && !data}

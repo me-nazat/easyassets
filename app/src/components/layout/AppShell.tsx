@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode, type RefObject, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import useSWR from "swr";
@@ -12,6 +12,7 @@ import {
   ArrowsRightLeftIcon,
   ArrowTrendingUpIcon,
   ArrowUpTrayIcon,
+  BeakerIcon,
   BellIcon,
   BriefcaseIcon,
   CalculatorIcon,
@@ -50,10 +51,10 @@ import { CURRENCY_CATALOG, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { INSTANT_TRANSITION, MOTION, popoverOriginVariants, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
+import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
-import { CommandPalette } from "@/components/ui/CommandPalette";
 import {
   ICON_BUTTON_TAP,
   ICON_GLYPH_HOVER,
@@ -64,8 +65,19 @@ import {
   SOFT_BUTTON_HOVER,
 } from "@/components/ui/motion-primitives";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { RubberBandScroll } from "@/components/ui/motion-primitives";
+import { SmoothScroll } from "@/components/ui/SmoothScroll";
 import { PwaInstallPrompt } from "./PwaInstallPrompt";
-import { QuickAddModal } from "./QuickAddModal";
+
+const CommandPalette = lazy(() =>
+  import("@/components/ui/CommandPalette").then((m) => ({ default: m.CommandPalette }))
+);
+const QuickAddModal = lazy(() =>
+  import("./QuickAddModal").then((m) => ({ default: m.QuickAddModal }))
+);
+const ScrollHUD = lazy(() =>
+  import("@/components/dev/ScrollHUD").then((m) => ({ default: m.ScrollHUD }))
+);
 
 type HeroOutlineIcon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -111,6 +123,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   },
   {
     groupKey: "nav.wealth",
+    collapsible: true,
     items: [
       { href: "/accounts", labelKey: "nav.accounts", iconName: "WalletIcon", Icon: WalletIcon },
       { href: "/networth", labelKey: "nav.networth", iconName: "ScaleIcon", Icon: ScaleIcon },
@@ -122,6 +135,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   },
   {
     groupKey: "nav.collaboration",
+    collapsible: true,
     items: [
       { href: "/household", labelKey: "nav.household", iconName: "HomeModernIcon", Icon: HomeModernIcon },
       { href: "/bill-split", labelKey: "nav.billSplit", iconName: "UserGroupIcon", Icon: UserGroupIcon },
@@ -138,6 +152,7 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
       { href: "/bank-import", labelKey: "nav.bankImport", iconName: "ArrowUpTrayIcon", Icon: ArrowUpTrayIcon },
       { href: "/automation-rules", labelKey: "nav.automationRules", iconName: "AdjustmentsHorizontalIcon", Icon: AdjustmentsHorizontalIcon },
       { href: "/tax-center", labelKey: "nav.taxCenter", iconName: "ReceiptPercentIcon", Icon: ReceiptPercentIcon },
+      { href: "/motion-lab", labelKey: "nav.motionLab", iconName: "BeakerIcon", Icon: BeakerIcon },
     ],
   },
   {
@@ -198,13 +213,6 @@ function getActivePageLabel(pathname: string, t: (k: string) => string): string 
   return t("nav.dashboard");
 }
 
-function getInitials(name?: string | null): string {
-  if (!name) return "EA";
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
 function ShellIconGlyphButton({
   enabled,
   onClick,
@@ -263,13 +271,33 @@ function HeaderThemeToggleButton({ enabled }: { enabled: boolean }) {
         dataThemeTrigger
         onClick={(e) => toggleTheme(e)}
         ariaLabel="Toggle color theme"
-        className="hidden sm:flex h-8 w-8 text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] rounded-[var(--ea-radius-sm)]"
+        className="ea-hit-expand hidden sm:flex h-8 w-8 text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] rounded-[var(--ea-radius-sm)] overflow-visible"
       >
-        {theme === "dark" ? (
-          <SunIcon className="h-4 w-4 text-[var(--ea-amber-text)]" strokeWidth={1.5} aria-hidden="true" />
-        ) : (
-          <MoonIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-        )}
+        <AnimatePresence mode="popLayout" initial={false}>
+          {theme === "dark" ? (
+            <motion.span
+              key="sun"
+              initial={enabled ? { opacity: 0, rotate: -48, scale: 0.72, x: -4, y: 5 } : false}
+              animate={{ opacity: 1, rotate: 0, scale: 1, x: 0, y: 0 }}
+              exit={enabled ? { opacity: 0, rotate: 48, scale: 0.72, x: 4, y: 5 } : undefined}
+              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+              className="inline-flex items-center justify-center"
+            >
+              <SunIcon className="h-4 w-4 text-[var(--ea-amber-text)]" strokeWidth={1.5} aria-hidden="true" />
+            </motion.span>
+          ) : (
+            <motion.span
+              key="moon"
+              initial={enabled ? { opacity: 0, rotate: -48, scale: 0.72, x: -4, y: 5 } : false}
+              animate={{ opacity: 1, rotate: 0, scale: 1, x: 0, y: 0 }}
+              exit={enabled ? { opacity: 0, rotate: 48, scale: 0.72, x: 4, y: 5 } : undefined}
+              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+              className="inline-flex items-center justify-center"
+            >
+              <MoonIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </motion.span>
+          )}
+        </AnimatePresence>
       </ShellIconGlyphButton>
     </Tooltip>
   );
@@ -303,91 +331,16 @@ function AvatarThemeToggleButton({
   );
 }
 
-function AppOverlayControllers() {
-  const [cmdOpen, setCmdOpen] = useState(false);
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
-
-  useEffect(() => {
-    const onOpenCmd = () => setCmdOpen((prev) => !prev);
-    const onShowCmd = () => setCmdOpen(true);
-    const onOpenQuickAdd = () => setQuickAddOpen(true);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setCmdOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("ea:cmd-toggle", onOpenCmd);
-    window.addEventListener("ea:cmd-open", onShowCmd);
-    window.addEventListener("ea:quick-add-open", onOpenQuickAdd);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("ea:cmd-toggle", onOpenCmd);
-      window.removeEventListener("ea:cmd-open", onShowCmd);
-      window.removeEventListener("ea:quick-add-open", onOpenQuickAdd);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, []);
-
-  return (
-    <>
-      <CommandPalette
-        open={cmdOpen}
-        onClose={() => setCmdOpen(false)}
-        onQuickAdd={() => setQuickAddOpen(true)}
-      />
-      <QuickAddModal open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
-    </>
-  );
-}
-
-export function AppShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const { enabled, variants } = useMotionSafe();
-  const {
-    user,
-    currency,
-    setCurrency,
-    locale,
-    setLocale,
-    privacyMode,
-    setPrivacyMode,
-    signOut,
-    t,
-  } = useAppCore();
-
-  const moreToolsActive =
-    pathname.startsWith("/bank-import") ||
-    pathname.startsWith("/automation-rules") ||
-    pathname.startsWith("/tax-center");
-
-  const [collapsed, setCollapsed] = useState(false);
-  const [moreToolsOpen, setMoreToolsOpen] = useState(moreToolsActive);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [avatarOpen, setAvatarOpen] = useState(false);
-  const [hoveredTip, setHoveredTip] = useState<{ label: string; top: number } | null>(null);
-  const [hoveredSidebarHref, setHoveredSidebarHref] = useState<string | null>(null);
-  const [hoveredMobileKey, setHoveredMobileKey] = useState<string | null>(null);
+function ScrolledPageTitle({
+  mainRef,
+  pathname,
+  pageTitle,
+}: {
+  mainRef: RefObject<HTMLElement | null>;
+  pathname: string;
+  pageTitle: string;
+}) {
   const [headerScrolledOut, setHeaderScrolledOut] = useState(false);
-
-  const mainRef = useRef<HTMLElement>(null);
-  const notifWrapRef = useRef<HTMLDivElement>(null);
-  const avatarWrapRef = useRef<HTMLDivElement>(null);
-
-  const { data: notifData } = useSWR<{
-    unreadCount: number;
-    notifications?: Array<{ id: number; title: string; message?: string; read?: boolean }>;
-  }>(user ? "/api/notifications" : null);
-  const { data: achData } = useSWR<{ tier: "Bronze" | "Silver" | "Gold" | "Platinum" }>(
-    user ? "/api/achievements" : null
-  );
-  const unreadCount = notifData?.unreadCount ?? 0;
-  const recentNotifs = (notifData?.notifications ?? []).slice(0, 4);
-  const userTier = achData?.tier ?? "Bronze";
-  const pageTitle = getActivePageLabel(pathname, t);
-  const activeNavHref = resolveActiveSidebarHref(pathname);
 
   useEffect(() => {
     const mainEl = mainRef.current;
@@ -417,7 +370,120 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.cancelAnimationFrame(rafId);
       io?.disconnect();
     };
-  }, [pathname]);
+  }, [mainRef, pathname]);
+
+  return (
+    <span
+      aria-hidden={!headerScrolledOut}
+      className={cn(
+        "truncate font-heading text-sm font-semibold text-[var(--ea-ink)] transition-opacity duration-[var(--duration-hover)]",
+        headerScrolledOut ? "opacity-100" : "opacity-0 pointer-events-none select-none"
+      )}
+    >
+      {pageTitle}
+    </span>
+  );
+}
+
+function AppOverlayControllers() {
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpenCmd = () => setCmdOpen((prev) => !prev);
+    const onShowCmd = () => setCmdOpen(true);
+    const onOpenQuickAdd = () => setQuickAddOpen(true);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("ea:cmd-toggle", onOpenCmd);
+    window.addEventListener("ea:cmd-open", onShowCmd);
+    window.addEventListener("ea:quick-add-open", onOpenQuickAdd);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("ea:cmd-toggle", onOpenCmd);
+      window.removeEventListener("ea:cmd-open", onShowCmd);
+      window.removeEventListener("ea:quick-add-open", onOpenQuickAdd);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  return (
+    <Suspense fallback={null}>
+      {cmdOpen ? (
+        <CommandPalette
+          open={cmdOpen}
+          onClose={() => setCmdOpen(false)}
+          onQuickAdd={() => setQuickAddOpen(true)}
+        />
+      ) : null}
+      {quickAddOpen ? (
+        <QuickAddModal open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
+      ) : null}
+    </Suspense>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { enabled, variants } = useMotionSafe();
+  const {
+    user,
+    currency,
+    setCurrency,
+    locale,
+    setLocale,
+    privacyMode,
+    setPrivacyMode,
+    signOut,
+    t,
+  } = useAppCore();
+
+  const moreToolsActive =
+    pathname.startsWith("/bank-import") ||
+    pathname.startsWith("/automation-rules") ||
+    pathname.startsWith("/tax-center");
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileArcOpen, setMobileArcOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const [hoveredTip, setHoveredTip] = useState<{ label: string; top: number } | null>(null);
+  const [hoveredSidebarHref, setHoveredSidebarHref] = useState<string | null>(null);
+  const [hoveredMobileKey, setHoveredMobileKey] = useState<string | null>(null);
+
+  const mainRef = useRef<HTMLElement>(null);
+  const notifWrapRef = useRef<HTMLDivElement>(null);
+  const avatarWrapRef = useRef<HTMLDivElement>(null);
+
+  const { data: notifData } = useSWR<{
+    unreadCount: number;
+    notifications?: Array<{ id: number; title: string; message?: string; read?: boolean }>;
+  }>(user ? "/api/notifications" : null);
+  const { data: achData } = useSWR<{ tier: "Bronze" | "Silver" | "Gold" | "Platinum" }>(
+    user ? "/api/achievements" : null
+  );
+  const unreadCount = notifData?.unreadCount ?? 0;
+  const recentNotifs = (notifData?.notifications ?? []).slice(0, 4);
+  const userTier = achData?.tier ?? "Bronze";
+  const pageTitle = getActivePageLabel(pathname, t);
+  const activeNavHref = resolveActiveSidebarHref(pathname);
+  const activeGroupKey =
+    SIDEBAR_GROUPS.find((g) => g.items.some((it) => it.href === activeNavHref))?.groupKey ??
+    (moreToolsActive ? "nav.moreTools" : "nav.core");
+  const [manualGroup, setManualGroup] = useState<{ routeGroup: string; groupKey: string } | null>(null);
+  const [groupSwitcherState, setGroupSwitcherState] = useState<{ routeGroup: string; open: boolean }>({
+    routeGroup: activeGroupKey,
+    open: false,
+  });
+  const expandedGroupKey =
+    manualGroup && manualGroup.routeGroup === activeGroupKey ? manualGroup.groupKey : activeGroupKey;
+  const groupSwitcherOpen = groupSwitcherState.routeGroup === activeGroupKey && groupSwitcherState.open;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -449,95 +515,148 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.push("/login");
   }
 
+  const showScrollHud = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener("popstate", onStoreChange);
+      return () => window.removeEventListener("popstate", onStoreChange);
+    },
+    () => typeof window !== "undefined" && window.location.search.includes("scrollhud=1"),
+    () => false
+  );
+
   return (
-    <div className="min-h-dvh lg:flex bg-[var(--ea-bg)] text-[var(--ea-ink)]">
-      {/* Desktop Left Sidebar (72px collapsed rail with tooltips + unique 16px Heroicons outline) */}
-      <aside
-        aria-label="Primary navigation"
-        className={cn(
-          "relative hidden lg:flex flex-col shrink-0 border-r border-[var(--ea-divider)] bg-[var(--ea-surface)]",
-          collapsed ? "w-[72px]" : "w-[260px]"
-        )}
-      >
-        <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--ea-divider)]">
-          <Link
-            href="/dashboard"
-            aria-label="EasyAssets Dashboard"
-            className="rounded-[var(--ea-radius-sm)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
-          >
-            <EasyAssetsLogo showWordmark={!collapsed} size={30} />
-          </Link>
-          <Tooltip content={collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
-            <ShellIconGlyphButton
-              enabled={enabled}
-              onClick={() => {
-                setCollapsed((c) => !c);
-                setHoveredTip(null);
-              }}
-              ariaLabel={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="h-8 w-8 rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]"
+    <SmoothScroll strategy="native" enabled={enabled}>
+      <div className="min-h-dvh lg:flex bg-[var(--ea-bg)] text-[var(--ea-ink)]">
+        {/* Desktop Left Sidebar (sticky viewport-pinned so internal nav scrolls cleanly) */}
+        <aside
+          aria-label="Primary navigation"
+          className={cn(
+            "hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:overflow-hidden lg:flex flex-col shrink-0 border-r border-[var(--ea-divider)] bg-[var(--ea-surface)]",
+            collapsed ? "w-[72px]" : "w-[260px]"
+          )}
+        >
+          <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--ea-divider)]">
+            <Link
+              href="/dashboard"
+              aria-label="EasyAssets Dashboard"
+              className="rounded-[var(--ea-radius-sm)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
             >
-              {collapsed ? (
-                <ChevronRightIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-              ) : (
-                <ChevronLeftIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-              )}
-            </ShellIconGlyphButton>
-          </Tooltip>
-        </div>
+              <EasyAssetsLogo showWordmark={!collapsed} size={30} />
+            </Link>
+            <Tooltip content={collapsed ? "Expand sidebar" : "Collapse sidebar"} side="bottom">
+              <ShellIconGlyphButton
+                enabled={enabled}
+                onClick={() => {
+                  setCollapsed((c) => !c);
+                  setHoveredTip(null);
+                }}
+                ariaLabel={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="h-8 w-8 rounded-[var(--radius-control)] text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]"
+              >
+                {collapsed ? (
+                  <ChevronRightIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <ChevronLeftIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                )}
+              </ShellIconGlyphButton>
+            </Tooltip>
+          </div>
 
-        {/* Tooltip Overlay for Collapsed 72px Rail */}
-        <AnimatePresence>
-          {collapsed && hoveredTip ? (
-            <motion.div
-              key={hoveredTip.label}
-              role="tooltip"
-              initial={enabled ? { opacity: 0, x: -4, scale: 0.96 } : false}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={enabled ? { opacity: 0, x: -3, scale: 0.96 } : { opacity: 0 }}
-              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-              style={{ top: hoveredTip.top }}
-              className="pointer-events-none fixed left-[80px] z-50 -translate-y-1/2 whitespace-nowrap rounded-[var(--ea-radius-sm)] ea-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-[var(--ea-ink)]"
+          {/* Tooltip Overlay for Collapsed 72px Rail */}
+          <AnimatePresence>
+            {collapsed && hoveredTip ? (
+              <motion.div
+                key={hoveredTip.label}
+                role="tooltip"
+                initial={enabled ? { opacity: 0, x: -4, scale: 0.96 } : false}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={enabled ? { opacity: 0, x: -3, scale: 0.96 } : { opacity: 0 }}
+                transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                style={{ top: hoveredTip.top }}
+                className="pointer-events-none fixed left-[80px] z-50 -translate-y-1/2 whitespace-nowrap rounded-[var(--ea-radius-sm)] ea-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-[var(--ea-ink)]"
+              >
+                {hoveredTip.label}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+
+          <LayoutGroup id="ea-sidebar-nav">
+            <nav
+              data-lenis-prevent
+              className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-3"
+              data-hicks-max-choices="9"
             >
-              {hoveredTip.label}
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+              {!collapsed ? (
+                <div className="space-y-1.5 pb-2 border-b border-[var(--ea-divider)]">
+                  <button
+                    type="button"
+                    aria-expanded={groupSwitcherOpen}
+                    aria-label="Switch navigation group"
+                    onClick={() =>
+                      setGroupSwitcherState((prev) => ({
+                        routeGroup: activeGroupKey,
+                        open: prev.routeGroup === activeGroupKey ? !prev.open : true,
+                      }))
+                    }
+                    className="ea-focus-outline ea-hit-expand flex w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-3 py-2 text-xs font-semibold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
+                  >
+                    <span className="truncate">
+                      {t(SIDEBAR_GROUPS.find((g) => g.groupKey === expandedGroupKey)?.groupKey ?? "nav.core")}
+                    </span>
+                    <motion.span
+                      animate={{ rotate: groupSwitcherOpen ? 180 : 0 }}
+                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                      className="inline-flex text-[var(--ea-ink-muted)]"
+                    >
+                      <ChevronDownIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    </motion.span>
+                  </button>
 
-        <LayoutGroup id="ea-sidebar-nav">
-          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-[var(--space-5)]">
-            {SIDEBAR_GROUPS.map((group) => {
-              const isGroupExpanded = !group.collapsible || moreToolsOpen || moreToolsActive || collapsed;
-              return (
-                <div key={group.groupKey} className="space-y-1">
-                  {!collapsed ? (
-                    group.collapsible ? (
-                      <button
-                        type="button"
-                        onClick={() => setMoreToolsOpen((o) => !o)}
-                        aria-expanded={moreToolsOpen || moreToolsActive}
-                        className="ea-focus-outline flex w-full items-center justify-between px-3 py-1 ea-eyebrow text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] rounded-[var(--ea-radius-sm)] transition-colors duration-[var(--duration-hover)] cursor-pointer"
-                      >
-                        <span>{t(group.groupKey)}</span>
-                        <motion.span
-                          animate={{ rotate: isGroupExpanded ? 180 : 0 }}
-                          transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                          className="inline-flex"
-                        >
-                          <ChevronDownIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                        </motion.span>
-                      </button>
-                    ) : (
-                      <p className="px-3 ea-eyebrow text-[var(--ea-ink-muted)]">
-                        {t(group.groupKey)}
-                      </p>
-                    )
-                  ) : (
-                    <div className="mx-3 my-2 h-px bg-[var(--ea-divider)]" aria-hidden="true" />
-                  )}
+                  {groupSwitcherOpen ? (
+                    <div
+                      role="listbox"
+                      aria-label="Sidebar sections"
+                      className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-1 space-y-0.5"
+                    >
+                      {SIDEBAR_GROUPS.map((grp) => {
+                        const isSel = grp.groupKey === expandedGroupKey;
+                        return (
+                          <button
+                            key={grp.groupKey}
+                            type="button"
+                            role="option"
+                            aria-selected={isSel}
+                            onClick={() => {
+                              setManualGroup({ routeGroup: activeGroupKey, groupKey: grp.groupKey });
+                              setGroupSwitcherState({ routeGroup: activeGroupKey, open: false });
+                            }}
+                            className={cn(
+                              "ea-focus-outline flex w-full items-center justify-between rounded-[var(--ea-radius-sm)] px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                              isSel
+                                ? "bg-primary/12 text-[var(--ea-primary-text)] font-semibold"
+                                : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)]"
+                            )}
+                          >
+                            <span>{t(grp.groupKey)}</span>
+                            <span className="text-[10px] tabular-nums text-[var(--ea-ink-muted)]">
+                              {grp.items.length}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
-                  {isGroupExpanded
-                    ? group.items.map((item) => {
+              {SIDEBAR_GROUPS.filter((group) => collapsed || group.groupKey === expandedGroupKey).map((group) => {
+                return (
+                  <div key={group.groupKey} className="space-y-1">
+                    {collapsed ? (
+                      <div className="mx-3 my-2 h-px bg-[var(--ea-divider)]" aria-hidden="true" />
+                    ) : null}
+
+                    {group.items.map((item) => {
                       const active = item.href === activeNavHref;
                       const isItemHovered = hoveredSidebarHref === item.href;
                       const itemLabel = t(item.labelKey);
@@ -550,6 +669,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           data-nav-active={active ? "true" : "false"}
                           aria-label={collapsed ? itemLabel : undefined}
                           onMouseEnter={(e) => {
+                            router.prefetch(item.href);
                             setHoveredSidebarHref(item.href);
                             if (!collapsed) return;
                             const rect = e.currentTarget.getBoundingClientRect();
@@ -560,6 +680,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             setHoveredTip(null);
                           }}
                           onFocus={(e) => {
+                            router.prefetch(item.href);
                             setHoveredSidebarHref(item.href);
                             if (!collapsed) return;
                             const rect = e.currentTarget.getBoundingClientRect();
@@ -580,6 +701,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {active ? (
                             <motion.span
                               layoutId={enabled ? "ea-sidebar-active" : undefined}
+                              style={{ transformOrigin: "left center" }}
                               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
                               className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-border-strong)] shadow-[var(--shadow-soft)]"
                             >
@@ -604,465 +726,563 @@ export function AppShell({ children }: { children: ReactNode }) {
                           ) : null}
                         </Link>
                       );
-                    })
-                    : null}
+                    })}
+                  </div>
+                );
+              })}
+            </nav>
+          </LayoutGroup>
+
+          <div className="border-t border-[var(--ea-divider)] p-3 space-y-2">
+            {!collapsed && user ? (
+              <div className="px-2 py-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">{user.name}</p>
+                  <Badge tone="primary" dot={false}>
+                    {userTier}
+                  </Badge>
                 </div>
-              );
-            })}
-          </nav>
-        </LayoutGroup>
-
-        <div className="border-t border-[var(--ea-divider)] p-3 space-y-2">
-          {!collapsed && user ? (
-            <div className="px-2 py-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">{user.name}</p>
-                <Badge tone="primary" dot={false}>
-                  {userTier}
-                </Badge>
+                <p className="truncate text-[11px] text-[var(--ea-ink-muted)]">{user.email}</p>
               </div>
-              <p className="truncate text-[11px] text-[var(--ea-ink-muted)]">{user.email}</p>
-            </div>
-          ) : null}
-          {user ? (
-            <motion.button
-              type="button"
-              onClick={handleSignOut}
-              whileHover={enabled ? { x: 2, transition: SPRINGS.snappy } : undefined}
-              whileTap={enabled ? PRESSABLE_TARGET : undefined}
-              aria-label={collapsed ? t("common.signOut") : undefined}
-              className={cn(
-                "ea-focus-outline flex w-full items-center gap-2.5 rounded-[var(--radius-control)] py-2 text-xs font-medium text-[var(--ea-rose-text)] hover:bg-accent-rose/10 transition-colors duration-[var(--duration-hover)] cursor-pointer",
-                collapsed ? "justify-center px-2" : "px-3"
-              )}
-            >
-              <ArrowRightStartOnRectangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-              {!collapsed ? <span>{t("common.signOut")}</span> : null}
-            </motion.button>
-          ) : (
-            <Link
-              href="/login"
-              className="ea-focus-outline flex w-full h-10 items-center justify-center rounded-[var(--radius-control)] bg-primary px-3 text-xs font-semibold text-white hover:brightness-110 transition-opacity duration-[var(--duration-hover)]"
-            >
-              {collapsed ? "In" : t("landing.signIn")}
-            </Link>
-          )}
-        </div>
-      </aside>
-
-      {/* Main Content Column */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Sticky Top Bar grouped into Workspace Command | Primary Action | Display Controls | Account */}
-        <header className="sticky top-0 z-30 h-16 bg-[var(--ea-topbar-bg)] backdrop-blur-xl border-b border-[var(--ea-divider)] shadow-[var(--shadow-soft)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <Link href="/dashboard" className="lg:hidden shrink-0" aria-label="EasyAssets">
-              <EasyAssetsLogo showWordmark={false} size={28} />
-            </Link>
-            <span
-              aria-hidden={!headerScrolledOut}
-              className={cn(
-                "truncate font-heading text-sm font-semibold text-[var(--ea-ink)] transition-opacity duration-[var(--duration-hover)]",
-                headerScrolledOut ? "opacity-100" : "opacity-0 pointer-events-none select-none"
-              )}
-            >
-              {pageTitle}
-            </span>
-            <motion.button
-              type="button"
-              data-command-palette-trigger="true"
-              onClick={() => window.dispatchEvent(new CustomEvent("ea:cmd-open"))}
-              whileHover={enabled ? SOFT_BUTTON_HOVER : undefined}
-              whileTap={enabled ? PRIMARY_BUTTON_TAP : undefined}
-              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-              aria-label="Open command palette"
-              className="ea-focus-outline ml-auto sm:ml-2 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 h-9 text-xs text-[var(--ea-ink-muted)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] transition-colors duration-[var(--duration-hover)] cursor-pointer sm:min-w-[200px] md:min-w-[240px]"
-            >
-              <MagnifyingGlassIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-              <span className="hidden sm:inline truncate flex-1 text-left">
-                {t("nav.searchPlaceholder")}
-              </span>
-              <kbd className="hidden sm:inline-block rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-1.5 py-0.5 text-[10px] font-semibold">
-                ⌘K
-              </kbd>
-            </motion.button>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              size="sm"
-              onClick={() => window.dispatchEvent(new CustomEvent("ea:quick-add-open"))}
-              leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
-              className="hidden md:inline-flex"
-            >
-              {t("nav.logEntry")}
-            </Button>
-
-            {/* Grouped Display Controls Capsule (Currency + Privacy + Theme) */}
-            <div className="flex items-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-0.5 divide-x divide-[var(--ea-divider)]">
-              <select
-                aria-label="Base currency"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value)}
-                className="h-8 bg-transparent px-2 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none cursor-pointer tabular-nums"
+            ) : null}
+            {user ? (
+              <motion.button
+                type="button"
+                onClick={handleSignOut}
+                whileHover={enabled ? { x: 2, transition: SPRINGS.snappy } : undefined}
+                whileTap={enabled ? PRESSABLE_TARGET : undefined}
+                aria-label={collapsed ? t("common.signOut") : undefined}
+                className={cn(
+                  "ea-focus-outline flex w-full items-center gap-2.5 rounded-[var(--radius-control)] py-2 text-xs font-medium text-[var(--ea-rose-text)] hover:bg-accent-rose/10 transition-colors duration-[var(--duration-hover)] cursor-pointer",
+                  collapsed ? "justify-center px-2" : "px-3"
+                )}
               >
-                {SUPPORTED_CURRENCIES.map((code) => (
-                  <option key={code} value={code}>
-                    {CURRENCY_CATALOG[code].symbol} {code}
-                  </option>
-                ))}
-              </select>
+                <ArrowRightStartOnRectangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                {!collapsed ? <span>{t("common.signOut")}</span> : null}
+              </motion.button>
+            ) : (
+              <Link
+                href="/login"
+                className="ea-focus-outline flex w-full h-10 items-center justify-center rounded-[var(--radius-control)] bg-primary px-3 text-xs font-semibold text-white hover:brightness-110 transition-opacity duration-[var(--duration-hover)]"
+              >
+                {collapsed ? "In" : t("landing.signIn")}
+              </Link>
+            )}
+          </div>
+        </aside>
 
-              <Tooltip content={privacyMode ? "Reveal amounts" : "Hide amounts"} side="bottom">
-                <ShellIconGlyphButton
-                  enabled={enabled}
-                  onClick={() => setPrivacyMode(!privacyMode)}
-                  ariaLabel={privacyMode ? "Reveal amounts" : "Hide amounts"}
-                  className="h-8 w-8 rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)]"
-                >
-                  {privacyMode ? (
-                    <EyeSlashIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                  ) : (
-                    <EyeIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                  )}
-                </ShellIconGlyphButton>
-              </Tooltip>
-
-              <HeaderThemeToggleButton enabled={enabled} />
+        {/* Main Content Column */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Sticky Top Bar grouped into Workspace Command | Primary Action | Display Controls | Account */}
+          <header
+            data-app-header="true"
+            className="sticky top-0 z-30 h-16 bg-[var(--ea-surface)] border-b border-[var(--ea-divider)] shadow-[var(--shadow-soft)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <Link href="/dashboard" className="lg:hidden shrink-0" aria-label="EasyAssets">
+                <EasyAssetsLogo showWordmark={false} size={28} />
+              </Link>
+              <ScrolledPageTitle mainRef={mainRef} pathname={pathname} pageTitle={pageTitle} />
+              <motion.button
+                type="button"
+                data-command-palette-trigger="true"
+                onClick={() => window.dispatchEvent(new CustomEvent("ea:cmd-open"))}
+                whileHover={enabled ? SOFT_BUTTON_HOVER : undefined}
+                whileTap={enabled ? PRIMARY_BUTTON_TAP : undefined}
+                transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                aria-label="Open command palette"
+                className="ea-focus-outline ml-auto sm:ml-2 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 h-9 text-xs text-[var(--ea-ink-muted)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] transition-colors duration-[var(--duration-hover)] cursor-pointer sm:min-w-[200px] md:min-w-[240px]"
+              >
+                <MagnifyingGlassIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                <span className="hidden sm:inline truncate flex-1 text-left">
+                  {t("nav.searchPlaceholder")}
+                </span>
+                <kbd className="hidden sm:inline-block rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-1.5 py-0.5 text-[10px] font-semibold">
+                  ⌘K
+                </kbd>
+              </motion.button>
             </div>
 
-            {/* Notifications Popover */}
-            <div ref={notifWrapRef} className="relative">
-              <Tooltip content="Notifications" side="bottom">
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                size="sm"
+                onClick={() => window.dispatchEvent(new CustomEvent("ea:quick-add-open"))}
+                leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+                className="hidden md:inline-flex"
+              >
+                {t("nav.logEntry")}
+              </Button>
+
+              {/* Grouped Display Controls Capsule (Currency + Privacy + Theme) */}
+              <div className="flex items-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-0.5 divide-x divide-[var(--ea-divider)]">
+                <select
+                  aria-label="Base currency"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className="h-8 bg-transparent px-2 text-xs font-semibold text-[var(--ea-ink)] focus:outline-none cursor-pointer tabular-nums"
+                >
+                  {SUPPORTED_CURRENCIES.map((code) => (
+                    <option key={code} value={code}>
+                      {CURRENCY_CATALOG[code].symbol} {code}
+                    </option>
+                  ))}
+                </select>
+
+                <Tooltip content={privacyMode ? "Reveal amounts" : "Hide amounts"} side="bottom">
+                  <ShellIconGlyphButton
+                    enabled={enabled}
+                    onClick={() => setPrivacyMode(!privacyMode)}
+                    ariaLabel={privacyMode ? "Reveal amounts" : "Hide amounts"}
+                    className="ea-hit-expand h-8 w-8 rounded-[var(--ea-radius-sm)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)]"
+                  >
+                    {privacyMode ? (
+                      <EyeSlashIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                    ) : (
+                      <EyeIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                    )}
+                  </ShellIconGlyphButton>
+                </Tooltip>
+
+                <HeaderThemeToggleButton enabled={enabled} />
+              </div>
+
+              {/* Notifications Popover */}
+              <div ref={notifWrapRef} className="relative">
+                <Tooltip content="Notifications" side="bottom">
+                  <ShellIconGlyphButton
+                    enabled={enabled}
+                    onClick={() => {
+                      setAvatarOpen(false);
+                      setNotifOpen((o) => !o);
+                    }}
+                    ariaLabel="Notifications"
+                    ariaExpanded={notifOpen}
+                    className="h-9 w-9 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)]"
+                    badge={
+                      unreadCount > 0 ? (
+                        <motion.span
+                          aria-hidden="true"
+                          animate={
+                            enabled && !notifOpen
+                              ? { scale: [1, 1.35, 1], opacity: [1, 0.55, 1] }
+                              : { scale: 1, opacity: 1 }
+                          }
+                          transition={
+                            enabled && !notifOpen
+                              ? { duration: MOTION.durations.sparkPulse, repeat: 2, ease: MOTION.easings.standard }
+                              : INSTANT_TRANSITION
+                          }
+                          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-rose"
+                        />
+                      ) : null
+                    }
+                  >
+                    <BellIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                  </ShellIconGlyphButton>
+                </Tooltip>
+
+                <AnimatePresence mode="popLayout">
+                  {notifOpen ? (
+                    <motion.div
+                      variants={variants(popoverOriginVariants)}
+                      initial={enabled ? "hidden" : false}
+                      animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
+                      exit={enabled ? "exit" : undefined}
+                      style={{ transformOrigin: "top right" }}
+                      className="absolute right-0 mt-2 w-72 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3.5 space-y-3 z-50"
+                    >
+                      <div className="flex items-center justify-between border-b border-[var(--ea-divider)] pb-2">
+                        <span className="text-xs font-semibold text-[var(--ea-ink)]">Notifications</span>
+                        <span className="text-[11px] font-semibold tabular-nums text-[var(--ea-primary-text)]">
+                          {unreadCount} unread
+                        </span>
+                      </div>
+                      {recentNotifs.length === 0 ? (
+                        <p className="py-3 text-center text-xs text-[var(--ea-ink-muted)]">
+                          All ledger alerts reviewed.
+                        </p>
+                      ) : (
+                        <RubberBandScroll className="space-y-1.5 max-h-56 overflow-y-auto">
+                          {recentNotifs.map((n, idx) => (
+                            <motion.div
+                              key={n.id}
+                              initial={enabled ? { opacity: 0, y: 4 } : false}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={
+                                enabled
+                                  ? { delay: idx * MOTION.stagger.fast, duration: MOTION.durations.small, ease: MOTION.easings.smoothOut }
+                                  : INSTANT_TRANSITION
+                              }
+                              className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 py-2 text-xs"
+                            >
+                              <p className="font-semibold text-[var(--ea-ink)]">{n.title}</p>
+                              {n.message ? (
+                                <p className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5">
+                                  {n.message}
+                                </p>
+                              ) : null}
+                            </motion.div>
+                          ))}
+                        </RubberBandScroll>
+                      )}
+                      <Link
+                        href="/notifications"
+                        onClick={() => setNotifOpen(false)}
+                        className="block text-center text-xs font-semibold text-[var(--ea-primary-text)] hover:underline pt-1"
+                      >
+                        Open Notification Center →
+                      </Link>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
+
+              {/* Avatar Menu Popover */}
+              <div ref={avatarWrapRef} className="relative">
                 <ShellIconGlyphButton
                   enabled={enabled}
                   onClick={() => {
-                    setAvatarOpen(false);
-                    setNotifOpen((o) => !o);
+                    setNotifOpen(false);
+                    setAvatarOpen((o) => !o);
                   }}
-                  ariaLabel="Notifications"
-                  ariaExpanded={notifOpen}
-                  className="h-9 w-9 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:border-[var(--ea-border-strong)]"
-                  badge={
-                    unreadCount > 0 ? (
-                      <motion.span
-                        aria-hidden="true"
-                        animate={
-                          enabled && !notifOpen
-                            ? { scale: [1, 1.35, 1], opacity: [1, 0.55, 1] }
-                            : { scale: 1, opacity: 1 }
-                        }
-                        transition={
-                          enabled && !notifOpen
-                            ? { duration: MOTION.durations.sparkPulse, repeat: Infinity, ease: MOTION.easings.standard }
-                            : INSTANT_TRANSITION
-                        }
-                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-rose"
-                      />
-                    ) : null
-                  }
+                  ariaLabel="Account menu"
+                  ariaExpanded={avatarOpen}
+                  className="h-9 w-9 rounded-full"
                 >
-                  <BellIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-                </ShellIconGlyphButton>
-              </Tooltip>
-
-              <AnimatePresence>
-                {notifOpen ? (
-                  <motion.div
-                    variants={variants(popoverOriginVariants)}
-                    initial={enabled ? "hidden" : false}
-                    animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
-                    exit={enabled ? "exit" : undefined}
-                    style={{ transformOrigin: "top right" }}
-                    className="absolute right-0 mt-2 w-72 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3.5 space-y-3 z-50"
-                  >
-                    <div className="flex items-center justify-between border-b border-[var(--ea-divider)] pb-2">
-                      <span className="text-xs font-semibold text-[var(--ea-ink)]">Notifications</span>
-                      <span className="text-[11px] font-semibold tabular-nums text-[var(--ea-primary-text)]">
-                        {unreadCount} unread
-                      </span>
-                    </div>
-                    {recentNotifs.length === 0 ? (
-                      <p className="py-3 text-center text-xs text-[var(--ea-ink-muted)]">
-                        All ledger alerts reviewed.
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5 max-h-56 overflow-y-auto">
-                        {recentNotifs.map((n) => (
-                          <div
-                            key={n.id}
-                            className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 py-2 text-xs"
-                          >
-                            <p className="font-semibold text-[var(--ea-ink)]">{n.title}</p>
-                            {n.message ? (
-                              <p className="text-[11px] text-[var(--ea-ink-muted)] line-clamp-2 mt-0.5">
-                                {n.message}
-                              </p>
-                            ) : null}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    <Link
-                      href="/notifications"
-                      onClick={() => setNotifOpen(false)}
-                      className="block text-center text-xs font-semibold text-[var(--ea-primary-text)] hover:underline pt-1"
-                    >
-                      Open Notification Center →
-                    </Link>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
-
-            {/* Avatar Menu Popover */}
-            <div ref={avatarWrapRef} className="relative">
-              <ShellIconGlyphButton
-                enabled={enabled}
-                onClick={() => {
-                  setNotifOpen(false);
-                  setAvatarOpen((o) => !o);
-                }}
-                ariaLabel="Account menu"
-                ariaExpanded={avatarOpen}
-                className="h-9 w-9 rounded-full border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] font-heading text-xs font-bold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)]"
-              >
-                {getInitials(user?.name)}
-              </ShellIconGlyphButton>
-
-              <AnimatePresence>
-                {avatarOpen ? (
-                  <motion.div
-                    variants={variants(popoverOriginVariants)}
-                    initial={enabled ? "hidden" : false}
-                    animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
-                    exit={enabled ? "exit" : undefined}
-                    style={{ transformOrigin: "top right" }}
-                    className="absolute right-0 mt-2 w-60 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3 space-y-2 z-50"
-                  >
-                    <div className="border-b border-[var(--ea-divider)] pb-2.5 px-1">
-                      <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">
-                        {user ? user.name : "Guest Preview"}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--ea-ink-muted)]">
-                        {user ? `${user.email} · ${userTier}` : "Read-only sample workspace"}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLocale(locale === "en" ? "bn" : "en");
-                      }}
-                      className="ea-focus-outline flex w-full items-center justify-between rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
-                    >
-                      <span>{t("common.language")}</span>
-                      <span className="font-semibold text-[var(--ea-primary-text)]">
-                        {locale === "en" ? "English → বাং" : "বাংলা → EN"}
-                      </span>
-                    </button>
-
-                    <AvatarThemeToggleButton
-                      enabled={enabled}
-                      label={t("common.theme")}
-                      darkLabel={t("common.dark")}
-                      lightLabel={t("common.light")}
-                    />
-
-                    <Link
-                      href="/settings"
-                      onClick={() => setAvatarOpen(false)}
-                      className="ea-focus-outline flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] transition-colors duration-[var(--duration-hover)]"
-                    >
-                      <Cog6ToothIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                      <span>{t("nav.settings")}</span>
-                    </Link>
-
-                    <div className="border-t border-[var(--ea-divider)] pt-1.5">
-                      {user ? (
-                        <button
-                          type="button"
-                          onClick={handleSignOut}
-                          className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-semibold text-[var(--ea-rose-text)] hover:bg-accent-rose/10 cursor-pointer"
-                        >
-                          <ArrowRightStartOnRectangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                          <span>{t("common.signOut")}</span>
-                        </button>
-                      ) : (
-                        <Link
-                          href="/login"
-                          onClick={() => setAvatarOpen(false)}
-                          className="flex w-full items-center justify-center rounded-[var(--radius-control)] bg-primary py-2 text-xs font-semibold text-white"
-                        >
-                          {t("landing.signIn")}
-                        </Link>
-                      )}
-                    </div>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
-          </div>
-        </header>
-
-        {/* Page Main Content */}
-        <main
-          ref={mainRef}
-          id="main-content"
-          className="flex-1 min-w-0 mx-auto w-full max-w-7xl px-4 py-[var(--space-8)] sm:px-6 lg:px-8 pb-28 lg:pb-10"
-        >
-          {children}
-        </main>
-        <PwaInstallPrompt />
-      </div>
-
-      {/* Persistent Mobile Quick-Add FAB */}
-      <ShellIconGlyphButton
-        enabled={enabled}
-        onClick={() => window.dispatchEvent(new CustomEvent("ea:quick-add-open"))}
-        ariaLabel="Quick add transaction"
-        className="lg:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 h-12 w-12 rounded-full bg-primary text-white shadow-[var(--ea-primary-glow)] hover:brightness-110"
-      >
-        <PlusIcon className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
-      </ShellIconGlyphButton>
-
-      {/* Mobile Bottom Tab Bar with spring active indicator & safe-area inset */}
-      <LayoutGroup id="ea-mobile-tab-bar">
-        <nav
-          aria-label="Mobile navigation"
-          className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-[var(--ea-topbar-bg)] backdrop-blur-xl border-t border-[var(--ea-divider)] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1"
-        >
-          {MOBILE_TABS.map((tab) => {
-            const active = activeNavHref === tab.href;
-            const isTabHovered = hoveredMobileKey === tab.href;
-            const TabIcon = tab.Icon;
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                aria-current={active ? "page" : undefined}
-                onMouseEnter={() => setHoveredMobileKey(tab.href)}
-                onMouseLeave={() => setHoveredMobileKey((cur) => (cur === tab.href ? null : cur))}
-                onFocus={() => setHoveredMobileKey(tab.href)}
-                onBlur={() => setHoveredMobileKey((cur) => (cur === tab.href ? null : cur))}
-                onClick={() => setHoveredMobileKey(null)}
-                className={cn(
-                  "ea-focus-outline group relative flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold transition-colors duration-[var(--duration-hover)]",
-                  active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
-                )}
-              >
-                {active ? (
-                  <motion.span
-                    layoutId={enabled ? "ea-mobile-active-tab" : undefined}
-                    transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                    className="absolute inset-x-2 top-0.5 h-[3px] rounded-full bg-primary"
+                  <Avatar
+                    name={user?.name ?? "EasyAssets Guest"}
+                    size="sm"
+                    status={user ? "online" : "away"}
+                    className="h-9 w-9 hover:border-[var(--ea-border-interactive)]"
                   />
-                ) : null}
-                <motion.span
-                  animate={enabled && isTabHovered ? NAV_ICON_HOVER : { x: 0 }}
-                  transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                  className="inline-flex items-center justify-center"
-                >
-                  <TabIcon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-                </motion.span>
-                <span className="transition-colors duration-[var(--duration-hover)]">{t(tab.labelKey)}</span>
-              </Link>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              setHoveredMobileKey(null);
-              setMobileMenuOpen(true);
-            }}
-            onMouseEnter={() => setHoveredMobileKey("more")}
-            onMouseLeave={() => setHoveredMobileKey((cur) => (cur === "more" ? null : cur))}
-            onFocus={() => setHoveredMobileKey("more")}
-            onBlur={() => setHoveredMobileKey((cur) => (cur === "more" ? null : cur))}
-            aria-label={t("nav.mobileMore")}
-            className="ea-focus-outline flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] transition-colors duration-[var(--duration-hover)] cursor-pointer"
-          >
-            <motion.span
-              animate={enabled && hoveredMobileKey === "more" ? NAV_ICON_HOVER : { x: 0 }}
-              transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-              className="inline-flex items-center justify-center"
-            >
-              <Bars3Icon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-            </motion.span>
-            <span className="transition-colors duration-[var(--duration-hover)]">{t("nav.mobileMore")}</span>
-          </button>
-        </nav>
-      </LayoutGroup>
+                </ShellIconGlyphButton>
 
-      {/* Mobile Slide-Up More Sheet */}
-      <BottomSheet
-        open={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-        title={t("nav.modulesTitle")}
-        subtitle={t("nav.modulesSubtitle")}
-      >
-        <div className="space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <Button
-              size="sm"
-              leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
-              onClick={() => {
-                setMobileMenuOpen(false);
-                window.dispatchEvent(new CustomEvent("ea:quick-add-open"));
-              }}
-            >
-              {t("nav.logEntry")}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setLocale(locale === "en" ? "bn" : "en")}
-            >
-              {locale === "en" ? "Switch to বাংলা" : "Switch to English"}
-            </Button>
-          </div>
-          {SIDEBAR_GROUPS.map((group) => (
-            <div key={group.groupKey} className="space-y-2">
-              <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
-                {t(group.groupKey)}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {group.items.map((item) => {
-                  const active = pathname === item.href;
-                  const ItemIcon = item.Icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      prefetch
-                      onMouseEnter={() => router.prefetch(item.href)}
-                      onFocus={() => router.prefetch(item.href)}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={cn(
-                        "ea-focus-outline flex items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs font-medium min-h-11 transition-colors duration-[var(--duration-hover)]",
-                        active
-                          ? "bg-[var(--ea-surface-2)] text-[var(--ea-ink)] border-primary/40 font-semibold"
-                          : "bg-[var(--ea-surface)] text-[var(--ea-ink)] border-[var(--ea-border)] hover:bg-[var(--ea-surface-hover)]"
-                      )}
+                <AnimatePresence mode="popLayout">
+                  {avatarOpen ? (
+                    <motion.div
+                      variants={variants(popoverOriginVariants)}
+                      initial={enabled ? "hidden" : false}
+                      animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
+                      exit={enabled ? "exit" : undefined}
+                      style={{ transformOrigin: "top right" }}
+                      className="absolute right-0 mt-2 w-60 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3 space-y-2 z-50"
                     >
-                      <ItemIcon
-                        className={cn(
-                          "h-4 w-4 shrink-0",
-                          active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)]"
-                        )}
-                        strokeWidth={1.5}
-                        aria-hidden="true"
+                      <div className="border-b border-[var(--ea-divider)] pb-2.5 px-1">
+                        <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">
+                          {user ? user.name : "Guest Preview"}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--ea-ink-muted)]">
+                          {user ? `${user.email} · ${userTier}` : "Read-only sample workspace"}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLocale(locale === "en" ? "bn" : "en");
+                        }}
+                        className="ea-focus-outline flex w-full items-center justify-between rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
+                      >
+                        <span>{t("common.language")}</span>
+                        <span className="font-semibold text-[var(--ea-primary-text)]">
+                          {locale === "en" ? "English → বাং" : "বাংলা → EN"}
+                        </span>
+                      </button>
+
+                      <AvatarThemeToggleButton
+                        enabled={enabled}
+                        label={t("common.theme")}
+                        darkLabel={t("common.dark")}
+                        lightLabel={t("common.light")}
                       />
-                      <span className="truncate">{t(item.labelKey)}</span>
-                    </Link>
-                  );
-                })}
+
+                      <Link
+                        href="/settings"
+                        onClick={() => setAvatarOpen(false)}
+                        className="ea-focus-outline flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)] transition-colors duration-[var(--duration-hover)]"
+                      >
+                        <Cog6ToothIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{t("nav.settings")}</span>
+                      </Link>
+
+                      <div className="border-t border-[var(--ea-divider)] pt-1.5">
+                        {user ? (
+                          <button
+                            type="button"
+                            onClick={handleSignOut}
+                            className="flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-semibold text-[var(--ea-rose-text)] hover:bg-accent-rose/10 cursor-pointer"
+                          >
+                            <ArrowRightStartOnRectangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                            <span>{t("common.signOut")}</span>
+                          </button>
+                        ) : (
+                          <Link
+                            href="/login"
+                            onClick={() => setAvatarOpen(false)}
+                            className="flex w-full items-center justify-center rounded-[var(--radius-control)] bg-primary py-2 text-xs font-semibold text-white"
+                          >
+                            {t("landing.signIn")}
+                          </Link>
+                        )}
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </div>
             </div>
-          ))}
-        </div>
-      </BottomSheet>
+          </header>
 
-      <AppOverlayControllers />
-    </div>
+          {/* Page Main Content */}
+          <main
+            ref={mainRef}
+            id="main-content"
+            tabIndex={-1}
+            className="flex-1 min-w-0 mx-auto w-full max-w-7xl px-4 py-[var(--space-8)] sm:px-6 lg:px-8 pb-28 lg:pb-10"
+          >
+            <div className="ea-print-header hidden" aria-hidden="true">
+              <div className="flex items-center gap-2 font-heading font-bold text-base">
+                <span>EasyAssets</span>
+                <span className="text-xs font-normal text-slate-600">· {pageTitle}</span>
+              </div>
+              <div suppressHydrationWarning className="text-xs text-slate-600">
+                {currency} · {pathname} · Printed {new Date().toISOString().slice(0, 10)}
+              </div>
+            </div>
+            {children}
+            <div className="ea-print-footer hidden" aria-hidden="true">
+              Generated from EasyAssets workspace ({currency}) · Privacy-first personal ledger
+            </div>
+          </main>
+          <PwaInstallPrompt />
+        </div>
+
+        {/* Persistent Mobile Quick-Add FAB with optional Radial Action Arc */}
+        <div className="lg:hidden fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex flex-col items-end gap-2">
+          <AnimatePresence mode="popLayout">
+            {mobileArcOpen ? (
+              <div className="relative h-0 w-0">
+                {[
+                  {
+                    key: "scan",
+                    label: "Receipt Scan",
+                    x: -66,
+                    y: -18,
+                    onClick: () => {
+                      setMobileArcOpen(false);
+                      router.push("/transactions");
+                    },
+                    Icon: ArrowsRightLeftIcon,
+                  },
+                  {
+                    key: "coach",
+                    label: "AI Coach",
+                    x: -44,
+                    y: -58,
+                    onClick: () => {
+                      setMobileArcOpen(false);
+                      router.push("/chat");
+                    },
+                    Icon: SparklesIcon,
+                  },
+                ].map((arcItem, idx) => (
+                  <motion.button
+                    key={arcItem.key}
+                    type="button"
+                    aria-label={arcItem.label}
+                    onClick={arcItem.onClick}
+                    initial={enabled ? { opacity: 0, x: 0, y: 12, scale: 0.6 } : false}
+                    animate={{ opacity: 1, x: arcItem.x, y: arcItem.y, scale: 1 }}
+                    exit={enabled ? { opacity: 0, x: 0, y: 10, scale: 0.6 } : undefined}
+                    transition={
+                      enabled
+                        ? { ...SPRINGS.snappy, delay: idx * 0.04 }
+                        : INSTANT_TRANSITION
+                    }
+                    className="ea-focus-outline ea-hit-expand absolute right-1 bottom-0 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--ea-border-strong)] bg-[var(--ea-surface-elevated)] text-[var(--ea-ink)] shadow-[var(--shadow-card)] cursor-pointer"
+                  >
+                    <arcItem.Icon className="h-4 w-4 text-[var(--ea-primary-text)]" strokeWidth={1.5} aria-hidden="true" />
+                  </motion.button>
+                ))}
+              </div>
+            ) : null}
+          </AnimatePresence>
+
+          <div className="relative flex items-center gap-1.5">
+            <ShellIconGlyphButton
+              enabled={enabled}
+              onClick={() => setMobileArcOpen((v) => !v)}
+              ariaLabel="More quick actions"
+              ariaExpanded={mobileArcOpen}
+              className="ea-hit-expand h-8 w-8 rounded-full border border-[var(--ea-border-strong)] bg-[var(--ea-surface-elevated)] text-[var(--ea-ink-secondary)] shadow-[var(--shadow-soft)]"
+            >
+              <motion.span
+                animate={{ rotate: mobileArcOpen ? 45 : 0 }}
+                transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                className="inline-flex"
+              >
+                <SparklesIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              </motion.span>
+            </ShellIconGlyphButton>
+
+            <ShellIconGlyphButton
+              enabled={enabled}
+              onClick={() => {
+                setMobileArcOpen(false);
+                window.dispatchEvent(new CustomEvent("ea:quick-add-open"));
+              }}
+              ariaLabel="Quick add transaction"
+              className="h-12 w-12 rounded-full bg-primary text-white shadow-[var(--ea-primary-glow)] hover:brightness-110"
+            >
+              <PlusIcon className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
+            </ShellIconGlyphButton>
+          </div>
+        </div>
+
+        {/* Mobile Bottom Tab Bar with spring active indicator & safe-area inset */}
+        <LayoutGroup id="ea-mobile-tab-bar">
+          <nav
+            data-mobile-bar="true"
+            aria-label="Mobile navigation"
+            className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-[var(--ea-surface)] border-t border-[var(--ea-divider)] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1"
+          >
+            {MOBILE_TABS.map((tab) => {
+              const active = activeNavHref === tab.href;
+              const isTabHovered = hoveredMobileKey === tab.href;
+              const TabIcon = tab.Icon;
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  aria-current={active ? "page" : undefined}
+                  onMouseEnter={() => setHoveredMobileKey(tab.href)}
+                  onMouseLeave={() => setHoveredMobileKey((cur) => (cur === tab.href ? null : cur))}
+                  onFocus={() => setHoveredMobileKey(tab.href)}
+                  onBlur={() => setHoveredMobileKey((cur) => (cur === tab.href ? null : cur))}
+                  onClick={() => setHoveredMobileKey(null)}
+                  className={cn(
+                    "ea-focus-outline group relative flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold transition-colors duration-[var(--duration-hover)]",
+                    active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)]"
+                  )}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId={enabled ? "ea-mobile-active-tab" : undefined}
+                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                      className="absolute inset-x-2 top-0.5 h-[3px] rounded-full bg-primary"
+                    />
+                  ) : null}
+                  <motion.span
+                    animate={enabled && isTabHovered ? NAV_ICON_HOVER : { x: 0 }}
+                    transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                    className="inline-flex items-center justify-center"
+                  >
+                    <TabIcon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+                  </motion.span>
+                  <span className="transition-colors duration-[var(--duration-hover)]">{t(tab.labelKey)}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setHoveredMobileKey(null);
+                setMobileMenuOpen(true);
+              }}
+              onMouseEnter={() => setHoveredMobileKey("more")}
+              onMouseLeave={() => setHoveredMobileKey((cur) => (cur === "more" ? null : cur))}
+              onFocus={() => setHoveredMobileKey("more")}
+              onBlur={() => setHoveredMobileKey((cur) => (cur === "more" ? null : cur))}
+              aria-label={t("nav.mobileMore")}
+              className="ea-focus-outline flex flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] py-1.5 min-h-11 text-[10px] font-semibold text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] transition-colors duration-[var(--duration-hover)] cursor-pointer"
+            >
+              <motion.span
+                animate={enabled && hoveredMobileKey === "more" ? NAV_ICON_HOVER : { x: 0 }}
+                transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                className="inline-flex items-center justify-center"
+              >
+                <Bars3Icon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+              </motion.span>
+              <span className="transition-colors duration-[var(--duration-hover)]">{t("nav.mobileMore")}</span>
+            </button>
+          </nav>
+        </LayoutGroup>
+
+        {/* Mobile Slide-Up More Sheet */}
+        <BottomSheet
+          open={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+          title={t("nav.modulesTitle")}
+          subtitle={t("nav.modulesSubtitle")}
+        >
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                size="sm"
+                leftIcon={<PlusIcon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  window.dispatchEvent(new CustomEvent("ea:quick-add-open"));
+                }}
+              >
+                {t("nav.logEntry")}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setLocale(locale === "en" ? "bn" : "en")}
+              >
+                {locale === "en" ? "Switch to বাংলা" : "Switch to English"}
+              </Button>
+            </div>
+            {SIDEBAR_GROUPS.map((group) => (
+              <div key={group.groupKey} className="space-y-2">
+                <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                  {t(group.groupKey)}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {group.items.map((item) => {
+                    const active = pathname === item.href;
+                    const ItemIcon = item.Icon;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        prefetch
+                        onMouseEnter={() => router.prefetch(item.href)}
+                        onFocus={() => router.prefetch(item.href)}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={cn(
+                          "ea-focus-outline flex items-center gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs font-medium min-h-11 transition-colors duration-[var(--duration-hover)]",
+                          active
+                            ? "bg-[var(--ea-surface-2)] text-[var(--ea-ink)] border-primary/40 font-semibold"
+                            : "bg-[var(--ea-surface)] text-[var(--ea-ink)] border-[var(--ea-border)] hover:bg-[var(--ea-surface-hover)]"
+                        )}
+                      >
+                        <ItemIcon
+                          className={cn(
+                            "h-4 w-4 shrink-0",
+                            active ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink-muted)]"
+                          )}
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{t(item.labelKey)}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </BottomSheet>
+
+        <AppOverlayControllers />
+        {showScrollHud ? (
+          <Suspense fallback={null}>
+            <ScrollHUD />
+          </Suspense>
+        ) : null}
+      </div>
+    </SmoothScroll>
   );
 }

@@ -6,6 +6,7 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { MOTION } from "@/lib/motion";
+import { MotionRouteReveal, SolidSurface } from "@/components/motion";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
@@ -265,28 +266,31 @@ export default function AccountsPage() {
       ) : null}
 
       {/* Asymmetric 8 / 4 Summary Bento */}
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <StatCard
-          featured
-          className="lg:col-span-8"
-          label={`Total Consolidated Cash (${currency})`}
-          value={Math.round(totalBaseBalance * 100) / 100}
-          currency={currency}
-          delta={`${(data?.accounts ?? []).length} connected`}
-          deltaTone="primary"
-          hint="Auto-converted across foreign & local accounts"
-          icon={<AppIcon name="account_balance_wallet" size={20} />}
-        />
-        <StatCard
-          className="lg:col-span-4"
-          label="Active Accounts"
-          value={(data?.accounts ?? []).length}
-          hint="Audit-logged balance adjustments"
-          delta="Reconcilable"
-          deltaTone="emerald"
-          icon={<AppIcon name="balance" size={20} />}
-        />
-      </PageSection>
+      <MotionRouteReveal principle="staggering">
+        <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <SolidSurface className="lg:col-span-8">
+            <StatCard
+              featured
+              label={`Total Consolidated Cash (${currency})`}
+              value={Math.round(totalBaseBalance * 100) / 100}
+              currency={currency}
+              delta={`${(data?.accounts ?? []).length} connected`}
+              deltaTone="primary"
+              hint="Auto-converted across foreign & local accounts"
+              icon={<AppIcon name="account_balance_wallet" size={20} />}
+            />
+          </SolidSurface>
+          <StatCard
+            className="lg:col-span-4"
+            label="Active Accounts"
+            value={(data?.accounts ?? []).length}
+            hint="Audit-logged balance adjustments"
+            delta="Reconcilable"
+            deltaTone="emerald"
+            icon={<AppIcon name="balance" size={20} />}
+          />
+        </PageSection>
+      </MotionRouteReveal>
 
       <SurfaceState
         loading={isLoading && !data}

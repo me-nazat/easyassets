@@ -7,6 +7,7 @@ import { apiFetch } from "@/lib/client-api";
 import { convertCurrencyAmount, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
 import { MOTION } from "@/lib/motion";
+import { FollowThrough, MotionRouteReveal, SolidSurface } from "@/components/motion";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
@@ -198,10 +199,23 @@ export default function RecurringSubscriptionsPage() {
   async function handleDelete(item: RecurringItem) {
     if (deletingId !== null || !confirm(`Delete recurring item "${item.name}"?`)) return;
     setDeletingId(item.id);
+    const prev = data;
+    if (prev) {
+      await mutate(
+        {
+          ...prev,
+          items: prev.items.filter((i) => i.id !== item.id),
+        },
+        false
+      );
+    }
     try {
       await apiFetch(`/api/recurring?id=${item.id}`, { method: "DELETE" });
       toast.success("Removed recurring item");
       mutate();
+    } catch (err) {
+      if (prev) await mutate(prev, false);
+      toast.error(err instanceof Error ? err.message : "Could not remove recurring item");
     } finally {
       setDeletingId(null);
     }
@@ -231,30 +245,31 @@ export default function RecurringSubscriptionsPage() {
       ) : null}
 
       {/* Asymmetric Summary Bento */}
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-6">
-          <StatCard
-            featured
-            deltaTone="primary"
-            sparklineTone="primary"
-            icon={<MaterialIcon name="autorenew" size={20} />}
-            label="Total Monthly Cost"
-            value={Math.round(monthlyBurn)}
-            currency={currency}
-            hint="Active recurring expenses"
-          />
-        </div>
-        <div className="lg:col-span-3">
-          <StatCard
-            deltaTone="amber"
-            sparklineTone="amber"
-            icon={<MaterialIcon name="calendar_month" size={20} />}
-            label="Total Yearly Cost"
-            value={Math.round(monthlyBurn * 12)}
-            currency={currency}
-            hint="Annualized commitment"
-          />
-        </div>
+      <MotionRouteReveal principle="staggering">
+        <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <SolidSurface className="lg:col-span-6">
+            <StatCard
+              featured
+              deltaTone="primary"
+              sparklineTone="primary"
+              icon={<MaterialIcon name="autorenew" size={20} />}
+              label="Total Monthly Cost"
+              value={Math.round(monthlyBurn)}
+              currency={currency}
+              hint="Active recurring expenses"
+            />
+          </SolidSurface>
+          <FollowThrough delayMs={70} className="lg:col-span-3">
+            <StatCard
+              deltaTone="amber"
+              sparklineTone="amber"
+              icon={<MaterialIcon name="calendar_month" size={20} />}
+              label="Total Yearly Cost"
+              value={Math.round(monthlyBurn * 12)}
+              currency={currency}
+              hint="Annualized commitment"
+            />
+          </FollowThrough>
         <div className="lg:col-span-3">
           <Card className="h-full flex flex-col justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
@@ -274,6 +289,7 @@ export default function RecurringSubscriptionsPage() {
           </Card>
         </div>
       </PageSection>
+      </MotionRouteReveal>
 
       {/* Subscription Efficiency Audit */}
       {analysis && (analysis.unusedCount > 0 || analysis.overlappingClusters.length > 0) ? (

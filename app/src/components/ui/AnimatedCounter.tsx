@@ -14,6 +14,7 @@ interface AnimatedCounterProps {
   prefix?: string;
   suffix?: string;
   durationMs?: number;
+  frequencyKey?: string;
   className?: string;
 }
 
@@ -25,6 +26,7 @@ export function resolveCounterDeltaDirection(prev: number, next: number): "up" |
 
 /**
  * Diff-gated numeric counter with initial rollup, 400ms change tween, and 600ms direction tint.
+ * Uses organic slow-in/slow-out easing and honors visit-frequency skip for frequent revisits.
  * Currency values delegate to <Money> so U+09F3 (৳) renders with native Bengali
  * baseline metrics instead of mismatched system fallback.
  */
@@ -36,9 +38,10 @@ export function AnimatedCounter({
   prefix = "",
   suffix = "",
   durationMs,
+  frequencyKey,
   className,
 }: AnimatedCounterProps) {
-  const { enabled } = useMotionSafe();
+  const { enabled, skipEntrance } = useMotionSafe({ frequencyKey, threshold: 4 });
   const [display, setDisplay] = useState<number>(value);
   const [tintDir, setTintDir] = useState<"up" | "down" | null>(null);
   const lastTargetRef = useRef<number | null>(null);
@@ -71,15 +74,15 @@ export function AnimatedCounter({
 
     if (lastTargetRef.current === null) {
       lastTargetRef.current = value;
-      if (value !== 0) {
+      if (value !== 0 && !skipEntrance) {
         mv.jump(0);
         const ctrl = animate(mv, value, {
           duration: (durationMs ?? MOTION.countUp.durationMs) / 1000,
-          ease: MOTION.easings.emphasized,
+          ease: MOTION.easings.smoothOut,
         });
         return () => ctrl.stop();
       }
-      mv.jump(0);
+      mv.jump(value);
       return;
     }
 
@@ -100,13 +103,13 @@ export function AnimatedCounter({
 
     const ctrl = animate(mv, value, {
       duration: (durationMs ?? MOTION.countUp.rerollMs) / 1000,
-      ease: MOTION.easings.emphasized,
+      ease: MOTION.easings.smoothOut,
     });
     return () => {
       window.cancelAnimationFrame(raf);
       ctrl.stop();
     };
-  }, [value, enabled, mv, durationMs]);
+  }, [value, enabled, skipEntrance, mv, durationMs]);
 
   const effective = enabled ? display : value;
   const safeVal = Math.abs(effective) < 0.0005 ? 0 : effective;

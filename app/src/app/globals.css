@@ -106,6 +106,8 @@
   --duration-hero: 520ms;
   --duration-tint: 600ms;
   --duration-draw: 900ms;
+  --ease-organic: cubic-bezier(0.45, 0, 0.2, 1);
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
@@ -161,6 +163,11 @@
   --ea-text-h3: var(--text-subheading);
   --ea-text-body: var(--text-body);
   --ea-text-caption: var(--text-micro);
+
+  /* Fluid Layout & Anchor Geometry Tokens (single source of truth updated by HeaderHeightProvider) */
+  --app-header-h: 65px;
+  --app-header-h-mobile: 56px;
+  --ea-anchor-gap: 16px;
 
   /* Data & Chart Tokens (10-Color Perceptually Ordered OKLCH Palette >= 4.5:1 light / dark) */
   --ea-grid-line: rgba(11, 18, 33, 0.08);
@@ -404,11 +411,9 @@ html[lang="bn"] [class*="tracking-"] {
   box-shadow: var(--ea-elev-3);
 }
 
-/* Glass Surface */
+/* Elevated Frosted Surface (compositor-cheap, zero scroll-path backdrop blur) */
 .ea-glass {
   background-color: var(--ea-glass);
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
   border: 1px solid var(--ea-border);
   box-shadow: var(--ea-elev-4);
 }
@@ -420,12 +425,24 @@ html[lang="bn"] [class*="tracking-"] {
 /* Subtle border/background responsiveness reserved for structural interactive controls; tactile spring physics lives in motion-primitives. */
 .ea-interactive {
   transition:
-    border-color var(--duration-small) cubic-bezier(0.2, 0, 0, 1),
-    background-color var(--duration-small) cubic-bezier(0.2, 0, 0, 1);
+    border-color var(--duration-small) var(--ease-smooth-out),
+    background-color var(--duration-small) var(--ease-smooth-out);
 }
 
 .ea-interactive:hover {
   border-color: var(--ea-border-interactive);
+}
+
+/* Fitts's Law expanded hit target: preserves compact 28-32px visual icons while giving >=40px tap/click surface */
+.ea-hit-expand {
+  position: relative;
+}
+
+.ea-hit-expand::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
 }
 
 /* Compositor-safe animated focus-visible ring (opacity-only fade over a static shadow ring). */
@@ -550,7 +567,7 @@ html:not(.dark) .ea-skeleton::after {
 }
 
 .ea-aurora {
-  animation: ea-aurora-drift 32s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: none;
 }
 
 .ea-theme-fade,
@@ -792,4 +809,111 @@ html[data-motion="off"] .ea-heatmap-cell-enter,
 html[data-motion="off"] .ea-heatmap-cell-ripple {
   animation: none !important;
   clip-path: none !important;
+}
+
+/* Pause CSS ambient loops automatically when out of viewport */
+[data-ambient][data-visible="false"],
+[data-visible="false"] .ea-sankey-flow-trace {
+  animation-play-state: paused !important;
+}
+
+/* Native CSS smooth scroll enabled strictly under full motion on non-Lenis routes */
+html[data-motion="full"]:not([data-scroll-strategy="lenis"]) {
+  scroll-behavior: smooth;
+}
+
+/* Derived single-source header clearance + breathing gap (--app-header-h + --ea-anchor-gap) */
+html {
+  scroll-padding-top: var(--app-header-h);
+}
+
+section[id],
+article[id],
+[id^="ea-anchor"] {
+  scroll-margin-top: var(--ea-anchor-gap);
+}
+
+/* Content containment for below-the-fold long sections */
+.ea-cv-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
+/* Print stylesheet for financial statements, reports, and ledger snapshots */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0b1120 !important;
+    font-family: var(--font-sans), var(--font-bengali), sans-serif !important;
+    font-size: 11pt !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  aside,
+  header:not([data-page-header]),
+  nav,
+  button,
+  [data-ea-overlay],
+  [data-sonner-toaster],
+  [data-theme-toggle-trigger],
+  .ea-scroll-hud,
+  .ea-print-hide {
+    display: none !important;
+  }
+
+  .ea-print-header {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1.5px solid #cbd5e1;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+    color: #0b1120 !important;
+  }
+
+  .ea-print-footer {
+    display: block !important;
+    margin-top: 16px;
+    padding-top: 8px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 9pt;
+    color: #475569 !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .ea-surface,
+  .ea-surface-hero,
+  .ea-surface-sunken,
+  .ea-surface-elevated,
+  .ea-glass {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #0b1120 !important;
+    break-inside: avoid;
+  }
+
+  svg text,
+  .recharts-text,
+  .recharts-cartesian-axis-tick-value,
+  .recharts-legend-item-text {
+    fill: #0b1120 !important;
+    color: #0b1120 !important;
+  }
+
+  .recharts-cartesian-grid line {
+    stroke: #cbd5e1 !important;
+  }
 }

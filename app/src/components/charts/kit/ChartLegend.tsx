@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { LEGEND_DOT_HOVER, useTactileProps } from "@/components/ui/motion-primitives";
+import { useTactileProps } from "@/components/ui/motion-primitives";
 import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -62,9 +62,8 @@ export function ChartLegend({
             )}
           >
             {item.shape === "line" ? (
-              <motion.span
-                whileHover={enabled ? LEGEND_DOT_HOVER : undefined}
-                className="h-[2.5px] w-3.5 shrink-0 rounded-full"
+              <span
+                className="h-[2.5px] w-3.5 shrink-0 rounded-full transition-transform duration-150 [@media(hover:hover)]:group-hover:scale-125"
                 style={{
                   backgroundColor: item.color,
                   opacity: item.active ? 1 : 0.45,
@@ -72,9 +71,8 @@ export function ChartLegend({
                 aria-hidden="true"
               />
             ) : item.shape === "dashed" ? (
-              <motion.span
-                whileHover={enabled ? LEGEND_DOT_HOVER : undefined}
-                className="h-0 w-3.5 shrink-0 border-t-2 border-dashed"
+              <span
+                className="h-0 w-3.5 shrink-0 border-t-2 border-dashed transition-transform duration-150 [@media(hover:hover)]:group-hover:scale-125"
                 style={{
                   borderColor: item.color,
                   opacity: item.active ? 1 : 0.45,
@@ -82,9 +80,8 @@ export function ChartLegend({
                 aria-hidden="true"
               />
             ) : item.shape === "square" ? (
-              <motion.span
-                whileHover={enabled ? LEGEND_DOT_HOVER : undefined}
-                className="h-2 w-2 shrink-0 rounded-[2px]"
+              <span
+                className="h-2 w-2 shrink-0 rounded-[2px] transition-transform duration-150 [@media(hover:hover)]:group-hover:scale-125"
                 style={{
                   backgroundColor: item.color,
                   opacity: item.active ? 1 : 0.45,
@@ -92,9 +89,8 @@ export function ChartLegend({
                 aria-hidden="true"
               />
             ) : item.shape === "diamond" ? (
-              <motion.span
-                whileHover={enabled ? LEGEND_DOT_HOVER : undefined}
-                className="h-2 w-2 shrink-0 rotate-45 rounded-[1px]"
+              <span
+                className="h-2 w-2 shrink-0 rotate-45 rounded-[1px] transition-transform duration-150 [@media(hover:hover)]:group-hover:scale-125"
                 style={{
                   backgroundColor: item.color,
                   opacity: item.active ? 1 : 0.45,
@@ -102,9 +98,8 @@ export function ChartLegend({
                 aria-hidden="true"
               />
             ) : (
-              <motion.span
-                whileHover={enabled ? LEGEND_DOT_HOVER : undefined}
-                className="h-2 w-2 shrink-0 rounded-full"
+              <span
+                className="h-2 w-2 shrink-0 rounded-full transition-transform duration-150 [@media(hover:hover)]:group-hover:scale-125"
                 style={{
                   backgroundColor: item.color,
                   opacity: item.active ? 1 : 0.45,

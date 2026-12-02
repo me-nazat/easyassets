@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import { useApp } from "@/contexts/AppContext";
@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/client-api";
 import { addDaysIso, toIsoDate } from "@/lib/dateUtils";
 import { getCategoryColorVar } from "@/lib/design-tokens";
 import { renderReportCharts2xPng } from "@/lib/export-chart-snapshots";
+import { downloadExport } from "@/lib/export-client";
 import { deltaSemantics } from "@/lib/finance-math";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import type { BuiltReportPayload, ReportTopic } from "@/services/reports.service";
@@ -23,6 +24,7 @@ import { useTactileProps } from "@/components/ui/motion-primitives";
 import { MotionListItem, MotionTabPanel } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { Select } from "@/components/ui/Select";
 import { ChartCardSkeleton, TableSkeleton } from "@/components/ui/Skeleton";
 
@@ -58,38 +60,6 @@ const REPORT_CATEGORIES = [
   "Dividends",
 ];
 
-async function fetchAndDownloadReport(
-  url: string,
-  fallbackName: string,
-  postBody?: Record<string, unknown>
-) {
-  const resp = await fetch(
-    url,
-    postBody
-      ? {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(postBody),
-      }
-      : { credentials: "include" }
-  );
-  if (!resp.ok) {
-    throw new Error(`Export failed (${resp.status})`);
-  }
-  const blob = await resp.blob();
-  const objUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = objUrl;
-  const cd = resp.headers.get("content-disposition") || "";
-  const match = cd.match(/filename="([^"]+)"/);
-  link.download = match?.[1] ?? fallbackName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(objUrl);
-}
-
 export default function ReportsPage() {
   const { enabled } = useMotionSafe();
   const chipMotion = useTactileProps("chip");
@@ -107,21 +77,8 @@ export default function ReportsPage() {
   const [outputFormat, setOutputFormat] = useState<OutputFormat>("live");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
-  const [morphingPreview, setMorphingPreview] = useState(false);
+  const [exportSuccessNote, setExportSuccessNote] = useState<string | null>(null);
   const [liveReport, setLiveReport] = useState<BuiltReportPayload | null>(null);
-  const didMountRef = useRef(false);
-
-  useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    if (!enabled) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMorphingPreview(true);
-    const id = window.setTimeout(() => setMorphingPreview(false), 180);
-    return () => window.clearTimeout(id);
-  }, [outputFormat, topic, preset, selectedCategories, enabled]);
 
   function resolveDates(): { startDate: string; endDate: string } {
     if (preset === "7d") return { startDate: addDaysIso(todayIso, -6), endDate: todayIso };
@@ -183,31 +140,35 @@ export default function ReportsPage() {
           chartSnapshotPng: chartSnapshotPng ?? undefined,
         };
         if (outputFormat === "pdf") {
-          await fetchAndDownloadReport(
-            "/api/export",
-            `easyassets-${topic}-report.pdf`,
-            { ...basePayload, format: "pdf" }
-          );
-          toast.success("Downloaded branded PDF report with 2x charts");
+          const downloaded = await downloadExport({
+            ...basePayload,
+            format: "pdf",
+            fallbackName: `easyassets-${topic}-report.pdf`,
+            successMessage: "Downloaded branded PDF report with 2x charts",
+          });
+          if (downloaded) setExportSuccessNote("Branded PDF statement exported with 2x charts.");
         } else if (outputFormat === "xlsx") {
-          await fetchAndDownloadReport(
-            "/api/export",
-            `easyassets-${topic}-report.xlsx`,
-            { ...basePayload, format: "xlsx" }
-          );
-          toast.success("Downloaded styled Excel workbook with 2x visual sheet");
+          const downloaded = await downloadExport({
+            ...basePayload,
+            format: "xlsx",
+            fallbackName: `easyassets-${topic}-report.xlsx`,
+            successMessage: "Downloaded styled Excel workbook with 2x visual sheet",
+          });
+          if (downloaded) setExportSuccessNote("Multi-sheet Excel workbook exported cleanly.");
         } else {
-          await fetchAndDownloadReport(
-            "/api/export",
-            `easyassets-${topic}-report.pdf`,
-            { ...basePayload, format: "pdf" }
-          );
-          await fetchAndDownloadReport(
-            "/api/export",
-            `easyassets-${topic}-report.xlsx`,
-            { ...basePayload, format: "xlsx" }
-          );
-          toast.success("Generated & downloaded both PDF and Excel exports");
+          const pdfOut = await downloadExport({
+            ...basePayload,
+            format: "pdf",
+            fallbackName: `easyassets-${topic}-report.pdf`,
+            successMessage: "Downloaded branded PDF statement",
+          });
+          const xlsxOut = await downloadExport({
+            ...basePayload,
+            format: "xlsx",
+            fallbackName: `easyassets-${topic}-report.xlsx`,
+            successMessage: "Generated & downloaded both PDF and Excel exports",
+          });
+          if (pdfOut && xlsxOut) setExportSuccessNote("PDF & Excel statement bundle exported cleanly.");
         }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Export failed");
@@ -370,12 +331,12 @@ export default function ReportsPage() {
                 <span className="block text-xs font-semibold text-[var(--ea-ink-secondary)]">
                   Output Format
                 </span>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Output format">
                   {(
                     [
-                      { id: "live", label: "Live View", icon: "monitoring" },
-                      { id: "pdf", label: "PDF Export", icon: "summarize" },
-                      { id: "xlsx", label: "Excel Export", icon: "bar_chart" },
+                      { id: "live", label: "Live view", icon: "monitoring" },
+                      { id: "pdf", label: "PDF", icon: "summarize" },
+                      { id: "xlsx", label: "Excel", icon: "bar_chart" },
                       { id: "both", label: "PDF & Excel", icon: "download" },
                     ] as const
                   ).map((fmt) => {
@@ -384,6 +345,8 @@ export default function ReportsPage() {
                       <motion.button
                         key={fmt.id}
                         type="button"
+                        role="radio"
+                        aria-checked={active}
                         {...chipMotion}
                         onClick={() => setOutputFormat(fmt.id)}
                         className={
@@ -426,17 +389,22 @@ export default function ReportsPage() {
                 }
               >
                 {outputFormat === "live"
-                  ? "View Live Report"
+                  ? "View live report"
                   : outputFormat === "pdf"
-                    ? "Download PDF Export"
+                    ? "Download PDF"
                     : outputFormat === "xlsx"
-                      ? "Download Excel Export"
-                      : "Export PDF & Excel"}
+                      ? "Download Excel"
+                      : "Download both"}
               </Button>
+              <PeakCompletionBanner
+                show={Boolean(exportSuccessNote)}
+                title="Export complete"
+                subtitle={exportSuccessNote ?? undefined}
+              />
             </Card>
 
             <div className="lg:col-span-7 space-y-6">
-              {loadingReport || morphingPreview ? (
+              {loadingReport ? (
                 <div className="space-y-5">
                   <ChartCardSkeleton />
                   <TableSkeleton rows={5} />

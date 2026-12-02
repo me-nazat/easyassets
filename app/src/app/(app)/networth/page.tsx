@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
 import { SurfaceState } from "@/components/ui/SurfaceState";
 import { toast } from "@/components/ui/Toast";
+import { MotionRouteReveal, PeakEnd, usePeakEnd, usePerceivedLatency } from "@/components/motion";
 
 interface NetWorthEntry {
   id: number;
@@ -40,6 +41,8 @@ interface NetWorthEntry {
 
 export default function NetWorthPage() {
   const { user, currency, rates } = useApp();
+  const peak = usePeakEnd();
+  const latency = usePerceivedLatency();
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
@@ -102,37 +105,68 @@ export default function NetWorthPage() {
     e.preventDefault();
     if (!user || saving) return;
     setSaving(true);
+    const prev = data?.items ?? [];
+    const numAmt = Number(amount);
     try {
-      if (editingId) {
-        await apiFetch("/api/networth", {
-          method: "PATCH",
-          body: JSON.stringify({
-            id: editingId,
-            label,
-            kind,
-            amount: Number(amount),
-            currency: itemCurrency,
-            note,
-            recordedDate,
-          }),
-        });
-        toast.success("Net worth entry updated");
-      } else {
-        await apiFetch("/api/networth", {
-          method: "POST",
-          body: JSON.stringify({
-            label,
-            kind,
-            amount: Number(amount),
-            currency: itemCurrency,
-            note,
-            recordedDate,
-          }),
-        });
-        toast.success("Net worth ledger updated");
-      }
+      await latency.run(
+        async () => {
+          if (editingId) {
+            await apiFetch("/api/networth", {
+              method: "PATCH",
+              body: JSON.stringify({
+                id: editingId,
+                label,
+                kind,
+                amount: numAmt,
+                currency: itemCurrency,
+                note,
+                recordedDate,
+              }),
+            });
+            toast.success("Net worth entry updated");
+          } else {
+            await apiFetch("/api/networth", {
+              method: "POST",
+              body: JSON.stringify({
+                label,
+                kind,
+                amount: numAmt,
+                currency: itemCurrency,
+                note,
+                recordedDate,
+              }),
+            });
+            toast.success("Net worth ledger updated");
+          }
+        },
+        () => {
+          const optimistic: NetWorthEntry[] = editingId
+            ? prev.map((it) =>
+                it.id === editingId
+                  ? { ...it, label, kind, amount: numAmt, currency: itemCurrency, note, recordedDate }
+                  : it
+              )
+            : [
+                {
+                  id: -Date.now(),
+                  label,
+                  kind,
+                  amount: numAmt,
+                  currency: itemCurrency,
+                  note,
+                  recordedDate,
+                },
+                ...prev,
+              ];
+          void mutate({ items: optimistic }, false);
+        }
+      );
+      peak.climax(900);
       setOpen(false);
       await Promise.all([mutate(), mutateDash()]);
+    } catch (err) {
+      await mutate({ items: prev }, false);
+      toast.error(err instanceof Error ? err.message : "Could not save net worth entry");
     } finally {
       setSaving(false);
     }
@@ -154,6 +188,14 @@ export default function NetWorthPage() {
 
   return (
     <PageIntro>
+      <MotionRouteReveal principle="slow-in-slow-out" frequencyActionId="route:networth" className="space-y-6">
+      <div data-ttfb={latency.dataTtfb} className="space-y-4">
+      <PeakEnd
+        phase={peak.phase}
+        title="Net worth updated"
+        subtitle="Your balance sheet totals have been recalculated."
+        frequencyActionId="action:networth-save"
+      />
       <PageSection stage="header">
         <PageHeader
           eyebrow="Wealth & Balance Sheet"
@@ -371,6 +413,8 @@ export default function NetWorthPage() {
           </div>
         </form>
       </Modal>
+      </div>
+      </MotionRouteReveal>
     </PageIntro>
   );
 }

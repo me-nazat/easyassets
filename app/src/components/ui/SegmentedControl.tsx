@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { LayoutGroup, motion } from "framer-motion";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useTactileProps } from "./motion-primitives";
 
@@ -28,6 +29,22 @@ export function SegmentedControl<T extends string = string>({
 }: SegmentedControlProps<T>) {
   const { enabled } = useMotionSafe();
   const chipMotion = useTactileProps("chip");
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  );
+  const prevIdxRef = useRef(activeIdx);
+  const [stretchDelta, setStretchDelta] = useState(0);
+
+  useEffect(() => {
+    const delta = Math.abs(activeIdx - prevIdxRef.current);
+    prevIdxRef.current = activeIdx;
+    if (delta > 0) {
+      setStretchDelta(delta);
+    }
+  }, [activeIdx]);
+
+  const peakScaleX = 1 + Math.min(0.14, Math.max(0.05, stretchDelta * 0.055));
 
   return (
     <LayoutGroup id={`seg-${layoutId}`}>
@@ -62,7 +79,23 @@ export function SegmentedControl<T extends string = string>({
               {selected ? (
                 <motion.span
                   layoutId={enabled ? layoutId : undefined}
-                  transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                  animate={
+                    enabled && stretchDelta > 0
+                      ? {
+                        scaleX: [1, peakScaleX, 0.965, 1],
+                        scaleY: [1, 0.91, 1.03, 1],
+                      }
+                      : undefined
+                  }
+                  transition={
+                    enabled
+                      ? {
+                        layout: SPRINGS.snappy,
+                        scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                        scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                      }
+                      : INSTANT_TRANSITION
+                  }
                   className="absolute inset-0 rounded-[var(--ea-radius-sm)] bg-primary border border-primary-hover shadow-[var(--shadow-soft)]"
                 />
               ) : null}

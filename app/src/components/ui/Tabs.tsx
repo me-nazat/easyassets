@@ -1,8 +1,8 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LayoutGroup, motion } from "framer-motion";
-import { INSTANT_TRANSITION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useTactileProps } from "./motion-primitives";
 
@@ -31,6 +31,22 @@ export function Tabs<T extends string = string>({
 }: TabsProps<T>) {
   const { enabled } = useMotionSafe();
   const tapProps = useTactileProps("button");
+  const activeIdx = Math.max(
+    0,
+    items.findIndex((i) => i.id === value)
+  );
+  const prevIdxRef = useRef(activeIdx);
+  const [stretchDelta, setStretchDelta] = useState(0);
+
+  useEffect(() => {
+    const delta = Math.abs(activeIdx - prevIdxRef.current);
+    prevIdxRef.current = activeIdx;
+    if (delta > 0) {
+      setStretchDelta(delta);
+    }
+  }, [activeIdx]);
+
+  const peakScaleX = 1 + Math.min(0.14, Math.max(0.05, stretchDelta * 0.055));
 
   return (
     <LayoutGroup id={`tabs-${layoutId}`}>
@@ -64,7 +80,23 @@ export function Tabs<T extends string = string>({
               {active ? (
                 <motion.span
                   layoutId={enabled ? layoutId : undefined}
-                  transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                  animate={
+                    enabled && stretchDelta > 0
+                      ? {
+                        scaleX: [1, peakScaleX, 0.97, 1],
+                        scaleY: [1, 0.92, 1.03, 1],
+                      }
+                      : undefined
+                  }
+                  transition={
+                    enabled
+                      ? {
+                        layout: SPRINGS.snappy,
+                        scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                        scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                      }
+                      : INSTANT_TRANSITION
+                  }
                   className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-border-strong)] shadow-[var(--shadow-soft)]"
                 />
               ) : null}

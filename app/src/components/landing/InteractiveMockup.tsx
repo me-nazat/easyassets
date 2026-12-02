@@ -61,17 +61,12 @@ export function InteractiveMockup() {
   const [paused, setPaused] = useState(false);
 
   const { scrollY } = useScroll();
-  const rawScrollRotateX = useTransform(scrollY, [0, 360], [5, 0]);
-  const rawScrollScale = useTransform(scrollY, [0, 420], [1, 0.965]);
-  const rawScrollY = useTransform(scrollY, [0, 460], [0, -22]);
-  const rawChipTopParallax = useTransform(scrollY, [0, 460], [0, -32]);
-  const rawChipBottomParallax = useTransform(scrollY, [0, 460], [0, -48]);
-
-  const scrollRotateX = useSpring(rawScrollRotateX, MOTION.springs.parallax);
-  const scrollScale = useSpring(rawScrollScale, MOTION.springs.parallax);
-  const scrollLiftY = useSpring(rawScrollY, MOTION.springs.parallax);
-  const chipTopY = useSpring(rawChipTopParallax, MOTION.springs.parallax);
-  const chipBottomY = useSpring(rawChipBottomParallax, MOTION.springs.parallax);
+  const smoothScrollY = useSpring(scrollY, MOTION.springs.parallax);
+  const scrollRotateX = useTransform(smoothScrollY, [0, 360], [5, 0]);
+  const scrollScale = useTransform(smoothScrollY, [0, 420], [1, 0.965]);
+  const scrollLiftY = useTransform(smoothScrollY, [0, 460], [0, -22]);
+  const chipTopY = useTransform(smoothScrollY, [0, 460], [0, -32]);
+  const chipBottomY = useTransform(smoothScrollY, [0, 460], [0, -48]);
 
   const cursorTilt = useCursorTilt({ maxDeg: 3 });
 
@@ -111,18 +106,12 @@ export function InteractiveMockup() {
         style={enabled ? { y: chipTopY } : undefined}
         className="hidden sm:block absolute -top-4 right-5 z-20 pointer-events-none"
       >
-        <motion.div
-          animate={enabled ? { y: [-4, 4, -4] } : undefined}
-          transition={
-            enabled
-              ? { duration: MOTION.durations.ambientSlow, repeat: Infinity, ease: MOTION.easings.standard }
-              : undefined
-          }
+        <div
           className="flex items-center gap-2 ea-glass rounded-[var(--radius-pill)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ea-ink)]"
         >
           <span className="h-2 w-2 rounded-full bg-accent-emerald" />
           <span className="tabular-nums">{t("landing.heroChipRate")}</span>
-        </motion.div>
+        </div>
       </motion.div>
 
       {/* Floating Glass Chip 2 (Parallax Layer B — faster counter depth) */}
@@ -131,13 +120,7 @@ export function InteractiveMockup() {
         style={enabled ? { y: chipBottomY } : undefined}
         className="hidden sm:block absolute -bottom-3 left-5 z-20 pointer-events-none"
       >
-        <motion.div
-          animate={enabled ? { y: [4, -4, 4] } : undefined}
-          transition={
-            enabled
-              ? { duration: MOTION.durations.ambientSlow, repeat: Infinity, ease: MOTION.easings.standard }
-              : undefined
-          }
+        <div
           className="flex items-center gap-2 ea-glass rounded-[var(--radius-pill)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ea-emerald-text)]"
         >
           <AppIcon name="savings" size={16} />
@@ -155,7 +138,7 @@ export function InteractiveMockup() {
                 </span>
               ))}
           </span>
-        </motion.div>
+        </div>
       </motion.div>
 
       <motion.div

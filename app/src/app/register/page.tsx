@@ -12,6 +12,7 @@ import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
 
@@ -26,8 +27,17 @@ export default function RegisterPage() {
   const [currency, setCurrency] = useState("BDT");
   const [locale, setLocale] = useState<"en" | "bn">("en");
   const [submitting, setSubmitting] = useState(false);
+  const [created, setCreated] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [shakeCount, setShakeCount] = useState(0);
+  const [isShaking, setIsShaking] = useState(false);
+
+  function triggerShake() {
+    setIsShaking(false);
+    window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      window.setTimeout(() => setIsShaking(false), 460);
+    });
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -43,10 +53,13 @@ export default function RegisterPage() {
         false
       );
       await refreshUser();
+      setCreated(true);
       toast.success("EasyAssets vault created");
-      router.push("/dashboard");
+      window.setTimeout(() => {
+        router.push("/dashboard");
+      }, enabled ? 440 : 15);
     } catch (err) {
-      setShakeCount((c) => c + 1);
+      triggerShake();
       setErrorMsg(err instanceof Error ? err.message : "Could not create account.");
     } finally {
       setSubmitting(false);
@@ -76,7 +89,16 @@ export default function RegisterPage() {
           <p className="text-sm text-[var(--ea-ink-muted)]">{t("auth.registerSubtitle")}</p>
         </div>
 
-        <Card elevated className="space-y-5">
+        <motion.div
+          variants={enabled ? errorShakeVariants : undefined}
+          animate={enabled && isShaking ? "shake" : "idle"}
+        >
+        <Card elevated tilt className="space-y-5">
+          <PeakCompletionBanner
+            show={created}
+            title="Vault created & encrypted"
+            subtitle="Initializing your base workspace..."
+          />
           {errorMsg ? (
             <div
               role="alert"
@@ -86,12 +108,8 @@ export default function RegisterPage() {
             </div>
           ) : null}
 
-          <motion.form
-            key={`reg-form-${shakeCount}`}
+          <form
             onSubmit={handleSubmit}
-            variants={enabled ? errorShakeVariants : undefined}
-            initial={shakeCount > 0 && enabled ? "shake" : "idle"}
-            animate="idle"
             className="space-y-4"
           >
             <Input
@@ -145,11 +163,12 @@ export default function RegisterPage() {
               />
             </div>
 
-            <Button type="submit" className="w-full" sheen loading={submitting}>
+            <Button type="submit" className="w-full" sheen loading={submitting} success={created} successLabel="Created">
               Create EasyAssets Vault
             </Button>
-          </motion.form>
+          </form>
         </Card>
+        </motion.div>
 
         <p className="text-center text-xs text-[var(--ea-ink-muted)]">
           Already have an account?{" "}

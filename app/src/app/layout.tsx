@@ -50,8 +50,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://easyassets.vercel.app"),
   title: {
-    default: "EasyAssets — Every asset. Every decision. One intelligent platform.",
-    template: "%s | EasyAssets",
+    default: "EasyAssets · Personal Finance & Wealth Workspace",
+    template: "%s · EasyAssets",
+  },
+  alternates: {
+    canonical: "/",
   },
   description:
     "EasyAssets unifies BDT and multi-currency accounts, budgets, interactive monthly ledgers, FIRE modeling, and collaborative trip splits in one private, encrypted workspace.",

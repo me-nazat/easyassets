@@ -6,6 +6,7 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { computePercentDelta, deltaSemantics } from "@/lib/finance-math";
 import { MOTION } from "@/lib/motion";
+import { FollowThrough, MotionRouteReveal, SolidSurface } from "@/components/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -88,9 +89,13 @@ export default function InvestmentsPage() {
   async function handleDelete(id: number) {
     if (deletingId !== null) return;
     setDeletingId(id);
+    const prev = data?.holdings ?? [];
+    await mutate({ holdings: prev.filter((h) => h.id !== id) }, false);
     try {
       await apiFetch(`/api/investments?id=${id}`, { method: "DELETE" });
       mutate();
+    } catch {
+      await mutate({ holdings: prev }, false);
     } finally {
       setDeletingId(null);
     }
@@ -122,35 +127,41 @@ export default function InvestmentsPage() {
         </GuestGuard>
       ) : null}
 
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <StatCard
-          featured
-          className="lg:col-span-6"
-          label="Portfolio Value"
-          value={totalValue}
-          currency={currency}
-          delta={`${holdings.length} holdings`}
-          deltaTone="primary"
-          icon={<MaterialIcon name="work" size={20} />}
-        />
-        <StatCard className="lg:col-span-3" label="Cost Basis" value={totalCost} currency={currency} deltaTone="neutral" />
-        {(() => {
-          const gainPct = computePercentDelta(totalValue, totalCost);
-          const sem = deltaSemantics("networth", gainPct, "cost basis");
-          return (
+      <MotionRouteReveal principle="staggering">
+        <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <SolidSurface className="lg:col-span-6">
             <StatCard
-              className="lg:col-span-3"
-              label="Unrealized Gain/Loss"
-              value={gain}
+              featured
+              label="Portfolio Value"
+              value={totalValue}
               currency={currency}
-              delta={totalCost > 0 ? sem.formattedPct : "0%"}
-              deltaTone={totalCost > 0 ? sem.tone : "neutral"}
-              deltaArrow={sem.arrow}
-              deltaTitle={sem.title}
+              delta={`${holdings.length} holdings`}
+              deltaTone="primary"
+              icon={<MaterialIcon name="work" size={20} />}
             />
-          );
-        })()}
-      </PageSection>
+          </SolidSurface>
+          <FollowThrough delayMs={70} className="lg:col-span-3">
+            <StatCard label="Cost Basis" value={totalCost} currency={currency} deltaTone="neutral" />
+          </FollowThrough>
+          {(() => {
+            const gainPct = computePercentDelta(totalValue, totalCost);
+            const sem = deltaSemantics("networth", gainPct, "cost basis");
+            return (
+              <FollowThrough delayMs={105} className="lg:col-span-3">
+                <StatCard
+                  label="Unrealized Gain/Loss"
+                  value={gain}
+                  currency={currency}
+                  delta={totalCost > 0 ? sem.formattedPct : "0%"}
+                  deltaTone={totalCost > 0 ? sem.tone : "neutral"}
+                  deltaArrow={sem.arrow}
+                  deltaTitle={sem.title}
+                />
+              </FollowThrough>
+            );
+          })()}
+        </PageSection>
+      </MotionRouteReveal>
 
       <SurfaceState
         loading={isLoading && !data}

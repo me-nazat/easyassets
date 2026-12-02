@@ -115,4 +115,12 @@ describe("WCAG 2.1 AA Automated Token Contrast Audit", () => {
     const primaryBg = resolveVar("--color-primary", themeVars);
     expect(contrastRatio("#FFFFFF", primaryBg), "White on --color-primary").toBeGreaterThanOrEqual(4.5);
   });
+
+  it("verifies print-mode high contrast and focus outline ring tokens", () => {
+    expect(css).toContain(".ea-focus-outline:focus-visible");
+    expect(css).toContain("--ea-focus-ring");
+    expect(css).toContain("@media print");
+    expect(contrastRatio("#0B1120", "#FFFFFF"), "Print body ink on white").toBeGreaterThanOrEqual(15);
+    expect(contrastRatio("#475569", "#FFFFFF"), "Print secondary ink on white").toBeGreaterThanOrEqual(7);
+  });
 });

@@ -9,6 +9,7 @@ import { Badge, type BadgeTone } from "./Badge";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { AppIcon } from "./Icon";
+import { PeakCompletionBanner } from "./PeakSuccess";
 import { ProgressBar } from "./ProgressBar";
 
 export interface ZeroDataOnboardingCardProps {
@@ -48,48 +49,48 @@ export function ZeroDataOnboardingCard({
     cta: string;
     onClick?: () => void;
   }> = [
-    {
-      id: "account",
-      done: hasAccounts,
-      title: t("surface.stepAccountTitle"),
-      detail: t("surface.stepAccountDetail"),
-      href: "/accounts",
-      icon: "account_balance_wallet",
-      tone: "primary",
-      cta: t("surface.stepAccountCta"),
-    },
-    {
-      id: "tx",
-      done: hasTransactions,
-      title: t("surface.stepTxTitle"),
-      detail: t("surface.stepTxDetail"),
-      href: "/transactions",
-      icon: "receipt_long",
-      tone: "rose",
-      cta: t("surface.stepTxCta"),
-      onClick: onQuickAdd,
-    },
-    {
-      id: "budget",
-      done: hasBudgets,
-      title: t("surface.stepBudgetTitle"),
-      detail: t("surface.stepBudgetDetail"),
-      href: "/budget",
-      icon: "pie_chart",
-      tone: "amber",
-      cta: t("surface.stepBudgetCta"),
-    },
-    {
-      id: "coach",
-      done: hasAccounts && hasTransactions && hasBudgets,
-      title: t("surface.stepCoachTitle"),
-      detail: t("surface.stepCoachDetail"),
-      href: "/chat",
-      icon: "auto_awesome",
-      tone: "emerald",
-      cta: t("surface.stepCoachCta"),
-    },
-  ];
+      {
+        id: "account",
+        done: hasAccounts,
+        title: t("surface.stepAccountTitle"),
+        detail: t("surface.stepAccountDetail"),
+        href: "/accounts",
+        icon: "account_balance_wallet",
+        tone: "primary",
+        cta: t("surface.stepAccountCta"),
+      },
+      {
+        id: "tx",
+        done: hasTransactions,
+        title: t("surface.stepTxTitle"),
+        detail: t("surface.stepTxDetail"),
+        href: "/transactions",
+        icon: "receipt_long",
+        tone: "rose",
+        cta: t("surface.stepTxCta"),
+        onClick: onQuickAdd,
+      },
+      {
+        id: "budget",
+        done: hasBudgets,
+        title: t("surface.stepBudgetTitle"),
+        detail: t("surface.stepBudgetDetail"),
+        href: "/budget",
+        icon: "pie_chart",
+        tone: "amber",
+        cta: t("surface.stepBudgetCta"),
+      },
+      {
+        id: "coach",
+        done: hasAccounts && hasTransactions && hasBudgets,
+        title: t("surface.stepCoachTitle"),
+        detail: t("surface.stepCoachDetail"),
+        href: "/chat",
+        icon: "auto_awesome",
+        tone: "emerald",
+        cta: t("surface.stepCoachCta"),
+      },
+    ];
 
   const completedCount = steps.filter((s) => s.done).length;
   const nextStepIdx = steps.findIndex((s) => !s.done);
@@ -128,62 +129,80 @@ export function ZeroDataOnboardingCard({
         animate={enabled ? "visible" : { opacity: 1 }}
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
       >
-        {steps.map((step, idx) => (
-          <motion.div
-            key={step.id}
-            variants={variants(listItem)}
-            className={cn(
-              "flex flex-col justify-between gap-4 rounded-[var(--ea-radius-md)] border p-4 transition-colors duration-[var(--duration-hover)]",
-              step.done
-                ? "border-accent-emerald/30 bg-accent-emerald/8"
-                : "border-[var(--ea-border)] bg-[var(--ea-surface)]"
-            )}
-          >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="ea-eyebrow text-[var(--ea-ink-muted)] tabular-nums">
-                  0{idx + 1}
-                </span>
-                <span
-                  className={cn(
-                    "flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] border",
-                    step.done ? STEP_ICON_TONE.emerald : STEP_ICON_TONE[step.tone]
-                  )}
-                >
-                  <AppIcon name={step.done ? "check" : step.icon} size={16} />
-                </span>
+        {steps.map((step, idx) => {
+          const isUpNext = !step.done && idx === nextStepIdx;
+          return (
+            <motion.div
+              key={step.id}
+              variants={variants(listItem)}
+              className={cn(
+                "flex flex-col justify-between gap-4 rounded-[var(--ea-radius-md)] border p-4 transition-colors duration-[var(--duration-hover)]",
+                step.done
+                  ? "border-accent-emerald/30 bg-accent-emerald/8"
+                  : isUpNext
+                    ? "border-primary/45 ring-1 ring-primary/20 bg-primary/[0.04] shadow-[var(--shadow-soft)]"
+                    : "border-[var(--ea-border)] bg-[var(--ea-surface)]"
+              )}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="ea-eyebrow text-[var(--ea-ink-muted)] tabular-nums">
+                      0{idx + 1}
+                    </span>
+                    {isUpNext ? (
+                      <Badge tone="primary">
+                        Up next
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <span
+                    className={cn(
+                      "flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] border",
+                      step.done ? STEP_ICON_TONE.emerald : STEP_ICON_TONE[step.tone]
+                    )}
+                  >
+                    <AppIcon name={step.done ? "check" : step.icon} size={16} />
+                  </span>
+                </div>
+                <h3 className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
+                  {step.title}
+                </h3>
+                <p className="text-xs leading-relaxed text-[var(--ea-ink-muted)]">
+                  {step.detail}
+                </p>
               </div>
-              <h3 className="font-heading text-sm font-semibold text-[var(--ea-ink)]">
-                {step.title}
-              </h3>
-              <p className="text-xs leading-relaxed text-[var(--ea-ink-muted)]">
-                {step.detail}
-              </p>
-            </div>
 
-            {step.onClick ? (
-              <Button
-                size="sm"
-                variant={!step.done && idx === nextStepIdx ? "primary" : "secondary"}
-                onClick={step.onClick}
-                className="w-full"
-              >
-                {step.cta}
-              </Button>
-            ) : (
-              <Link href={step.href} className="block">
+              {step.onClick ? (
                 <Button
                   size="sm"
-                  variant={!step.done && idx === nextStepIdx ? "primary" : "secondary"}
+                  variant={isUpNext ? "primary" : "secondary"}
+                  onClick={step.onClick}
                   className="w-full"
                 >
                   {step.cta}
                 </Button>
-              </Link>
-            )}
-          </motion.div>
-        ))}
+              ) : (
+                <Link href={step.href} className="block">
+                  <Button
+                    size="sm"
+                    variant={isUpNext ? "primary" : "secondary"}
+                    className="w-full"
+                  >
+                    {step.cta}
+                  </Button>
+                </Link>
+              )}
+            </motion.div>
+          );
+        })}
       </motion.div>
+
+      <PeakCompletionBanner
+        show={completedCount === steps.length}
+        title="Vault setup complete"
+        subtitle="Your accounts, ledger, guardrails, and AI advisor are ready."
+      />
     </Card>
   );
 }

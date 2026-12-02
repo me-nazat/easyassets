@@ -1,16 +1,19 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { motion } from "framer-motion";
 import { useAppCore } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { toIsoDate } from "@/lib/dateUtils";
-import { errorShakeVariants, MOTION, useMotionSafe } from "@/lib/motion";
+import { useMotionSafe } from "@/lib/motion";
+import { registerFrequency } from "@/lib/motion/frequency";
+import { PeakEnd, usePeakEnd } from "@/components/motion/PeakEnd";
+import { usePerceivedLatency } from "@/components/motion/usePerceivedLatency";
 import { Button } from "@/components/ui/Button";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
@@ -54,7 +57,9 @@ export function QuickAddModal({
   onCreated?: () => void;
   initialValues?: QuickAddInitialValues | null;
 }) {
-  const { enabled } = useMotionSafe();
+  const { enabled } = useMotionSafe({ frequencyKey: "action:quick-add" });
+  const peak = usePeakEnd();
+  const latency = usePerceivedLatency();
   const { user, currency } = useAppCore();
   const [nlText, setNlText] = useState("");
   const [parsing, setParsing] = useState(false);
@@ -138,43 +143,48 @@ export function QuickAddModal({
     }
     setFieldError(null);
     setSaving(true);
+    registerFrequency("action:quick-add");
     try {
-      if (initialValues?.editId) {
-        await apiFetch(`/api/transactions/${initialValues.editId}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            type,
-            amount: num,
-            currency: txCurrency,
-            category,
-            description,
-            date,
-          }),
-        });
-        toast.success("Transaction updated");
-      } else {
-        await apiFetch("/api/transactions", {
-          method: "POST",
-          body: JSON.stringify({
-            type,
-            amount: num,
-            currency: txCurrency,
-            category,
-            description,
-            date,
-          }),
-        });
-        toast.success("Transaction logged");
-      }
+      await latency.run(async () => {
+        if (initialValues?.editId) {
+          await apiFetch(`/api/transactions/${initialValues.editId}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              type,
+              amount: num,
+              currency: txCurrency,
+              category,
+              description,
+              date,
+            }),
+          });
+          toast.success("Transaction updated");
+        } else {
+          await apiFetch("/api/transactions", {
+            method: "POST",
+            body: JSON.stringify({
+              type,
+              amount: num,
+              currency: txCurrency,
+              category,
+              description,
+              date,
+            }),
+          });
+          toast.success("Transaction logged");
+        }
+      });
       setAmount("");
       setDescription("");
       setNlText("");
       onCreated?.();
+      peak.climax(420);
       setSavedSuccess(true);
       window.setTimeout(() => {
         setSavedSuccess(false);
+        peak.reset();
         onClose();
-      }, enabled ? MOTION.durationsMs.submitMorph : 20);
+      }, enabled ? 560 : 20);
     } catch (err) {
       setShakeCount((c) => c + 1);
       toast.error(err instanceof Error ? err.message : "Failed to save transaction");
@@ -187,6 +197,7 @@ export function QuickAddModal({
     <Modal
       open={open}
       onClose={onClose}
+      shakeKey={shakeCount}
       title={isEditing ? "Edit Transaction" : "Quick Log Transaction"}
       description={
         isEditing
@@ -194,7 +205,19 @@ export function QuickAddModal({
           : "Type naturally or review extracted fields before writing to your ledger."
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-5" data-ttfb={latency.dataTtfb}>
+        <PeakEnd
+          phase={peak.phase}
+          title={isEditing ? "Transaction updated" : "Transaction logged"}
+          subtitle="Saved cleanly to your ledger."
+          frequencyActionId="action:quick-add"
+        />
+        <PeakCompletionBanner
+          show={savedSuccess && peak.phase === "idle"}
+          title={isEditing ? "Transaction updated" : "Transaction logged"}
+          subtitle="Saved cleanly to your ledger."
+        />
+
         {!isEditing ? (
           <div className="rounded-[var(--ea-radius-md)] border border-primary/25 bg-primary/5 p-3.5 space-y-2.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ea-primary-text)]">
@@ -214,13 +237,9 @@ export function QuickAddModal({
           </div>
         ) : null}
 
-        <motion.form
-          key={`qa-form-${shakeCount}`}
+        <form
           id="quick-add-form"
           onSubmit={handleSubmit}
-          variants={enabled ? errorShakeVariants : undefined}
-          initial={shakeCount > 0 && enabled ? "shake" : "idle"}
-          animate="idle"
           className="space-y-4"
         >
           <SegmentedControl
@@ -288,7 +307,7 @@ export function QuickAddModal({
               {isEditing ? "Save Changes" : "Save Entry"}
             </Button>
           </div>
-        </motion.form>
+        </form>
       </div>
     </Modal>
   );

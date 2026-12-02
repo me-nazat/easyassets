@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 
@@ -28,8 +29,17 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [shakeCount, setShakeCount] = useState(0);
+  const [isShaking, setIsShaking] = useState(false);
+
+  function triggerShake() {
+    setIsShaking(false);
+    window.requestAnimationFrame(() => {
+      setIsShaking(true);
+      window.setTimeout(() => setIsShaking(false), 460);
+    });
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -50,10 +60,13 @@ export default function LoginPage() {
         false
       );
       await refreshUser();
+      setUnlocked(true);
       toast.success("Signed in to EasyAssets");
-      router.push("/dashboard");
+      window.setTimeout(() => {
+        router.push("/dashboard");
+      }, enabled ? 420 : 15);
     } catch (err) {
-      setShakeCount((c) => c + 1);
+      triggerShake();
       if (err instanceof ClientApiError && err.code === "TOTP_REQUIRED") {
         setNeedsTotp(true);
         setErrorMsg("Enter your 6-digit authenticator code or recovery code.");
@@ -92,9 +105,13 @@ export default function LoginPage() {
         false
       );
       await refreshUser();
+      setUnlocked(true);
       toast.success("Verified with passkey");
-      router.push("/dashboard");
+      window.setTimeout(() => {
+        router.push("/dashboard");
+      }, enabled ? 420 : 15);
     } catch (err) {
+      triggerShake();
       setErrorMsg(err instanceof Error ? err.message : "Passkey sign-in failed.");
     } finally {
       setPasskeyBusy(false);
@@ -124,109 +141,115 @@ export default function LoginPage() {
           <p className="text-sm text-[var(--ea-ink-muted)]">{t("auth.signInSubtitle")}</p>
         </div>
 
-        <Card elevated className="space-y-5">
-          {errorMsg ? (
-            <div
-              role="alert"
-              className="rounded-[var(--radius-control)] border border-accent-rose/30 bg-accent-rose/10 px-3.5 py-2.5 text-xs font-medium text-[var(--ea-rose-text)]"
-            >
-              {errorMsg}
-            </div>
-          ) : null}
-
-          <motion.form
-            key={`login-form-${shakeCount}`}
-            onSubmit={handleSubmit}
-            variants={enabled ? errorShakeVariants : undefined}
-            initial={shakeCount > 0 && enabled ? "shake" : "idle"}
-            animate="idle"
-            className="space-y-4"
-          >
-            <Input
-              label="Email address"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@domain.com"
+        <motion.div
+          variants={enabled ? errorShakeVariants : undefined}
+          animate={enabled && isShaking ? "shake" : "idle"}
+        >
+          <Card elevated tilt className="space-y-5">
+            <PeakCompletionBanner
+              show={unlocked}
+              title="Vault unlocked"
+              subtitle="Opening your financial command center..."
             />
-            <Input
-              label="Password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
-            />
-
-            {needsTotp ? (
-              <Input
-                label="2FA / Recovery Code"
-                type="text"
-                autoComplete="one-time-code"
-                required
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                placeholder="123456 or XXXX-XXXX"
-                leftAdornment={<MaterialIcon name="key" size={20} />}
-              />
+            {errorMsg ? (
+              <div
+                role="alert"
+                className="rounded-[var(--radius-control)] border border-accent-rose/30 bg-accent-rose/10 px-3.5 py-2.5 text-xs font-medium text-[var(--ea-rose-text)]"
+              >
+                {errorMsg}
+              </div>
             ) : null}
 
-            <Toggle
-              checked={rememberMe}
-              onChange={setRememberMe}
-              label="Keep session active for 30 days"
-            />
-
-            <Button type="submit" className="w-full" sheen loading={submitting}>
-              {needsTotp ? "Verify & Sign in" : "Sign in"}
-            </Button>
-          </motion.form>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-[var(--ea-divider)]" />
-            <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
-              or
-            </span>
-            <div className="flex-grow border-t border-[var(--ea-divider)]" />
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5">
-            <Button
-              variant="secondary"
-              className="w-full"
-              loading={passkeyBusy}
-              onClick={handlePasskeySignIn}
-              leftIcon={<MaterialIcon name="fingerprint" size={20} className="text-[var(--ea-primary-text)]" />}
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-4"
             >
-              Sign in with Passkey
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full"
-              onClick={() => {
-                setEmail("testuser123@gmail.com");
-                setPassword("testuser");
-                toast.info("Demo credentials filled — click Sign in to explore.");
-              }}
-            >
-              Fill Seeded Demo Account
-            </Button>
-            <Button
-              variant="ghost"
-              className="w-full"
-              onClick={() => {
-                enterGuestMode();
-                router.push("/dashboard");
-              }}
-            >
-              {t("auth.continueGuest")}
-            </Button>
-          </div>
-        </Card>
+              <Input
+                label="Email address"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@domain.com"
+              />
+              <Input
+                label="Password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+              />
+
+              {needsTotp ? (
+                <Input
+                  label="2FA / Recovery Code"
+                  type="text"
+                  autoComplete="one-time-code"
+                  required
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="123456 or XXXX-XXXX"
+                  leftAdornment={<MaterialIcon name="key" size={20} />}
+                />
+              ) : null}
+
+              <Toggle
+                checked={rememberMe}
+                onChange={setRememberMe}
+                label="Keep session active for 30 days"
+              />
+
+              <Button type="submit" className="w-full" sheen loading={submitting} success={unlocked} successLabel="Unlocked">
+                {needsTotp ? "Verify & Sign in" : "Sign in"}
+              </Button>
+            </form>
+
+            <div className="relative flex items-center py-1">
+              <div className="flex-grow border-t border-[var(--ea-divider)]" />
+              <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ea-ink-muted)]">
+                or
+              </span>
+              <div className="flex-grow border-t border-[var(--ea-divider)]" />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <Button
+                variant="secondary"
+                className="w-full"
+                loading={passkeyBusy}
+                onClick={handlePasskeySignIn}
+                leftIcon={<MaterialIcon name="fingerprint" size={20} className="text-[var(--ea-primary-text)]" />}
+              >
+                Sign in with Passkey
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={() => {
+                  setEmail("testuser123@gmail.com");
+                  setPassword("testuser");
+                  toast.info("Demo credentials filled — click Sign in to explore.");
+                }}
+              >
+                Fill Seeded Demo Account
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-full"
+                onClick={() => {
+                  enterGuestMode();
+                  router.push("/dashboard");
+                }}
+              >
+                {t("auth.continueGuest")}
+              </Button>
+            </div>
+          </Card>
+        </motion.div>
 
         <div className="flex items-center justify-between text-xs text-[var(--ea-ink-muted)] px-1">
           <span className="inline-flex items-center gap-1.5">

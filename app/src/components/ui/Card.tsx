@@ -2,19 +2,23 @@
 
 import { forwardRef, type ReactNode } from "react";
 import { motion, type HTMLMotionProps } from "framer-motion";
+import { useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { useTactileProps } from "./motion-primitives";
+import { useCursorTilt, useTactileProps } from "./motion-primitives";
 
 export type CardTier = "hero" | "standard" | "sunken";
 export type CardVariant = "default" | "elevated" | "glass" | "interactive" | "hero" | "sunken";
 
-export interface CardProps extends HTMLMotionProps<"div"> {
+export interface CardProps extends Omit<HTMLMotionProps<"div">, "children"> {
   tier?: CardTier;
   variant?: CardVariant;
   interactive?: boolean;
   elevated?: boolean;
   nested?: boolean;
   padding?: "none" | "sm" | "md" | "lg";
+  /** Solid Drawing 3D pointer perspective tilt + light sheen. Defaults on hero/elevated cards. */
+  tilt?: boolean;
+  children?: ReactNode;
 }
 
 const PAD_MAP = {
@@ -42,12 +46,17 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
     elevated = false,
     nested = false,
     padding = "md",
+    tilt,
     className,
+    style,
+    onPointerMove,
+    onPointerLeave,
     children,
     ...rest
   },
   ref
 ) {
+  const { enabled } = useMotionSafe();
   const resolvedVariant: CardVariant =
     variant ??
     (tier === "hero"
@@ -60,14 +69,26 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
             ? "hero"
             : "default");
   const isInteractive = resolvedVariant === "interactive" || interactive;
+  const shouldTilt = tilt ?? (resolvedVariant === "hero" || resolvedVariant === "elevated");
   const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard");
+  const tiltCtrl = useCursorTilt({ maxDeg: 2.2, disabled: !shouldTilt || !enabled });
 
   return (
     <motion.div
       ref={ref}
       {...tactileProps}
+      onPointerMove={(e) => {
+        tiltCtrl.handlers.onPointerMove?.(e);
+        onPointerMove?.(e);
+      }}
+      onPointerLeave={(e) => {
+        tiltCtrl.handlers.onPointerLeave?.();
+        onPointerLeave?.(e);
+      }}
+      style={shouldTilt && enabled ? { ...tiltCtrl.tiltStyle, ...style } : style}
       className={cn(
         "min-w-0",
+        shouldTilt && "relative",
         resolvedVariant === "hero" || resolvedVariant === "elevated"
           ? "rounded-[var(--ea-radius-hero)]"
           : nested
@@ -79,6 +100,13 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
       )}
       {...rest}
     >
+      {shouldTilt && enabled ? (
+        <motion.span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[inherit]"
+          style={{ background: tiltCtrl.glareBackground }}
+        />
+      ) : null}
       {children}
     </motion.div>
   );

@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useHydrated, useMotionSafe } from "@/lib/motion";
+import { useInViewOnce } from "@/components/motion/useInViewOnce";
 import { cn } from "@/lib/utils";
 
 export interface ProgressBarProps {
@@ -24,6 +25,7 @@ export function ProgressBar({
   className,
 }: ProgressBarProps) {
   const { enabled } = useMotionSafe();
+  const { ref, inView } = useInViewOnce();
   const mounted = useHydrated();
   const ratio = max > 0 ? Math.min(Math.max(value / max, 0), 1) : 0;
   const pct = Math.round(ratio * 100);
@@ -48,7 +50,7 @@ export function ProgressBar({
   const isOver = pulseNearLimit && ratio >= 1;
 
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div ref={ref} className={cn("space-y-1.5", className)}>
       <div
         role="progressbar"
         aria-valuenow={pct}
@@ -67,7 +69,7 @@ export function ProgressBar({
           style={{ transformOrigin: "left center" }}
           className={cn("h-full w-full rounded-[var(--radius-pill)]", barFill)}
         />
-        {mounted && enabled && isWarning ? (
+        {mounted && enabled && inView && isWarning ? (
           <motion.span
             aria-hidden="true"
             initial={{ opacity: 0.15 }}

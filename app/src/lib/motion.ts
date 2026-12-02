@@ -7,6 +7,7 @@ import {
   type Transition,
   type Variants,
 } from "framer-motion";
+import { shouldSkipEntranceForFrequency } from "./visit-frequency";
 
 export type MotionPreference = "full" | "reduced" | "off";
 
@@ -104,15 +105,25 @@ export const MOTION = {
     draw: 900,
     chart: 450,
     toast: 240,
-    submitMorph: 300,
+    submitMorph: 460,
   },
   easings: {
     emphasized: [0.2, 0, 0, 1] as [number, number, number, number],
     standard: [0.4, 0, 0.2, 1] as [number, number, number, number],
+    organicInOut: [0.45, 0, 0.2, 1] as [number, number, number, number],
+    smoothOut: [0.22, 1, 0.36, 1] as [number, number, number, number],
     decelerate: [0.05, 0.7, 0.1, 1] as [number, number, number, number],
     overshoot: [0.34, 1.56, 0.64, 1] as [number, number, number, number],
     chart: [0.22, 1, 0.36, 1] as [number, number, number, number],
     chartOvershoot: [0.34, 1.32, 0.64, 1] as [number, number, number, number],
+  },
+  /** Mass- and distance-calibrated timing tiers (asymmetric faster exits). */
+  timing: {
+    micro: { enter: 0.12, exit: 0.08 },
+    control: { enter: 0.18, exit: 0.12 },
+    panel: { enter: 0.24, exit: 0.15 },
+    sheet: { enter: 0.34, exit: 0.18 },
+    celebration: { enter: 0.48, exit: 0.2 },
   },
   springs: SPRINGS,
   stagger: {
@@ -163,9 +174,10 @@ export const EA_VIEWPORT = MOTION.viewport.standard;
  * get pinned at `opacity: 0`.
  */
 export function useMotionVariants<T extends Variants>(variants: T): T | undefined {
+  const hydrated = useHydrated();
   const configReduced = useReducedMotionConfig();
   const { skipAnimations } = useContext(MotionConfigContext);
-  return configReduced === false && !skipAnimations ? variants : undefined;
+  return hydrated && configReduced === false && !skipAnimations ? variants : undefined;
 }
 
 /**
@@ -186,22 +198,28 @@ export function useHydrated(): boolean {
   );
 }
 
-export function useMotionSafe() {
+export function useMotionSafe(options?: { frequencyKey?: string; threshold?: number }) {
+  const hydrated = useHydrated();
   const osReduced = useReducedMotion();
   const configReduced = useReducedMotionConfig();
   const { skipAnimations } = useContext(MotionConfigContext);
 
   const effectiveReduced = configReduced !== null ? configReduced : osReduced;
-  const enabled = effectiveReduced === false && !skipAnimations;
+  const enabled = hydrated && effectiveReduced === false && !skipAnimations;
   const reduced = !enabled;
   const mode: MotionPreference = skipAnimations ? "off" : reduced ? "reduced" : "full";
+  const skipEntrance =
+    !enabled || shouldSkipEntranceForFrequency(options?.frequencyKey, options?.threshold ?? 2);
 
   return {
     enabled,
     reduced,
     off: Boolean(skipAnimations),
     mode,
-    variants: <T extends Variants>(variant: T): T | undefined => (enabled ? variant : undefined),
+    skipEntrance,
+    shouldAnimateEntrance: enabled && !skipEntrance,
+    variants: <T extends Variants>(variant: T): T | undefined =>
+      enabled && !skipEntrance ? variant : undefined,
     transition: enabled ? SPRINGS.smooth : INSTANT_TRANSITION,
     spring: (preset: "snappy" | "smooth" | "gentle" | "bouncy" = "smooth"): Transition =>
       enabled ? SPRINGS[preset] : INSTANT_TRANSITION,
@@ -462,16 +480,83 @@ export const drawIn: Variants = {
   },
 };
 
+/** Exaggeration: whole-card / lock shake with subtle angular decay on auth or validation failures. */
 export const errorShakeVariants: Variants = {
-  idle: { x: 0 },
+  idle: { x: 0, rotate: 0 },
   shake: {
-    x: [0, -6, 6, -4, 4, 0],
+    x: [0, -10, 10, -7, 7, -3, 3, 0],
+    rotate: [0, -0.65, 0.65, -0.35, 0.35, 0, 0, 0],
     transition: {
-      duration: MOTION.durations.standard,
-      ease: MOTION.easings.standard,
+      duration: 0.36,
+      ease: MOTION.easings.organicInOut,
     },
   },
 };
+
+/** Anticipation + Arc exit: brief opposite wind-up beat before curving cleanly out. */
+export const anticipationExitVariants: Variants = {
+  hidden: { opacity: 0, y: 12, scale: 0.97 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: SPRINGS.smooth,
+  },
+  exit: {
+    opacity: [1, 1, 0],
+    x: [0, -6, 22],
+    y: [0, 2, -6],
+    scale: [1, 1.015, 0.95],
+    transition: {
+      duration: 0.24,
+      times: [0, 0.28, 1],
+      ease: MOTION.easings.organicInOut,
+    },
+  },
+};
+
+/** Arc motion helper: separates X and Y timing curves so diagonal travel forms a natural curve. */
+export function buildArcTransition(duration: number = MOTION.durations.standard, delay = 0): Transition {
+  return {
+    x: { duration, delay, ease: [0.42, 0, 0.58, 1] },
+    y: { duration, delay, ease: [0.16, 1, 0.3, 1] },
+    scale: { ...SPRINGS.snappy, delay },
+    opacity: { duration: Math.min(duration, MOTION.durations.small), delay, ease: MOTION.easings.smoothOut },
+  };
+}
+
+/** Follow-through container & child variants so inner badges/controls settle a beat after the parent stops. */
+export const followThroughContainer: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.035,
+      delayChildren: 0.045,
+    },
+  },
+};
+
+export const followThroughItem: Variants = {
+  hidden: { opacity: 0, y: 5 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: SPRINGS.snappy,
+  },
+};
+
+/**
+ * Pure rubber-band resistance curve: smoothly compresses over-pull past bounds
+ * with asymptotic damping, feeling soft and elastic rather than hitting a hard wall.
+ */
+export function rubberBandOffset(delta: number, maxStretch = 56, factor = 0.42): number {
+  if (delta === 0 || maxStretch <= 0) return 0;
+  const sign = delta < 0 ? -1 : 1;
+  const abs = Math.abs(delta);
+  const damped = (abs * factor * maxStretch) / (abs * factor + maxStretch);
+  return sign * Math.min(maxStretch, damped);
+}
 
 /* Compatibility aliases preserved cleanly */
 export const riseIn = fadeUp;

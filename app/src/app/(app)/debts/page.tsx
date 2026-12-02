@@ -6,6 +6,8 @@ import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { simulateDebtPayoff } from "@/lib/finance-math";
 import { fireMilestoneConfetti, MOTION } from "@/lib/motion";
+import { FollowThrough, MotionRouteReveal, RubberBand } from "@/components/motion";
+import { cn } from "@/lib/utils";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { DebtPayoffTimelineDiagram } from "@/components/charts/diagrams";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
@@ -19,6 +21,7 @@ import { Money } from "@/components/ui/Money";
 import { MotionList, MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
@@ -43,6 +46,7 @@ export default function DebtsPage() {
   const [strategy, setStrategy] = useState<"avalanche" | "snowball">("avalanche");
   const [extraMonthly, setExtraMonthly] = useState(5000);
   const [creating, setCreating] = useState(false);
+  const [paidOffBanner, setPaidOffBanner] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [payingOffId, setPayingOffId] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
@@ -99,9 +103,14 @@ export default function DebtsPage() {
   async function handleDelete(id: number) {
     if (deletingId !== null || payingOffId !== null) return;
     setDeletingId(id);
+    const prev = data?.debts ?? [];
+    await mutate({ debts: prev.filter((item) => item.id !== id) }, false);
     try {
       await apiFetch(`/api/debts?id=${id}`, { method: "DELETE" });
       mutate();
+    } catch (err) {
+      await mutate({ debts: prev }, false);
+      toast.error(err instanceof Error ? err.message : "Could not delete debt account");
     } finally {
       setDeletingId(null);
     }
@@ -110,17 +119,31 @@ export default function DebtsPage() {
   async function handlePayoffDebt(d: DebtItem, triggerEl?: HTMLElement | null) {
     if (payingOffId !== null || deletingId !== null) return;
     setPayingOffId(d.id);
+    const prev = data?.debts ?? [];
+    await mutate({ debts: prev.filter((item) => item.id !== d.id) }, false);
     try {
       await apiFetch(`/api/debts?id=${d.id}`, { method: "DELETE" });
       fireMilestoneConfetti(triggerEl);
+      setPaidOffBanner(d.name);
       toast.success(`Paid off "${d.name}" — balance cleared`);
       mutate();
+    } catch (err) {
+      await mutate({ debts: prev }, false);
+      toast.error(err instanceof Error ? err.message : "Payoff update failed — restored");
     } finally {
       setPayingOffId(null);
     }
   }
 
   const totalDebt = debts.reduce((s, d) => s + d.balance, 0);
+  const priorityDebtId = useMemo(() => {
+    const active = debts.filter((d) => d.balance > 0);
+    if (active.length === 0) return null;
+    const sorted = [...active].sort((a, b) =>
+      strategy === "avalanche" ? b.aprPct - a.aprPct : a.balance - b.balance
+    );
+    return sorted[0]?.id ?? null;
+  }, [debts, strategy]);
 
   return (
     <PageIntro>
@@ -159,50 +182,56 @@ export default function DebtsPage() {
         </GuestGuard>
       ) : null}
 
-      <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <StatCard
-          featured
-          className="lg:col-span-6"
-          label="Total Debt Balance"
-          value={totalDebt}
-          currency={currency}
-          deltaTone="rose"
-          icon={<MaterialIcon name="calculate" size={20} />}
-        />
-        <StatCard
-          className="lg:col-span-3"
-          label="Payoff Horizon"
-          value={plan.months}
-          suffix=" mos"
-          delta={strategy}
-          deltaTone="primary"
-        />
-        <StatCard
-          className="lg:col-span-3"
-          label="Estimated Interest"
-          value={plan.totalInterest}
-          currency={currency}
-          deltaTone="amber"
-        />
-      </PageSection>
-
-      <Card>
-        <CardHeader title="Extra Monthly Acceleration" subtitle="Simulate additional principal payments each month" />
-        <div className="mt-3 flex items-center gap-4">
-          <input
-            type="range"
-            min={0}
-            max={50000}
-            step={500}
-            value={extraMonthly}
-            onChange={(e) => setExtraMonthly(Number(e.target.value))}
-            className="flex-1 accent-primary cursor-pointer"
+      <MotionRouteReveal principle="staggering">
+        <PageSection stage="kpi" className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <StatCard
+            featured
+            className="lg:col-span-6"
+            label="Total Debt Balance"
+            value={totalDebt}
+            currency={currency}
+            deltaTone="rose"
+            icon={<MaterialIcon name="calculate" size={20} />}
           />
-          <span className="font-semibold tabular-nums text-sm">
-            <Money value={extraMonthly} currency={currency} />/mo
-          </span>
-        </div>
-      </Card>
+          <FollowThrough delayMs={70} className="lg:col-span-3">
+            <StatCard
+              label="Payoff Horizon"
+              value={plan.months}
+              suffix=" mos"
+              delta={strategy}
+              deltaTone="primary"
+            />
+          </FollowThrough>
+          <FollowThrough delayMs={110} className="lg:col-span-3">
+            <StatCard
+              label="Estimated Interest"
+              value={plan.totalInterest}
+              currency={currency}
+              deltaTone="amber"
+            />
+          </FollowThrough>
+        </PageSection>
+      </MotionRouteReveal>
+
+      <RubberBand axis="x" maxStretch={18}>
+        <Card>
+          <CardHeader title="Extra Monthly Acceleration" subtitle="Simulate additional principal payments each month" />
+          <div className="mt-3 flex items-center gap-4">
+            <input
+              type="range"
+              min={0}
+              max={50000}
+              step={500}
+              value={extraMonthly}
+              onChange={(e) => setExtraMonthly(Number(e.target.value))}
+              className="flex-1 accent-primary cursor-pointer"
+            />
+            <span className="font-semibold tabular-nums text-sm">
+              <Money value={extraMonthly} currency={currency} />/mo
+            </span>
+          </div>
+        </Card>
+      </RubberBand>
 
       <PageSection stage="chart">
         <Card>
@@ -224,6 +253,12 @@ export default function DebtsPage() {
           </div>
         </Card>
       </PageSection>
+
+      <PeakCompletionBanner
+        show={Boolean(paidOffBanner)}
+        title={`Paid off ${paidOffBanner ?? ""}`}
+        subtitle="Account balance cleared cleanly from your debt ledger."
+      />
 
       <SurfaceState
         loading={isLoading && !data}
@@ -249,16 +284,30 @@ export default function DebtsPage() {
           {debts.map((d, idx) => {
             const paidOff = Math.max(0, (d.initialBalance || d.balance) - d.balance);
             const totalStart = Math.max(1, d.initialBalance || d.balance);
+            const isPriority = d.id === priorityDebtId;
             const span = idx === 0 && debts.length > 1 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
             return (
               <MotionListItem key={d.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
-                <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-3 h-full">
+                <Card
+                  tier={idx === 0 ? "hero" : "standard"}
+                  className={cn(
+                    "space-y-3 h-full",
+                    isPriority && "border-primary/45 ring-1 ring-primary/15"
+                  )}
+                >
                   <div className="flex items-start justify-between">
                     <div>
                       <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{d.name}</h3>
-                      <Badge tone="amber" className="mt-1">
-                        {d.aprPct}% APR · {d.debtType.replace("_", " ")}
-                      </Badge>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {isPriority ? (
+                          <Badge tone="primary">
+                            #1 {strategy === "avalanche" ? "Highest APR" : "Smallest Balance"} Target
+                          </Badge>
+                        ) : null}
+                        <Badge tone="amber">
+                          {d.aprPct}% APR · {d.debtType.replace("_", " ")}
+                        </Badge>
+                      </div>
                     </div>
                     <IconButton
                       label="Delete"

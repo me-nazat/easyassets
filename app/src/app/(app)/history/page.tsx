@@ -3,6 +3,7 @@
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { Badge } from "@/components/ui/Badge";
+import { FollowThrough, MotionRouteReveal } from "@/components/motion";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -53,8 +54,10 @@ export default function HistoryAuditPage() {
           description="Financial mutations and security changes are recorded automatically."
         />
       ) : (
-        <PageSection stage="table">
-          <Table
+        <MotionRouteReveal principle="slow-in-slow-out">
+          <FollowThrough delayMs={70}>
+            <PageSection stage="table">
+              <Table
             rows={logs}
             getRowKey={(r) => r.id}
             columns={[
@@ -98,7 +101,9 @@ export default function HistoryAuditPage() {
               },
             ]}
           />
-        </PageSection>
+            </PageSection>
+          </FollowThrough>
+        </MotionRouteReveal>
       )}
     </PageIntro>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useMotionSafe } from "@/lib/motion";
 import { Illustration, type IllustrationProps } from "./Illustration";
 
 export const EMPTY_ILLUSTRATION_KEYS = [
@@ -100,6 +101,7 @@ export function EmptyIllustration({
 }) {
   const canonical = ALIAS_MAP[kind] ?? "transactions";
   const accent = KIND_ACCENT[canonical];
+  useMotionSafe();
 
   return (
     <Illustration size={size} breathe={breathe} accent={accent} className={className}>

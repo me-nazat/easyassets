@@ -89,7 +89,7 @@ export function ProcessDiagram({
                     strokeWidth="1.5"
                     initial={{ scale: 0.7, opacity: 0.75 }}
                     animate={{ scale: [0.95, 1.3, 0.95], opacity: [0.75, 0.2, 0.75] }}
-                    transition={{ duration: MOTION.durations.orbitPulse, repeat: Infinity, ease: "easeInOut" }}
+                    transition={{ duration: MOTION.durations.orbitPulse, repeat: 1, ease: "easeInOut" }}
                   />
                 ) : null}
               </g>
@@ -115,6 +115,7 @@ export function ProcessDiagram({
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.2 }}
               whileHover={enabled ? { y: -2, transition: CHART_SPRING } : undefined}
+              whileTap={enabled ? { scale: 0.985, transition: CHART_SPRING } : undefined}
               transition={
                 enabled
                   ? { duration: MOTION.durations.chart, delay: idx * MOTION.stagger.cards, ease: CHART_EASE }

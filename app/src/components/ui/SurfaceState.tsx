@@ -113,6 +113,8 @@ export interface SurfaceStateProps {
   skeletonPreset?: RouteSkeletonPreset;
   emptyProps?: EmptyStateProps;
   empty?: ReactNode;
+  staleNote?: string | null;
+  statusLabel?: string;
   className?: string;
   children: ReactNode;
 }
@@ -131,6 +133,8 @@ export function SurfaceState({
   skeletonPreset = "kpis-cards",
   emptyProps,
   empty,
+  staleNote,
+  statusLabel,
   className,
   children,
 }: SurfaceStateProps) {
@@ -144,6 +148,13 @@ export function SurfaceState({
       : typeof error === "string"
         ? error
         : t("surface.errorFallback");
+  const liveAnnouncement = loading
+    ? "Loading section..."
+    : error
+      ? errorMessage
+      : isEmpty
+        ? emptyProps?.title ?? "No records available"
+        : statusLabel ?? staleNote ?? "Section ready";
 
   return (
     <motion.div
@@ -151,7 +162,27 @@ export function SurfaceState({
       transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
       className={cn("relative", className)}
     >
-      <AnimatePresence mode="wait" initial={false}>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+      {staleNote && stateKey === "ready" ? (
+        <div
+          role="status"
+          className="mb-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-accent-amber/30 bg-accent-amber/8 px-3 py-1.5 text-xs text-[var(--ea-amber-text)]"
+        >
+          <span>{staleNote}</span>
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="ea-focus-outline font-semibold underline cursor-pointer"
+            >
+              Refresh
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={stateKey}
           variants={enabled ? surfaceCrossfadeVariants : undefined}

@@ -445,6 +445,7 @@ export function MonthlySmallMultiplesGrid({
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.15 }}
                 whileHover={enabled ? { y: -2, borderColor: "var(--ea-border-interactive)" } : undefined}
+                whileTap={enabled ? { scale: 0.985, transition: CHART_SPRING } : undefined}
                 transition={
                   enabled
                     ? { duration: MOTION.durations.fxDigit, delay: idx * MOTION.stagger.fast, ease: CHART_EASE }

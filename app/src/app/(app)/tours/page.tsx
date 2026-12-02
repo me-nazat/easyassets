@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { MOTION } from "@/lib/motion";
+import { MotionRouteReveal, SolidSurface } from "@/components/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -75,42 +76,46 @@ export default function ToursListPage() {
           onAction: () => router.push("/tours/new"),
         }}
       >
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards}>
-          {tours.map((t, idx) => (
-            <MotionListItem
-              key={t.id}
-              index={idx}
-              stagger={MOTION.stagger.cards}
-              className={
-                idx === 0 && tours.length > 1
-                  ? "md:col-span-7"
-                  : idx === 1
-                    ? "md:col-span-5"
-                    : "md:col-span-6"
-              }
-            >
-              <Link href={`/tours/${t.id}`} className="block h-full">
-                <Card variant="interactive" className="space-y-4 h-full">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">{t.name}</h3>
-                      <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
-                        {t.destination || "Group Expedition"}
+        <MotionRouteReveal principle="staggering">
+          <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards}>
+            {tours.map((t, idx) => (
+              <MotionListItem
+                key={t.id}
+                index={idx}
+                stagger={MOTION.stagger.cards}
+                className={
+                  idx === 0 && tours.length > 1
+                    ? "md:col-span-7"
+                    : idx === 1
+                      ? "md:col-span-5"
+                      : "md:col-span-6"
+                }
+              >
+                <Link href={`/tours/${t.id}`} className="block h-full">
+                  <SolidSurface className="h-full">
+                    <Card variant="interactive" className="space-y-4 h-full">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">{t.name}</h3>
+                          <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
+                            {t.destination || "Group Expedition"}
+                          </p>
+                        </div>
+                        <Badge tone="primary">{t.currency}</Badge>
+                      </div>
+                      <p className="font-heading text-2xl font-bold tabular-nums text-[var(--ea-ink)]">
+                        Budget: <Money value={t.budget} currency={t.currency} />
                       </p>
-                    </div>
-                    <Badge tone="primary">{t.currency}</Badge>
-                  </div>
-                  <p className="font-heading text-2xl font-bold tabular-nums text-[var(--ea-ink)]">
-                    Budget: <Money value={t.budget} currency={t.currency} />
-                  </p>
-                  <p className="text-xs text-[var(--ea-ink-secondary)]">
-                    Invite code: <span className="font-mono font-semibold text-[var(--ea-ink)]">{t.inviteCode}</span>
-                  </p>
-                </Card>
-              </Link>
-            </MotionListItem>
-          ))}
-        </MotionList>
+                      <p className="text-xs text-[var(--ea-ink-secondary)]">
+                        Invite code: <span className="font-mono font-semibold text-[var(--ea-ink)]">{t.inviteCode}</span>
+                      </p>
+                    </Card>
+                  </SolidSurface>
+                </Link>
+              </MotionListItem>
+            ))}
+          </MotionList>
+        </MotionRouteReveal>
       </SurfaceState>
     </PageIntro>
   );

@@ -98,9 +98,9 @@ export function Table<T>({
         className
       )}
     >
-      <div className="overflow-x-auto max-h-[640px]">
+      <div data-lenis-prevent className="overflow-x-auto max-h-[640px]">
         <table className="w-full border-collapse text-left text-sm">
-          <thead className="sticky top-0 z-10 backdrop-blur-md bg-[var(--ea-surface-2)]/85 border-b border-[var(--ea-border)]">
+          <thead className="sticky top-0 z-10 bg-[var(--ea-surface-2)] border-b border-[var(--ea-border)]">
             <tr>
               {visibleColumns.map((col) => (
                 <th

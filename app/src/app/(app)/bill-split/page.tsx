@@ -15,9 +15,11 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { MaterialIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Money } from "@/components/ui/Money";
+import { MicroBurst } from "@/components/ui/motion-primitives";
 import { MotionListItem } from "@/components/ui/MotionList";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
+import { PeakCheckSeal } from "@/components/ui/PeakSuccess";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SurfaceState } from "@/components/ui/SurfaceState";
@@ -38,6 +40,7 @@ export default function BillSplitPage() {
   const { user, currency } = useApp();
   const [title, setTitle] = useState("");
   const [total, setTotal] = useState("2400");
+  const [settledBurst, setSettledBurst] = useState<{ id: number; seq: number }>({ id: 0, seq: 0 });
   const [splitMode, setSplitMode] = useState<"equal" | "percentage" | "exact">("equal");
   const [namesRaw, setNamesRaw] = useState("You, Rafiq, Tanvir");
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
@@ -135,12 +138,26 @@ export default function BillSplitPage() {
   async function toggleSettled(item: SplitItem) {
     if (togglingId !== null) return;
     setTogglingId(item.id);
+    const nextSettled = !item.settled;
+    if (nextSettled) {
+      setSettledBurst((prev) => ({ id: item.id, seq: prev.seq + 1 }));
+    }
+    const prev = data?.splits ?? [];
+    await mutate(
+      {
+        splits: prev.map((sp) => (sp.id === item.id ? { ...sp, settled: nextSettled } : sp)),
+      },
+      false
+    );
     try {
       await apiFetch("/api/bill-splits", {
         method: "PATCH",
-        body: JSON.stringify({ id: item.id, settled: !item.settled }),
+        body: JSON.stringify({ id: item.id, settled: nextSettled }),
       });
       mutate();
+    } catch (err) {
+      await mutate({ splits: prev }, false);
+      toast.error(err instanceof Error ? err.message : "Could not update settlement status");
     } finally {
       setTogglingId(null);
     }
@@ -149,9 +166,14 @@ export default function BillSplitPage() {
   async function handleDelete(id: number) {
     if (deletingId !== null) return;
     setDeletingId(id);
+    const prev = data?.splits ?? [];
+    await mutate({ splits: prev.filter((sp) => sp.id !== id) }, false);
     try {
       await apiFetch(`/api/bill-splits?id=${id}`, { method: "DELETE" });
       mutate();
+    } catch (err) {
+      await mutate({ splits: prev }, false);
+      toast.error(err instanceof Error ? err.message : "Could not delete bill split");
     } finally {
       setDeletingId(null);
     }
@@ -295,8 +317,15 @@ export default function BillSplitPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-[var(--ea-ink)]">{sp.title}</span>
-                      <Badge tone={sp.settled ? "emerald" : "amber"}>
-                        {sp.settled ? "Settled" : "Unsettled"}
+                      <Badge tone={sp.settled ? "emerald" : "amber"} className="relative">
+                        {sp.settled ? (
+                          <span className="inline-flex items-center gap-1">
+                            <PeakCheckSeal size={13} show />
+                            Settled
+                          </span>
+                        ) : (
+                          "Unsettled"
+                        )}
                       </Badge>
                     </div>
                     <p className="text-xs text-[var(--ea-ink-muted)]">
@@ -307,14 +336,21 @@ export default function BillSplitPage() {
                     <span className="font-bold tabular-nums mr-2">
                       <Money value={sp.total} currency={sp.currency} />
                     </span>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={togglingId === sp.id}
-                      onClick={() => void toggleSettled(sp)}
-                    >
-                      {sp.settled ? "Reopen" : "Mark Settled"}
-                    </Button>
+                    <div className="relative inline-flex">
+                      <MicroBurst
+                        triggerKey={settledBurst.id === sp.id ? settledBurst.seq : 0}
+                        tone="emerald"
+                        radius={18}
+                      />
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={togglingId === sp.id}
+                        onClick={() => void toggleSettled(sp)}
+                      >
+                        {sp.settled ? "Reopen" : "Mark Settled"}
+                      </Button>
+                    </div>
                     <IconButton
                       label="Delete"
                       loading={deletingId === sp.id}

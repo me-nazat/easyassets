@@ -79,7 +79,7 @@ export function Illustration({
         enabled && breathe
           ? {
               duration: CHART_DURATIONS.illustrationBreatheSec,
-              repeat: Infinity,
+              repeat: 1,
               ease: "easeInOut",
             }
           : INSTANT_TRANSITION

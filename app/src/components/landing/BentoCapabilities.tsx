@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { CHART_EASE } from "@/lib/chart-motion";
 import { drawIn, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,8 @@ import { TrustSchematicMark } from "@/components/illustrations";
 import { FeatureCard3D } from "@/components/landing/FeatureCard3D";
 import { AppIcon } from "@/components/ui/Icon";
 import { Money } from "@/components/ui/Money";
-import { useTactileProps } from "@/components/ui/motion-primitives";
+import { PeakCheckSeal } from "@/components/ui/PeakSuccess";
+import { MicroBurst, useTactileProps } from "@/components/ui/motion-primitives";
 
 export function BentoCapabilities() {
   const { enabled, variants } = useMotionSafe();
@@ -18,6 +19,7 @@ export function BentoCapabilities() {
   const [vaultHovered, setVaultHovered] = useState(false);
   const [fireSavings, setFireSavings] = useState(45000);
   const [settleStep, setSettleStep] = useState<0 | 1>(0);
+  const [settleBurstKey, setSettleBurstKey] = useState(0);
 
   const CALENDAR_SAMPLES = Array.from({ length: 14 }, (_, idx) => {
     const dayLabel = `${idx + 5} Nov`;
@@ -295,7 +297,7 @@ export function BentoCapabilities() {
                 }
                 transition={
                   vaultHovered
-                    ? { duration: 1.15, ease: MOTION.easings.standard }
+                    ? { duration: 0.28, ease: MOTION.easings.standard }
                     : { duration: MOTION.durations.small }
                 }
                 className="absolute inset-x-2 h-px bg-gradient-to-r from-transparent via-accent-emerald to-transparent"
@@ -396,9 +398,16 @@ export function BentoCapabilities() {
             <motion.button
               type="button"
               {...chipMotion}
-              onClick={() => setSettleStep((s) => (s === 0 ? 1 : 0))}
-              className="shrink-0 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer"
+              onClick={() => {
+                setSettleStep((s) => {
+                  const next = s === 0 ? 1 : 0;
+                  if (next === 1) setSettleBurstKey((k) => k + 1);
+                  return next;
+                });
+              }}
+              className="ea-hit-expand relative shrink-0 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer"
             >
+              <MicroBurst triggerKey={settleBurstKey} tone="emerald" radius={18} />
               {settleStep === 0 ? "Settle" : "Reset"}
             </motion.button>
           </div>
@@ -410,24 +419,34 @@ export function BentoCapabilities() {
               <span className="font-semibold text-[var(--ea-ink)]">Nadia</span>
               <span className="truncate text-[var(--ea-ink-muted)]">· Cox’s Bazar</span>
             </div>
-            <span
-              className={cn(
-                "rounded-[var(--radius-pill)] px-2.5 py-0.5 font-semibold tabular-nums",
-                settleStep === 1
-                  ? "bg-accent-emerald/15 text-[var(--ea-emerald-text)]"
-                  : "bg-accent-amber/15 text-[var(--ea-amber-text)]"
-              )}
-            >
-              {settleStep === 1 ? (
-                <>
-                  Settled · <Money value={0} currency="BDT" decimals={0} />
-                </>
-              ) : (
-                <>
-                  <Money value={1450} currency="BDT" decimals={0} /> due
-                </>
-              )}
-            </span>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={settleStep}
+                initial={enabled ? { opacity: 0, scale: 0.9, y: 4 } : false}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={enabled ? { opacity: 0, scale: 0.9, y: -4 } : undefined}
+                transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2.5 py-0.5 font-semibold tabular-nums",
+                  settleStep === 1
+                    ? "bg-accent-emerald/15 text-[var(--ea-emerald-text)]"
+                    : "bg-accent-amber/15 text-[var(--ea-amber-text)]"
+                )}
+              >
+                {settleStep === 1 ? (
+                  <>
+                    <PeakCheckSeal size={15} show />
+                    <span>
+                      Settled · <Money value={0} currency="BDT" decimals={0} />
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Money value={1450} currency="BDT" decimals={0} /> due
+                  </>
+                )}
+              </motion.span>
+            </AnimatePresence>
           </div>
         </div>
       </FeatureCard3D>

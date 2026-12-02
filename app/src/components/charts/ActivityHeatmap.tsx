@@ -467,7 +467,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                   : INSTANT_TRANSITION
               }
               style={{ left: 0, top: 0 }}
-              className="pointer-events-none absolute z-30 min-w-[208px] rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-glass)] backdrop-blur-md px-3 py-2 text-[11px] shadow-[var(--shadow-elevated)]"
+              className="pointer-events-none absolute z-30 min-w-[208px] rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] px-3 py-2 text-[11px] shadow-[var(--shadow-elevated)]"
             >
               <div className="mb-1 flex items-center justify-between gap-2 font-semibold text-[var(--ea-ink)]">
                 <span>
@@ -522,7 +522,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
           aria-live="polite"
           className={cn(
             hovered
-              ? "flex flex-wrap min-h-[34px] items-center justify-between gap-2 rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-glass)] backdrop-blur-md px-3 py-1.5 text-xs"
+              ? "flex flex-wrap min-h-[34px] items-center justify-between gap-2 rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] px-3 py-1.5 text-xs"
               : "sr-only"
           )}
         >

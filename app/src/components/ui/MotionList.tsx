@@ -40,6 +40,7 @@ export interface MotionListItemProps {
   baseDelay?: number;
   variant?: MotionListVariant;
   layout?: boolean | "position";
+  exitStyle?: "collapse" | "anticipation";
   className?: string;
   children: ReactNode;
 }
@@ -67,6 +68,7 @@ export function MotionListItem({
   baseDelay = MOTION.stagger.delayChildren,
   variant = "fadeUp",
   layout = false,
+  exitStyle = "collapse",
   className,
   children,
 }: MotionListItemProps) {
@@ -81,14 +83,25 @@ export function MotionListItem({
       animate={VISIBLE_TARGET}
       exit={
         enabled
-          ? {
-            opacity: 0,
-            scaleY: 0.9,
-            transition: {
-              duration: MOTION.durations.collapse,
-              ease: MOTION.easings.emphasized,
-            },
-          }
+          ? exitStyle === "anticipation"
+            ? {
+                opacity: 0,
+                x: [0, 5, -22],
+                scale: [1, 1.01, 0.96],
+                transition: {
+                  duration: 0.24,
+                  times: [0, 0.26, 1],
+                  ease: MOTION.easings.smoothOut,
+                },
+              }
+            : {
+                opacity: 0,
+                scaleY: 0.9,
+                transition: {
+                  duration: MOTION.durations.collapse,
+                  ease: MOTION.easings.emphasized,
+                },
+              }
           : { opacity: 0, transition: INSTANT_TRANSITION }
       }
       transition={

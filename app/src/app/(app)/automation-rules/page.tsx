@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
 import { MOTION } from "@/lib/motion";
+import { FollowThrough, MotionRouteReveal } from "@/components/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -70,19 +71,32 @@ export default function AutomationRulesPage() {
   }
 
   async function handleToggle(rule: RuleRow) {
-    await apiFetch("/api/automation-rules", {
-      method: "PATCH",
-      body: JSON.stringify({ id: rule.id, active: !rule.active }),
-    });
-    mutate();
+    const prev = data?.rules ?? [];
+    await mutate(
+      { rules: prev.map((r) => (r.id === rule.id ? { ...r, active: !r.active } : r)) },
+      false
+    );
+    try {
+      await apiFetch("/api/automation-rules", {
+        method: "PATCH",
+        body: JSON.stringify({ id: rule.id, active: !rule.active }),
+      });
+      mutate();
+    } catch {
+      await mutate({ rules: prev }, false);
+    }
   }
 
   async function handleDelete(id: number) {
     if (deletingId !== null) return;
     setDeletingId(id);
+    const prev = data?.rules ?? [];
+    await mutate({ rules: prev.filter((r) => r.id !== id) }, false);
     try {
       await apiFetch(`/api/automation-rules?id=${id}`, { method: "DELETE" });
       mutate();
+    } catch {
+      await mutate({ rules: prev }, false);
     } finally {
       setDeletingId(null);
     }
@@ -134,34 +148,38 @@ export default function AutomationRulesPage() {
           onAction: () => setOpen(true),
         }}
       >
-        <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
-          {rules.map((r, idx) => {
-            const span = idx === 0 && rules.length > 1 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
-            return (
-              <MotionListItem key={r.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
-                <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-4 h-full">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{r.name}</h3>
-                    <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
-                      If description contains &ldquo;{r.triggerValue}&rdquo; → {r.actionValue}
-                    </p>
+        <MotionRouteReveal principle="staggering">
+          <MotionList className="grid grid-cols-1 gap-5 md:grid-cols-12" stagger={MOTION.stagger.cards} layout="position">
+            {rules.map((r, idx) => {
+              const span = idx === 0 && rules.length > 1 ? "md:col-span-7" : idx === 1 ? "md:col-span-5" : "md:col-span-6";
+              return (
+                <MotionListItem key={r.id} index={idx} stagger={MOTION.stagger.cards} layout="position" className={span}>
+                  <Card tier={idx === 0 ? "hero" : "standard"} className="space-y-4 h-full">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-heading text-base font-semibold text-[var(--ea-ink)]">{r.name}</h3>
+                      <FollowThrough delayMs={70}>
+                        <p className="text-xs text-[var(--ea-ink-muted)] mt-0.5">
+                          If description contains &ldquo;{r.triggerValue}&rdquo; → {r.actionValue}
+                        </p>
+                      </FollowThrough>
+                    </div>
+                    <IconButton
+                      label="Delete rule"
+                      loading={deletingId === r.id}
+                      onClick={() => void handleDelete(r.id)}
+                      className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
+                    >
+                      <MaterialIcon name="delete" size={20} />
+                    </IconButton>
                   </div>
-                  <IconButton
-                    label="Delete rule"
-                    loading={deletingId === r.id}
-                    onClick={() => void handleDelete(r.id)}
-                    className="h-8 w-8 text-[var(--ea-ink-muted)] hover:bg-accent-rose/10 hover:text-[var(--ea-rose-text)]"
-                  >
-                    <MaterialIcon name="delete" size={20} />
-                  </IconButton>
-                </div>
-                <Toggle checked={r.active} onChange={() => handleToggle(r)} label="Rule active" />
-                </Card>
-              </MotionListItem>
-            );
-          })}
-        </MotionList>
+                  <Toggle checked={r.active} onChange={() => handleToggle(r)} label="Rule active" />
+                  </Card>
+                </MotionListItem>
+              );
+            })}
+          </MotionList>
+        </MotionRouteReveal>
       </SurfaceState>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Create Categorization Rule">

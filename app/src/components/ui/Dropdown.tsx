@@ -2,9 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { popoverOriginVariants, useMotionSafe } from "@/lib/motion";
+import {
+  buildArcTransition,
+  INSTANT_TRANSITION,
+  MOTION,
+  popoverOriginVariants,
+  useMotionSafe,
+} from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { useTactileProps } from "./motion-primitives";
+import { RubberBandScroll, useTactileProps } from "./motion-primitives";
 
 export interface DropdownOption {
   id: string;
@@ -59,7 +65,7 @@ export function Dropdown({ trigger, items, align = "right", className }: Dropdow
       >
         {trigger}
       </div>
-      <AnimatePresence>
+      <AnimatePresence mode="popLayout">
         {open ? (
           <motion.div
             role="menu"
@@ -73,28 +79,45 @@ export function Dropdown({ trigger, items, align = "right", className }: Dropdow
               align === "right" ? "right-0" : "left-0"
             )}
           >
-            {items.map((item) => (
-              <motion.button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                whileTap={item.disabled ? undefined : tapProps.whileTap}
-                onClick={() => {
-                  setOpen(false);
-                  item.onSelect();
-                }}
-                className={cn(
-                  "ea-focus-outline flex w-full items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-2 text-left text-xs font-medium cursor-pointer transition-colors duration-[var(--duration-hover)]",
-                  "hover:bg-[var(--ea-surface-hover)]",
-                  "disabled:opacity-45 disabled:pointer-events-none",
-                  item.danger ? "text-[var(--ea-rose-text)]" : "text-[var(--ea-ink)]"
-                )}
-              >
-                {item.icon ? <span className="shrink-0 flex items-center">{item.icon}</span> : null}
-                <span>{item.label}</span>
-              </motion.button>
-            ))}
+            <RubberBandScroll className="max-h-72 overflow-y-auto">
+              {items.map((item, idx) => (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  initial={
+                    enabled
+                      ? {
+                        opacity: 0,
+                        y: -5,
+                        x: align === "right" ? 5 : -5,
+                      }
+                      : false
+                  }
+                  animate={{ opacity: 1, y: 0, x: 0 }}
+                  transition={
+                    enabled
+                      ? buildArcTransition(0.16, Math.min(idx, 6) * MOTION.stagger.fast)
+                      : INSTANT_TRANSITION
+                  }
+                  whileTap={item.disabled ? undefined : tapProps.whileTap}
+                  onClick={() => {
+                    setOpen(false);
+                    item.onSelect();
+                  }}
+                  className={cn(
+                    "ea-focus-outline flex w-full min-h-9 items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-2 text-left text-xs font-medium cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                    "hover:bg-[var(--ea-surface-hover)]",
+                    "disabled:opacity-45 disabled:pointer-events-none",
+                    item.danger ? "text-[var(--ea-rose-text)]" : "text-[var(--ea-ink)]"
+                  )}
+                >
+                  {item.icon ? <span className="shrink-0 flex items-center">{item.icon}</span> : null}
+                  <span>{item.label}</span>
+                </motion.button>
+              ))}
+            </RubberBandScroll>
           </motion.div>
         ) : null}
       </AnimatePresence>

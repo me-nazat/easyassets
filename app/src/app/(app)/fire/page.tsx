@@ -393,7 +393,7 @@ export default function FirePlannerPage() {
                       animate={{ scale: [1, 1.35, 1], opacity: [0.9, 0.35, 0.9] }}
                       transition={{
                         duration: MOTION.durations.ambientPulse,
-                        repeat: Infinity,
+                        repeat: 1,
                         ease: "easeInOut",
                       }}
                       className="h-2 w-2 rounded-full bg-accent-emerald"

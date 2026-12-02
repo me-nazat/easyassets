@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
@@ -8,8 +8,13 @@ import { useAppCore } from "@/contexts/AppContext";
 import { formatCurrency } from "@/lib/currency";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { getRecentInteractionOrigin } from "@/lib/origin-tracker";
+import { recordVisitFrequency } from "@/lib/visit-frequency";
 import { cn } from "@/lib/utils";
 import { MaterialIcon } from "./Icon";
+import { RubberBandScroll } from "./motion-primitives";
+
+const CORE_NAV_IDS = new Set(["dash", "tx", "mymonth", "analytics", "reports", "coach"]);
 
 export interface CommandItem {
   id: string;
@@ -49,6 +54,8 @@ const NAV_COMMANDS: CommandItem[] = [
   { id: "achievements", label: "Milestones", group: "Navigation", href: "/achievements", icon: "emoji_events", keywords: "badges streaks" },
   { id: "history", label: "Activity History", group: "Navigation", href: "/history", icon: "history", keywords: "audit log" },
   { id: "notifications", label: "Notifications", group: "Navigation", href: "/notifications", icon: "notifications", keywords: "alerts" },
+  { id: "motion-lab", label: "Motion Lab (19 Principles)", group: "Navigation", href: "/motion-lab", icon: "auto_awesome", keywords: "animation ux principles showcase" },
+  { id: "blocks", label: "Block Catalogue", group: "Navigation", href: "/blocks", icon: "grid_view", keywords: "ui components primitives" },
   { id: "settings", label: "Settings & Security", group: "Navigation", href: "/settings", icon: "verified_user", keywords: "2fa passkey sessions theme currency" },
 ];
 
@@ -74,10 +81,13 @@ export function CommandPalette({
   onQuickAdd?: () => void;
 }) {
   const router = useRouter();
-  const { enabled } = useMotionSafe();
+  const { enabled, skipEntrance } = useMotionSafe({
+    frequencyKey: "ui:command-palette",
+    threshold: 3,
+  });
   const { user, currency, privacyMode, setPrivacyMode, toggleTheme, locale, setLocale } = useAppCore();
   const [query, setQuery] = useState("");
-  const [expandedList, setExpandedList] = useState(false);
+  const [showAllRoutes, setShowAllRoutes] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const prevActiveIndexRef = useRef(0);
   const listContainerRef = useRef<HTMLDivElement>(null);
@@ -87,18 +97,25 @@ export function CommandPalette({
     const panel = panelRef.current;
     if (!open || !panel) return;
     let nextOrigin = "top center";
+    const recentOrigin = getRecentInteractionOrigin(650);
     const triggerEl =
       (document.querySelector('[data-command-palette-trigger="true"]') as HTMLElement | null) ??
       (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    if (triggerEl && typeof window !== "undefined") {
-      const rect = triggerEl.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const panelWidth = Math.min(window.innerWidth - 32, 576);
-        const panelLeft = (window.innerWidth - panelWidth) / 2;
-        const panelTop = window.innerHeight * 0.11;
-        const ox = Math.max(-panelWidth * 0.5, Math.min(panelWidth * 1.5, rect.left + rect.width / 2 - panelLeft));
-        const oy = Math.max(-panelTop, Math.min(240, rect.top + rect.height / 2 - panelTop));
+    if (typeof window !== "undefined") {
+      const panelWidth = Math.min(window.innerWidth - 32, 576);
+      const panelLeft = (window.innerWidth - panelWidth) / 2;
+      const panelTop = window.innerHeight * 0.11;
+      if (recentOrigin) {
+        const ox = Math.max(-panelWidth * 0.5, Math.min(panelWidth * 1.5, recentOrigin.x - panelLeft));
+        const oy = Math.max(-panelTop, Math.min(240, recentOrigin.y - panelTop));
         nextOrigin = `${Math.round(ox)}px ${Math.round(oy)}px`;
+      } else if (triggerEl) {
+        const rect = triggerEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const ox = Math.max(-panelWidth * 0.5, Math.min(panelWidth * 1.5, rect.left + rect.width / 2 - panelLeft));
+          const oy = Math.max(-panelTop, Math.min(240, rect.top + rect.height / 2 - panelTop));
+          nextOrigin = `${Math.round(ox)}px ${Math.round(oy)}px`;
+        }
       }
     }
     panel.style.transformOrigin = nextOrigin;
@@ -107,15 +124,10 @@ export function CommandPalette({
   useEffect(() => {
     if (!open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setExpandedList(false);
+      setShowAllRoutes(false);
       return;
     }
-    const timer = window.setTimeout(() => {
-      startTransition(() => {
-        setExpandedList(true);
-      });
-    }, MOTION.durationsMs.backdrop);
-    return () => window.clearTimeout(timer);
+    recordVisitFrequency("ui:command-palette");
   }, [open]);
 
   const { data: txCache } = useSWR<{ transactions: CachedTx[] }>(
@@ -205,7 +217,15 @@ export function CommandPalette({
 
   const groupedSections = useMemo(() => {
     if (!open) return [];
-    const renderItems = expandedList || query.trim().length > 0 ? items : items.slice(0, 12);
+    const hasQuery = query.trim().length > 0;
+    const renderItems =
+      hasQuery || showAllRoutes
+        ? items
+        : [
+            ...actionCommands.slice(0, 4),
+            ...recentTxCommands.slice(0, 3),
+            ...NAV_COMMANDS.filter((c) => CORE_NAV_IDS.has(c.id)),
+          ];
     const order: Array<CommandItem["group"]> = ["Actions", "Recent transactions", "Navigation"];
     const sections: Array<{ group: string; items: Array<{ item: CommandItem; flatIndex: number }> }> = [];
     let flatIndex = 0;
@@ -225,7 +245,12 @@ export function CommandPalette({
       }
     }
     return sections;
-  }, [open, expandedList, query, items]);
+  }, [open, showAllRoutes, query, items, actionCommands, recentTxCommands]);
+
+  const visibleItems = useMemo(
+    () => groupedSections.flatMap((s) => s.items.map((entry) => entry.item)),
+    [groupedSections]
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -256,21 +281,26 @@ export function CommandPalette({
         onClose();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setActiveIndex((prev) => (items.length ? (prev + 1) % items.length : 0));
+        setActiveIndex((prev) => (visibleItems.length ? (prev + 1) % visibleItems.length : 0));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        setActiveIndex((prev) => (items.length ? (prev - 1 + items.length) % items.length : 0));
-      } else if (e.key === "Enter" && items[activeIndex]) {
+        setActiveIndex((prev) =>
+          visibleItems.length ? (prev - 1 + visibleItems.length) % visibleItems.length : 0
+        );
+      } else if (e.key === "Enter" && visibleItems[activeIndex]) {
         e.preventDefault();
-        const chosen = items[activeIndex];
+        const chosen = visibleItems[activeIndex];
         onClose();
         if (chosen.action) chosen.action();
-        else if (chosen.href) router.push(chosen.href);
+        else if (chosen.href) {
+          router.push(chosen.href);
+          window.setTimeout(() => document.getElementById("main-content")?.focus(), 140);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, items, activeIndex, onClose, router]);
+  }, [open, visibleItems, activeIndex, onClose, router]);
 
   return (
     <AnimatePresence>
@@ -332,7 +362,8 @@ export function CommandPalette({
             </div>
 
             <LayoutGroup id="cmd-palette-list">
-              <div ref={listContainerRef} className="max-h-80 overflow-y-auto p-2 space-y-3">
+              <RubberBandScroll data-lenis-prevent className="max-h-80 overflow-y-auto p-2">
+                <div ref={listContainerRef} className="space-y-3">
                 {items.length === 0 ? (
                   <p className="py-8 text-center text-sm text-[var(--ea-ink-muted)]">
                     No matching routes, actions, or recent entries.
@@ -345,7 +376,7 @@ export function CommandPalette({
                       </p>
                       {section.items.map(({ item, flatIndex }) => {
                         const selected = flatIndex === activeIndex;
-                        const animateStagger = enabled && flatIndex < 8;
+                        const animateStagger = enabled && !skipEntrance && flatIndex < 8;
                         const rowBody = (
                           <>
                             {selected ? (
@@ -391,7 +422,10 @@ export function CommandPalette({
                         const handlePick = () => {
                           onClose();
                           if (item.action) item.action();
-                          else if (item.href) router.push(item.href);
+                          else if (item.href) {
+                            router.push(item.href);
+                            window.setTimeout(() => document.getElementById("main-content")?.focus(), 140);
+                          }
                         };
                         const handleFocusIndex = () => {
                           setActiveIndex(flatIndex);
@@ -436,7 +470,19 @@ export function CommandPalette({
                     </div>
                   ))
                 )}
-              </div>
+                {!query.trim() && !showAllRoutes ? (
+                  <div className="px-2 pt-1 pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRoutes(true)}
+                      className="ea-focus-outline w-full rounded-[var(--radius-control)] border border-dashed border-[var(--ea-border)] py-2 text-xs font-medium text-[var(--ea-ink-muted)] hover:border-[var(--ea-border-strong)] hover:text-[var(--ea-ink)] transition-colors cursor-pointer"
+                    >
+                      Show all {NAV_COMMANDS.length} routes
+                    </button>
+                  </div>
+                ) : null}
+                </div>
+              </RubberBandScroll>
             </LayoutGroup>
 
             {/* Footer keyboard hints */}

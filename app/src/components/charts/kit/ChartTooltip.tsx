@@ -60,7 +60,7 @@ export function ChartTooltipCard({
     <div
       className={cn(
         "min-w-[184px] max-w-[260px] rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] px-3 py-2.5 text-xs shadow-[var(--shadow-elevated)]",
-        "bg-[var(--ea-surface-2)]/96 dark:bg-[var(--ea-surface-2)]/86 dark:backdrop-blur-md text-[var(--ea-ink)]",
+        "bg-[var(--ea-surface-2)] text-[var(--ea-ink)]",
         className
       )}
     >
@@ -175,6 +175,7 @@ export function FloatingChartTooltip({
         top: 0,
         x: enabled ? springLeft : targetLeft,
         y: enabled ? springTop : targetTop,
+        transformOrigin: x + 14 > maxX ? "top right" : "top left",
       }}
       initial={enabled ? { opacity: 0, scale: 0.96 } : false}
       animate={{ opacity: 1, scale: 1 }}

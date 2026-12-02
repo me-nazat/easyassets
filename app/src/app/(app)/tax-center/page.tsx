@@ -4,7 +4,9 @@ import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { useApp } from "@/contexts/AppContext";
 import { apiFetch } from "@/lib/client-api";
+import { downloadExport } from "@/lib/export-client";
 import { MOTION } from "@/lib/motion";
+import { FollowThrough, MotionRouteReveal } from "@/components/motion";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -36,6 +38,7 @@ export default function TaxCenterPage() {
   const [deductionCategory, setDeductionCategory] = useState("DPS / Savings Rebate");
   const [amount, setAmount] = useState("");
   const [savingTax, setSavingTax] = useState(false);
+  const [exportingSchedule, setExportingSchedule] = useState(false);
 
   const { data, isLoading, error, mutate } = useSWR<{ deductions: TaxItem[] }>(
     user ? "/api/tax" : null
@@ -77,11 +80,22 @@ export default function TaxCenterPage() {
           subtitle="Log deductible investments and rebates for instant schedule exports."
           actions={
             <div className="flex flex-wrap gap-2">
-              <a href="/api/export?format=pdf">
-                <Button size="sm" variant="secondary" leftIcon={<MaterialIcon name="download" size={20} />}>
-                  Export Schedule
-                </Button>
-              </a>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={exportingSchedule}
+                onClick={async () => {
+                  setExportingSchedule(true);
+                  try {
+                    await downloadExport({ format: "pdf", currency, fallbackName: "easyassets-tax-schedule.pdf" });
+                  } finally {
+                    setExportingSchedule(false);
+                  }
+                }}
+                leftIcon={<MaterialIcon name="download" size={20} />}
+              >
+                Download Schedule
+              </Button>
               <Button size="sm" onClick={() => setOpen(true)} leftIcon={<MaterialIcon name="add" size={20} />}>
                 Log Deduction
               </Button>
@@ -110,8 +124,9 @@ export default function TaxCenterPage() {
           />
         </div>
 
-        <div className="lg:col-span-7">
-          <SurfaceState
+        <MotionRouteReveal principle="staggering" className="lg:col-span-7">
+          <FollowThrough delayMs={75}>
+            <SurfaceState
             loading={isLoading && !data}
             error={error}
             isEmpty={deductions.length === 0}
@@ -153,7 +168,8 @@ export default function TaxCenterPage() {
               ))}
             </Card>
           </SurfaceState>
-        </div>
+          </FollowThrough>
+        </MotionRouteReveal>
       </PageSection>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Log Tax Deduction">

@@ -121,7 +121,7 @@ export function BudgetBulletBar({
             animate={{ opacity: isOver ? [0.15, 0.55, 0.15] : [0.08, 0.35, 0.08] }}
             transition={{
               duration: isOver ? MOTION.durations.progressOver : MOTION.durations.progressIdle,
-              repeat: Infinity,
+              repeat: 2,
               ease: MOTION.easings.standard,
             }}
             style={{ transform: `scaleX(${spentWidthPct / 100})`, transformOrigin: "left center" }}
@@ -183,13 +183,13 @@ export function BudgetBulletBar({
                 },
                 ...(typeof projected === "number" && projected > 0
                   ? [
-                      {
-                        key: "proj",
-                        label: "Projected",
-                        value: formatCurrency(projected, currency),
-                        color: projected > limit ? "var(--color-accent-rose)" : "var(--color-accent-emerald)",
-                      },
-                    ]
+                    {
+                      key: "proj",
+                      label: "Projected",
+                      value: formatCurrency(projected, currency),
+                      color: projected > limit ? "var(--color-accent-rose)" : "var(--color-accent-emerald)",
+                    },
+                  ]
                   : []),
               ]}
               footerNote={

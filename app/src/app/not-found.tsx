@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
-import { EmptyIllustration } from "@/components/illustrations";
+import { EmptyIllustration } from "@/components/illustrations/EmptyIllustrations";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 

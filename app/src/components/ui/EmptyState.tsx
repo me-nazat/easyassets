@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import {
   EmptyIllustration,
   type EmptyIllustrationKind,
-} from "@/components/illustrations";
+} from "@/components/illustrations/EmptyIllustrations";
 import { type BadgeTone } from "./Badge";
 import { Button } from "./Button";
 
