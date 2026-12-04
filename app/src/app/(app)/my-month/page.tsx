@@ -28,7 +28,7 @@ import { SurfaceState } from "@/components/ui/SurfaceState";
 export default function MyMonthPage() {
   const { enabled } = useMotionSafe();
   const vm = useMyMonthPage();
-  const [periodTabs, flowToggle, activityCal, catBar, envMeter, saveFraction, paceNote, syncSpinner] =
+  const [periodTabs, flowToggle, catBar, envMeter, saveFraction, paceNote, syncSpinner] =
     vm.descriptors;
 
   const netSem = deltaSemantics("savings", vm.savingsRatio, "monthly inflows");
@@ -254,13 +254,6 @@ export default function MyMonthPage() {
             )}
 
             <div className="xl:col-span-5 space-y-5">
-              <BlockRenderer descriptor={activityCal} />
-              <Card>
-                <CardHeader title="Daily Cash Flow" subtitle={`Inflows vs outflows for ${vm.activeMonthMeta.label}`} />
-                <div className="mt-4">
-                  <CashFlowBarComparison data={vm.dailyCashFlowBars} currency={vm.currency} />
-                </div>
-              </Card>
               <Card>
                 <CardHeader title="Calendar View Heatmap" subtitle="Toggle Earnings vs Expenses with normalized intensity" />
                 <div className="mt-4">
@@ -270,12 +263,19 @@ export default function MyMonthPage() {
                     mode="month"
                     monthKey={vm.monthKey}
                     defaultSeries="expense"
+                    variant="neutral"
                     rippleOriginDate={vm.selectedDay}
                     onSelectDate={(d) => {
                       vm.setSelectedDay(d);
                       vm.setEditingId(null);
                     }}
                   />
+                </div>
+              </Card>
+              <Card>
+                <CardHeader title="Daily Cash Flow" subtitle={`Inflows vs outflows for ${vm.activeMonthMeta.label}`} />
+                <div className="mt-4">
+                  <CashFlowBarComparison data={vm.dailyCashFlowBars} currency={vm.currency} />
                 </div>
               </Card>
             </div>

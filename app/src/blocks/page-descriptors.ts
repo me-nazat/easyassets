@@ -60,7 +60,6 @@ export const ROUTE_COMPOSITIONS: ReadonlyArray<RouteBlockComposition> = [
     blocks: [
       { id: "tabs", analyticsId: "month-period-tabs" },
       { id: "toggle-group", analyticsId: "month-view-toggle" },
-      { id: "calendar", analyticsId: "month-activity-calendar" },
       { id: "chart-bar-active", analyticsId: "month-category-bar" },
       { id: "meter", analyticsId: "month-envelope-meter" },
       { id: "fraction", analyticsId: "month-savings-fraction" },

@@ -1,38 +1,73 @@
 "use client";
 
+import { useId } from "react";
 import { motion } from "framer-motion";
 import { CHART_EASE } from "@/lib/chart-motion";
-import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { useInViewOnce } from "@/components/motion/useInViewOnce";
 import { cn } from "@/lib/utils";
+
+interface WireSpec {
+  id: string;
+  d: string;
+  color: string;
+  tStart: number;
+  tEnd: number;
+}
+
+const CYCLE_DURATION_SEC = 4.8;
 
 /**
  * Architectural system schematic showing how EasyAssets modules connect:
  * Left Inputs -> Deterministic Finance Kernel -> Decision & Export Surfaces.
+ *
+ * Wave pacing (4.8s cycle):
+ * - Inbound orbs glide ~1.50s along left->center Bezier curves (t = 0.00s..1.66s)
+ * - Kernel border/dot emits a subtle micro-pulse on arrival/dispatch (t = 1.40s..1.92s)
+ * - Outbound orbs glide ~1.50s along center->right Bezier curves (t = 1.48s..3.14s)
+ * - Deliberate 1.66s calm rest/pause (t = 3.14s..4.80s) before the next wave fires.
  */
 export function FeatureDiagram({ className }: { className?: string }) {
   const { enabled } = useMotionSafe();
+  const { ref, inView } = useInViewOnce<HTMLDivElement>({
+    threshold: 0.12,
+    rootMargin: "40px 0px",
+  });
+  const uid = useId().replace(/:/g, "");
 
   const modules = [
     { x: 24, y: 26, title: "Banks & Wallets", meta: "BDT + 9 FX pairs", accent: "var(--ea-gold)" },
-    { x: 24, y: 112, title: "CSV & Receipts", meta: "Deduplicated import", accent: "var(--color-accent-amber)" },
+    { x: 24, y: 112, title: "CSV & Receipts", meta: "Deduplicated import", accent: "var(--ea-primary-text)" },
     { x: 24, y: 198, title: "Shared Ledgers", meta: "Trips & Households", accent: "var(--color-accent-emerald)" },
     { x: 256, y: 98, title: "EasyAssets Kernel", meta: "Private Vault · Health", accent: "var(--ea-gold)" },
-    { x: 500, y: 26, title: "Cash-Flow Guardrails", meta: "Waterfalls & Bullets", accent: "var(--color-accent-amber)" },
+    { x: 500, y: 26, title: "Cash-Flow Guardrails", meta: "Waterfalls & Bullets", accent: "var(--ea-gold)" },
     { x: 500, y: 112, title: "Forecast & FIRE", meta: "Confidence Bands", accent: "var(--color-accent-emerald)" },
-    { x: 500, y: 198, title: "AI Coach & Audit", meta: "BYOK + PDF/XLSX", accent: "var(--ea-gold)" },
+    { x: 500, y: 198, title: "AI Coach & Audit", meta: "BYOK + PDF/XLSX", accent: "var(--ea-primary-text)" },
   ];
 
-  const wires = [
-    { d: "M 188 54 C 222 54, 224 126, 256 126", color: "var(--ea-gold)" },
-    { d: "M 188 140 L 256 134", color: "var(--color-accent-amber)" },
-    { d: "M 188 226 C 222 226, 224 142, 256 142", color: "var(--color-accent-emerald)" },
-    { d: "M 432 126 C 466 126, 466 54, 500 54", color: "var(--color-accent-amber)" },
-    { d: "M 432 134 L 500 140", color: "var(--color-accent-emerald)" },
-    { d: "M 432 142 C 466 142, 466 226, 500 226", color: "var(--ea-gold)" },
+  // Normalized timing fractions within the 4.8s master cycle
+  const wires: readonly WireSpec[] = [
+    // Inbound (Left -> Center): ~1.50s travel (0.3125 of 4.8s)
+    { id: "in-0", d: "M 188 54 C 222 54, 224 126, 256 126", color: "var(--ea-gold)", tStart: 0, tEnd: 0.3125 },
+    { id: "in-1", d: "M 188 140 C 218 140, 224 134, 256 134", color: "var(--ea-primary-text)", tStart: 0.017, tEnd: 0.3295 },
+    { id: "in-2", d: "M 188 226 C 222 226, 224 142, 256 142", color: "var(--color-accent-emerald)", tStart: 0.034, tEnd: 0.3465 },
+    // Outbound (Center -> Right): ~1.50s travel, finishing at 0.6542 (3.14s) -> 1.66s pause until 4.8s
+    { id: "out-0", d: "M 432 126 C 466 126, 466 54, 500 54", color: "var(--ea-gold)", tStart: 0.308, tEnd: 0.6205 },
+    { id: "out-1", d: "M 432 134 C 464 134, 468 140, 500 140", color: "var(--color-accent-emerald)", tStart: 0.325, tEnd: 0.6375 },
+    { id: "out-2", d: "M 432 142 C 466 142, 466 226, 500 226", color: "var(--ea-primary-text)", tStart: 0.342, tEnd: 0.6545 },
   ];
+
+  const animateOrbs = enabled && inView;
 
   return (
-    <div
+    <motion.div
+      ref={ref}
+      data-ambient="feature-diagram-orbs"
+      data-visible={inView ? "true" : "false"}
+      initial={enabled ? { opacity: 0, y: 24, scale: 0.96 } : false}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+      viewport={{ once: true, amount: 0.25 }}
+      transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
       className={cn(
         "ea-surface-elevated rounded-[var(--ea-radius-lg)] p-4 sm:p-6 overflow-x-auto",
         className
@@ -44,30 +79,90 @@ export function FeatureDiagram({ className }: { className?: string }) {
         role="img"
         aria-label="EasyAssets system architecture connecting accounts and CSV imports through encrypted finance kernel to budgets, forecasts, and AI Coach"
       >
+        <defs>
+          <filter id={`${uid}-orb-glow`} x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="2.2" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          {wires.map((w) => (
+            <path key={`def-${w.id}`} id={`${uid}-${w.id}`} d={w.d} />
+          ))}
+        </defs>
+
+        {/* Curved Bezier Connector Paths */}
         {wires.map((w, idx) => (
           <motion.path
-            key={idx}
+            key={w.id}
             d={w.d}
             fill="none"
             stroke={w.color}
             strokeWidth="1.5"
             strokeLinecap="round"
-            strokeOpacity={0.75}
+            strokeOpacity={0.62}
             initial={enabled ? { pathLength: 0 } : false}
             whileInView={{ pathLength: 1 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={
               enabled
                 ? {
-                  duration: MOTION.durations.diagramSlow,
-                  delay: MOTION.stagger.chartsDelay + idx * MOTION.stagger.cards,
-                  ease: CHART_EASE,
-                }
+                    duration: MOTION.durations.diagramSlow,
+                    delay: MOTION.stagger.chartsDelay + idx * MOTION.stagger.cards,
+                    ease: CHART_EASE,
+                  }
                 : INSTANT_TRANSITION
             }
           />
         ))}
 
+        {/* Continuous Glowing Circular Orbs along Exact Bezier <mpath> Curves */}
+        {animateOrbs
+          ? wires.map((w) => {
+              const tIn = Number((w.tStart + 0.036).toFixed(4));
+              const tOut = Number((w.tEnd - 0.042).toFixed(4));
+              const keyPoints = w.tStart === 0 ? "0;1;1" : "0;0;1;1";
+              const keyTimes =
+                w.tStart === 0 ? `0;${w.tEnd};1` : `0;${w.tStart};${w.tEnd};1`;
+              const keySplines =
+                w.tStart === 0
+                  ? "0.22 1 0.36 1; 0 0 1 1"
+                  : "0 0 1 1; 0.22 1 0.36 1; 0 0 1 1";
+              const opacityValues = w.tStart === 0 ? "0;1;1;0;0" : "0;0;1;1;0;0";
+              const opacityTimes =
+                w.tStart === 0
+                  ? `0;${tIn};${tOut};${w.tEnd};1`
+                  : `0;${w.tStart};${tIn};${tOut};${w.tEnd};1`;
+
+              return (
+                <g key={`orb-${w.id}`} opacity="0" filter={`url(#${uid}-orb-glow)`} className="pointer-events-none">
+                  <circle cx="0" cy="0" r="6.8" fill={w.color} fillOpacity="0.26" />
+                  <circle cx="0" cy="0" r="3.1" fill={w.color} />
+                  <circle cx="0" cy="0" r="1.2" fill="var(--ea-surface)" fillOpacity="0.9" />
+                  <animateMotion
+                    dur={`${CYCLE_DURATION_SEC}s`}
+                    repeatCount="indefinite"
+                    calcMode="spline"
+                    keyPoints={keyPoints}
+                    keyTimes={keyTimes}
+                    keySplines={keySplines}
+                  >
+                    <mpath href={`#${uid}-${w.id}`} />
+                  </animateMotion>
+                  <animate
+                    attributeName="opacity"
+                    dur={`${CYCLE_DURATION_SEC}s`}
+                    repeatCount="indefinite"
+                    values={opacityValues}
+                    keyTimes={opacityTimes}
+                  />
+                </g>
+              );
+            })
+          : null}
+
+        {/* Module Nodes */}
         {modules.map((m, idx) => {
           const isCenter = idx === 3;
           const w = isCenter ? 176 : 164;
@@ -81,10 +176,10 @@ export function FeatureDiagram({ className }: { className?: string }) {
               transition={
                 enabled
                   ? {
-                    duration: MOTION.durations.chart,
-                    delay: idx * MOTION.stagger.cards,
-                    ease: CHART_EASE,
-                  }
+                      duration: MOTION.durations.chart,
+                      delay: idx * MOTION.stagger.cards,
+                      ease: CHART_EASE,
+                    }
                   : INSTANT_TRANSITION
               }
             >
@@ -98,7 +193,56 @@ export function FeatureDiagram({ className }: { className?: string }) {
                 stroke={isCenter ? m.accent : "var(--ea-border-strong)"}
                 strokeWidth="1.5"
               />
+              {isCenter && animateOrbs ? (
+                <rect
+                  x={m.x}
+                  y={m.y}
+                  width={w}
+                  height={h}
+                  rx="12"
+                  fill="none"
+                  stroke="var(--color-accent-emerald)"
+                  strokeWidth="2.2"
+                  strokeOpacity="0"
+                >
+                  <animate
+                    attributeName="stroke-opacity"
+                    dur={`${CYCLE_DURATION_SEC}s`}
+                    repeatCount="indefinite"
+                    values="0;0;0.78;0;0"
+                    keyTimes="0;0.29;0.34;0.43;1"
+                  />
+                </rect>
+              ) : null}
+
               <circle cx={m.x + 16} cy={m.y + 21} r="3.5" fill={m.accent} />
+              {isCenter && animateOrbs ? (
+                <circle
+                  cx={m.x + 16}
+                  cy={m.y + 21}
+                  r="4"
+                  fill="none"
+                  stroke="var(--color-accent-emerald)"
+                  strokeWidth="1.6"
+                  opacity="0"
+                >
+                  <animate
+                    attributeName="r"
+                    dur={`${CYCLE_DURATION_SEC}s`}
+                    repeatCount="indefinite"
+                    values="4;4;10.5;12;4"
+                    keyTimes="0;0.29;0.34;0.43;1"
+                  />
+                  <animate
+                    attributeName="opacity"
+                    dur={`${CYCLE_DURATION_SEC}s`}
+                    repeatCount="indefinite"
+                    values="0;0;0.7;0;0"
+                    keyTimes="0;0.29;0.34;0.43;1"
+                  />
+                </circle>
+              ) : null}
+
               <text
                 x={m.x + 27}
                 y={m.y + 25}
@@ -122,7 +266,7 @@ export function FeatureDiagram({ className }: { className?: string }) {
           );
         })}
       </svg>
-    </div>
+    </motion.div>
   );
 }
 

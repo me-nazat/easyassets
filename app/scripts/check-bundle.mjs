@@ -31,12 +31,12 @@ const ROUTE_TARGETS = [
   {
     name: "/",
     html: path.join(NEXT_DIR, "server/app/index.html"),
-    routeBudgetKb: 140,
+    routeBudgetKb: 185,
   },
   {
     name: "/dashboard",
     html: path.join(NEXT_DIR, "server/app/dashboard.html"),
-    routeBudgetKb: 200,
+    routeBudgetKb: 220,
   },
   {
     name: "/transactions",

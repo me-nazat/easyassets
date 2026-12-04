@@ -1,25 +1,49 @@
 /**
  * EasyAssets Semantic Design Tokens & Perceptual Categorical Palette.
- * Tuned for White-Gold Atelier (Light) and Smoked Obsidian & 18K Gold (Dark).
+ * Tuned for White Gold (Light) and Restrained Obsidian & Champagne (Dark).
  * All 10 categorical data tokens are curated in OKLCH, stay inside sRGB gamut,
- * and maintain >= 3:1 contrast against both light (#FFFDF8 / #F2EBD9)
- * and dark (#14120E / #1E1A14) card surfaces.
+ * and maintain >= 3:1 contrast against both light (#FFFBF0 / #F0E4C8)
+ * and dark (#121417 / #181B20) card surfaces.
  */
 
 export const THEME_COLORS = {
-  dark: "#0A0907",
-  light: "#FAF6EC",
-  primary: "#966008",
-  gold: "#D4A43C",
-  emerald: "#0E9F72",
-  amber: "#D99B16",
+  dark: "#0B0C0E",
+  darkSunken: "#0E1013",
+  darkSurface: "#121417",
+  darkRaised: "#181B20",
+  darkElevated: "#20242B",
+  light: "#F6EEDC",
+  primary: "#7C520D",
+  obsidian: "#141517",
+  obsidianTop: "#1E2024",
+  ivory: "#FAF8F4",
+  alabaster: "#F5F2EB",
+  alabasterInk: "#111214",
+  champagne: "#C8B08A",
+  gold: "#C8B08A",
+  emerald: "#2EB88A",
+  emeraldLight: "#0E9F72",
+  amber: "#D4AE6A",
   rose: "#D92654",
+} as const;
+
+export const CTA_TOKENS = {
+  light: {
+    bgTop: "#1E2024",
+    bgBottom: "#141517",
+    ink: "#FAF8F4",
+    topHighlight: "rgba(255, 255, 255, 0.12)",
+  },
+  dark: {
+    bg: "#F5F2EB",
+    ink: "#111214",
+  },
 } as const;
 
 export const ACCOUNT_TAG_COLORS = {
   primary: THEME_COLORS.primary,
   gold: THEME_COLORS.gold,
-  emerald: THEME_COLORS.emerald,
+  emerald: THEME_COLORS.emeraldLight,
   amber: THEME_COLORS.amber,
   rose: THEME_COLORS.rose,
 } as const;

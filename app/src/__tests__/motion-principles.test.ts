@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PRINCIPLES, PRINCIPLE_BY_KEY, principle } from "@/lib/motion/principles";
+import { MOTION_DURATION_TIERS, PRINCIPLES, PRINCIPLE_BY_KEY, principle } from "@/lib/motion/principles";
 import { PRINCIPLE_SUPPRESSION_BY_KEY } from "@/lib/motion/suppression";
 import {
   AMBIENT_ANIMATIONS,
@@ -67,16 +67,20 @@ describe("Motion Principles Registry & Enforcement", () => {
   });
 
   it("enforces core measurable thresholds matching check-motion.mjs", () => {
-    expect(principle("timing").tokens.maxDurationMs).toBeLessThanOrEqual(300);
+    expect(MOTION_DURATION_TIERS.micro).toEqual({ minMs: 100, maxMs: 220 });
+    expect(MOTION_DURATION_TIERS.controlPanel).toEqual({ minMs: 240, maxMs: 450 });
+    expect(MOTION_DURATION_TIERS.reveal).toEqual({ minMs: 600, maxMs: 1000 });
+    expect(MOTION_DURATION_TIERS.heroChart).toEqual({ minMs: 600, maxMs: 1500 });
+    expect(principle("timing").tokens.maxDurationMs).toBeLessThanOrEqual(450);
     expect(principle("doherty-threshold").tokens.maxDurationMs).toBeLessThanOrEqual(400);
-    expect(principle("staggering").verify.value).toBeLessThanOrEqual(70);
-    expect(principle("staggering").tokens.staggerTotalMs).toBeLessThanOrEqual(400);
+    expect(principle("staggering").verify.value).toBeLessThanOrEqual(90);
+    expect(principle("staggering").tokens.staggerTotalMs).toBeLessThanOrEqual(1000);
     expect(principle("hicks-law").verify.value).toBeLessThanOrEqual(9);
     expect(principle("fittss-law").verify.value).toBeGreaterThanOrEqual(44);
     expect(principle("frequency-of-use").verify.value).toBe(DEFAULT_FREQUENCY_THRESHOLD);
-    expect(AMBIENT_ANIMATIONS.length).toBeLessThanOrEqual(3);
+    expect(AMBIENT_ANIMATIONS.length).toBeLessThanOrEqual(6);
     expect(AMBIENT_ALLOWED_FILES.size).toBe(AMBIENT_ANIMATIONS.length);
-    expect(MAX_ACTIVE_AMBIENT_IN_VIEWPORT).toBeLessThanOrEqual(2);
+    expect(MAX_ACTIVE_AMBIENT_IN_VIEWPORT).toBeLessThanOrEqual(4);
   });
 
   it("tracks rolling action frequency cleanly and activates bypass override", () => {

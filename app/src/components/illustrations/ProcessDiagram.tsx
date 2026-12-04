@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { CHART_EASE, CHART_SPRING } from "@/lib/chart-motion";
-import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ProcessStepItem {
@@ -16,7 +16,7 @@ export interface ProcessStepItem {
 
 /**
  * Multi-step connected process diagram with numbered geometric nodes
- * and a drawn horizontal/vertical connecting spine whose progress draws dynamically.
+ * and a drawn horizontal connecting spine whose progress draws dynamically.
  */
 export function ProcessDiagram({
   steps,
@@ -98,7 +98,7 @@ export function ProcessDiagram({
         </svg>
       </div>
 
-      {/* Connected node cards */}
+      {/* Connected node cards with scroll-triggered pop-up entrance */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {steps.map((item, idx) => {
           const reached = idx <= resolvedActive;
@@ -111,20 +111,20 @@ export function ProcessDiagram({
                 setInternalActive(idx);
                 onSelectStep?.(idx);
               }}
-              initial={enabled ? { opacity: 0, y: 12 } : false}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
+              initial={enabled ? { opacity: 0, y: 24, scale: 0.96 } : false}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 0.25 }}
               whileHover={enabled ? { y: -2, transition: CHART_SPRING } : undefined}
               whileTap={enabled ? { scale: 0.985, transition: CHART_SPRING } : undefined}
               transition={
                 enabled
-                  ? { duration: MOTION.durations.chart, delay: idx * MOTION.stagger.cards, ease: CHART_EASE }
+                  ? { ...SPRINGS.smooth, delay: idx * MOTION.stagger.cards }
                   : INSTANT_TRANSITION
               }
               className={cn(
                 "ea-focus-outline ea-liquid-sheen text-left rounded-[var(--ea-radius-lg)] p-5 sm:p-6 transition-colors duration-[var(--duration-hover)] cursor-pointer",
                 isCurrent
-                  ? "ea-surface-hero border-[var(--ea-gold-border)]"
+                  ? "ea-surface-elevated border border-[var(--ea-border-interactive)]"
                   : "ea-surface ea-interactive hover:border-[var(--ea-border-interactive)]"
               )}
             >
@@ -133,7 +133,7 @@ export function ProcessDiagram({
                   className={cn(
                     "inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] font-heading text-xs font-bold tabular-nums border",
                     reached
-                      ? "bg-[var(--ea-gold-soft)] border-[var(--ea-gold-border)] text-[var(--ea-primary-text)]"
+                      ? "bg-[var(--ea-surface-2)] border-[var(--ea-border-strong)] text-[var(--ea-ink)]"
                       : "bg-[var(--ea-surface-2)] border-[var(--ea-border)] text-[var(--ea-ink-muted)]"
                   )}
                 >

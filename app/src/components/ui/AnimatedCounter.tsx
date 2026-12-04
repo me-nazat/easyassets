@@ -76,11 +76,20 @@ export function AnimatedCounter({
       lastTargetRef.current = value;
       if (value !== 0 && !skipEntrance) {
         mv.jump(0);
+        let completed = false;
         const ctrl = animate(mv, value, {
           duration: (durationMs ?? MOTION.countUp.durationMs) / 1000,
           ease: MOTION.easings.smoothOut,
+          onComplete: () => {
+            completed = true;
+          },
         });
-        return () => ctrl.stop();
+        return () => {
+          ctrl.stop();
+          if (!completed) {
+            lastTargetRef.current = null;
+          }
+        };
       }
       mv.jump(value);
       return;
@@ -88,6 +97,9 @@ export function AnimatedCounter({
 
     const dir = resolveCounterDeltaDirection(lastTargetRef.current, value);
     if (dir === "flat") {
+      if (Math.abs(mv.get() - value) > 0.005) {
+        mv.jump(value);
+      }
       return;
     }
 

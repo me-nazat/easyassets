@@ -5,7 +5,6 @@ import { chromium } from "playwright";
 const ROUTES = [
   "/",
   "/dashboard",
-  "/overview",
   "/my-month",
   "/transactions",
   "/analytics",
@@ -129,12 +128,19 @@ async function main() {
       await page.waitForTimeout(450);
 
       const landingState = await page.evaluate(() => window.__EA_SCROLL_STATE__ ?? null);
-      if (!landingState?.lenisActive || !landingState?.syncTouch) {
+      if (
+        !landingState?.lenisActive ||
+        landingState?.syncTouch !== false ||
+        landingState?.autoRaf !== false ||
+        landingState?.lerp !== 0.085 ||
+        landingState?.wheelMultiplier !== 0.95 ||
+        landingState?.touchMultiplier !== 1.5
+      ) {
         throw new Error(`Landing Lenis contract mismatch: ${JSON.stringify(landingState)}`);
       }
 
       const anchorChecks = [];
-      for (const anchorId of ["features", "how-it-works", "tour", "pricing", "numbers"]) {
+      for (const anchorId of ["features", "how-it-works", "pricing", "numbers"]) {
         await page.click(`a[href="#${anchorId}"]`);
         await page.waitForTimeout(1050);
         const pos = await page.evaluate((id) => {
@@ -202,10 +208,19 @@ async function main() {
               innerHeight: window.innerHeight,
               asideHeight: aside ? aside.getBoundingClientRect().height : 0,
               lenisActive: Boolean(state?.lenisActive),
+              syncTouch: state?.syncTouch,
+              lerp: state?.lerp,
+              autoRaf: state?.autoRaf,
             };
           });
           dashboardAsideHeight = Math.round(dashAudit.asideHeight);
-          if (Math.abs(dashAudit.asideHeight - dashAudit.innerHeight) > 1.5 || dashAudit.lenisActive) {
+          if (
+            Math.abs(dashAudit.asideHeight - dashAudit.innerHeight) > 1.5 ||
+            !dashAudit.lenisActive ||
+            dashAudit.syncTouch !== false ||
+            dashAudit.autoRaf !== false ||
+            dashAudit.lerp !== 0.085
+          ) {
             dashboardAsideOk = false;
             console.error(`[perf:scroll] /dashboard invariant failure: ${JSON.stringify(dashAudit)}`);
           }

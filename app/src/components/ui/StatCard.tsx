@@ -9,7 +9,7 @@ import { AnimatedCounter } from "./AnimatedCounter";
 import { Badge, type BadgeTone } from "./Badge";
 import { type CardTier } from "./Card";
 import { AppIcon } from "./Icon";
-import { AnimatedFocusRing, useCursorTilt, useTactileProps } from "./motion-primitives";
+import { AnimatedFocusRing, useCursorTilt, useSpotlight, useTactileProps } from "./motion-primitives";
 
 export interface StatCardProps {
   label: string;
@@ -41,6 +41,7 @@ export interface StatCardProps {
 const ICON_TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
   primary: "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] border-[var(--ea-gold-border)]",
+  ink: "bg-[#16181D] text-[#FAF8F4] border-black/20 dark:bg-[#F5F2EB] dark:text-[#111214] dark:border-white/30",
   emerald: "bg-accent-emerald/12 text-[var(--ea-emerald-text)] border-accent-emerald/25",
   amber: "bg-accent-amber/12 text-[var(--ea-amber-text)] border-accent-amber/30",
   rose: "bg-accent-rose/12 text-[var(--ea-rose-text)] border-accent-rose/25",
@@ -84,8 +85,9 @@ export function StatCard({
   const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard");
 
   const resolvedTier: CardTier = tier ?? (featured ? "hero" : compact ? "sunken" : "standard");
-  const shouldTilt = tilt ?? resolvedTier === "hero";
-  const tiltCtrl = useCursorTilt({ maxDeg: 2.2, disabled: !shouldTilt || !enabled });
+  const shouldTilt = Boolean(tilt);
+  const tiltCtrl = useCursorTilt({ maxDeg: 3.5, disabled: !shouldTilt || !enabled });
+  const spotlightCtrl = useSpotlight({ disabled: resolvedTier === "sunken" });
   const animateEntrance = enabled && !skipEntrance;
   const resolvedIconTone: BadgeTone =
     iconTone ??
@@ -124,18 +126,25 @@ export function StatCard({
           : undefined
       }
       {...tactileProps}
-      {...(shouldTilt && enabled ? tiltCtrl.handlers : {})}
+      onPointerMove={(e) => {
+        spotlightCtrl.handlers.onPointerMove?.(e);
+        tiltCtrl.handlers.onPointerMove?.(e);
+      }}
+      onPointerLeave={(e) => {
+        spotlightCtrl.handlers.onPointerLeave?.(e);
+        tiltCtrl.handlers.onPointerLeave?.();
+      }}
       style={shouldTilt && enabled ? tiltCtrl.tiltStyle : undefined}
       className={cn(
         resolvedTier === "hero"
-          ? "ea-surface-hero ea-liquid-sheen p-[var(--space-6)]"
+          ? "ea-surface-hero ea-spotlight ea-liquid-sheen p-[var(--space-6)]"
           : compact
-            ? "ea-surface-sunken ea-interactive rounded-[var(--ea-radius-md)] p-[var(--space-4)]"
+            ? "ea-surface-sunken ea-interactive rounded-[var(--ea-radius-md)] px-[var(--space-4)] py-3"
             : resolvedTier === "sunken"
               ? "ea-surface-sunken ea-interactive rounded-[var(--radius-card)] p-[var(--space-5)]"
-              : "ea-surface ea-interactive ea-liquid-sheen rounded-[var(--radius-card)] p-[var(--space-6)]",
+              : "ea-paper ea-foil-border ea-spotlight ea-interactive ea-liquid-sheen rounded-[var(--radius-card)] p-[var(--space-6)]",
         "relative min-w-0 flex flex-col justify-between",
-        compact ? "gap-[var(--space-3)]" : "gap-[var(--space-4)]",
+        compact ? "gap-2" : "gap-[var(--space-4)]",
         isInteractive
           ? "cursor-pointer focus-visible:outline-none"
           : "",
@@ -211,7 +220,10 @@ export function StatCard({
             ? { delay: 0.11, duration: MOTION.durations.small, ease: MOTION.easings.smoothOut }
             : INSTANT_TRANSITION
         }
-        className="relative flex flex-wrap items-center justify-between gap-2 pt-2.5 min-w-0"
+        className={cn(
+          "relative flex flex-wrap items-center justify-between gap-2 min-w-0",
+          compact ? "pt-2" : "pt-2.5"
+        )}
       >
         <motion.span
           aria-hidden="true"

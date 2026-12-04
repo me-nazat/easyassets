@@ -35,7 +35,7 @@ export function Marquee({
       <motion.div
         animate={inView ? { x: ["0%", "-50%"] } : undefined}
         transition={{ duration: speedSeconds, ease: [0.25, 0.25, 0.75, 0.75], repeat: Infinity }}
-        className="flex w-max items-center gap-3 will-change-transform"
+        className={cn("flex w-max items-center gap-3", inView && "will-change-transform")}
       >
         {[...items, ...items].map((item, idx) => (
           <div

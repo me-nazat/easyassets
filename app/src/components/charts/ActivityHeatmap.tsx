@@ -1,17 +1,32 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { formatCurrency } from "@/lib/currency";
 import { addDaysIso, formatDisplayDate, toIsoDate } from "@/lib/dateUtils";
 import {
   buildHeatmapGrid,
   computeHeatmapMonthHeaders,
+  computeHeatmapPopoverPosition,
   type HeatmapCell,
   type HeatmapDailyDatum,
+  type HeatmapPopoverRect,
   type HeatmapSeriesKind,
 } from "@/lib/heatmap";
-import { INSTANT_TRANSITION, MOTION, useMotionSafe } from "@/lib/motion";
+import { useHydrated, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Money } from "@/components/ui/Money";
 import { MotionTabPanel } from "@/components/ui/MotionList";
@@ -24,7 +39,13 @@ export interface ActivityHeatmapProps {
   mode: "year" | "month";
   monthKey?: string;
   defaultSeries?: HeatmapSeriesKind;
+  series?: HeatmapSeriesKind;
+  onSeriesChange?: (next: HeatmapSeriesKind) => void;
   showSeriesToggle?: boolean;
+  showSummaryStats?: boolean;
+  variant?: "default" | "neutral";
+  surface?: "default" | "neutral";
+  selectedDate?: string | null;
   rippleOriginDate?: string | null;
   onSelectDate?: (date: string) => void;
   loading?: boolean;
@@ -71,19 +92,323 @@ function formatHeatmapAriaDateCached(iso: string): string {
   return formatted;
 }
 
+interface PopoverShowPayload {
+  date: string;
+  weekdayLabel: string;
+  earning: number;
+  expense: number;
+  rect: HeatmapPopoverRect;
+}
+
+interface HeatmapPopoverHandle {
+  show: (payload: PopoverShowPayload) => void;
+  scheduleHide: (delayMs?: number) => void;
+  hideImmediate: () => void;
+}
+
+interface PopoverVisualState {
+  isOpen: boolean;
+  canGlide: boolean;
+  x: number;
+  y: number;
+  transformOrigin: string;
+  date: string;
+  weekdayLabel: string;
+  earning: number;
+  expense: number;
+}
+
+const INITIAL_POPOVER_STATE: PopoverVisualState = {
+  isOpen: false,
+  canGlide: false,
+  x: 0,
+  y: 0,
+  transformOrigin: "50% 100%",
+  date: "",
+  weekdayLabel: "",
+  earning: 0,
+  expense: 0,
+};
+
+/**
+ * Single persistent portal-mounted liquid-glass golden popover per heatmap.
+ * Isolated from the 365-cell grid so rapid hovering updates only this card via
+ * GPU-accelerated translate3d with zero grid re-renders, zero unmount flicker,
+ * and zero pointer-event interference.
+ */
+const HeatmapPopover = memo(
+  forwardRef<
+    HeatmapPopoverHandle,
+    { currency: string; todayIso: string; enabled: boolean }
+  >(function HeatmapPopover({ currency, todayIso, enabled }, ref) {
+    const hydrated = useHydrated();
+    const [state, setState] = useState<PopoverVisualState>(INITIAL_POPOVER_STATE);
+    const cardRef = useRef<HTMLDivElement>(null);
+    const hideTimerRef = useRef<number | null>(null);
+    const wasOpenRef = useRef(false);
+    const sizeRef = useRef<{ width: number; height: number }>({
+      width: 256,
+      height: 134,
+    });
+
+    const clearHideTimer = useCallback(() => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    }, []);
+
+    const closeNow = useCallback(() => {
+      hideTimerRef.current = null;
+      wasOpenRef.current = false;
+      setState((prev) =>
+        prev.isOpen || prev.canGlide ? { ...prev, isOpen: false, canGlide: false } : prev
+      );
+    }, []);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        show(payload) {
+          clearHideTimer();
+          if (typeof window === "undefined") return;
+
+          const placement = computeHeatmapPopoverPosition({
+            cellRect: payload.rect,
+            popoverSize: sizeRef.current,
+            viewport: {
+              width: window.innerWidth,
+              height: window.innerHeight,
+            },
+            margin: 12,
+            gap: 10,
+            topSafeInset: 72,
+          });
+
+          const alreadyOpen = wasOpenRef.current;
+          wasOpenRef.current = true;
+
+          setState((prev) => ({
+            isOpen: true,
+            canGlide: alreadyOpen ? prev.canGlide : false,
+            x: placement.x,
+            y: placement.y,
+            transformOrigin: placement.transformOrigin,
+            date: payload.date,
+            weekdayLabel: payload.weekdayLabel,
+            earning: payload.earning,
+            expense: payload.expense,
+          }));
+        },
+        scheduleHide(delayMs = 68) {
+          clearHideTimer();
+          if (typeof window === "undefined") return;
+          hideTimerRef.current = window.setTimeout(closeNow, delayMs);
+        },
+        hideImmediate() {
+          clearHideTimer();
+          closeNow();
+        },
+      }),
+      [clearHideTimer, closeNow]
+    );
+
+    // Enable smooth GPU transform gliding strictly after initial coordinate snap
+    useEffect(() => {
+      if (!state.isOpen || state.canGlide || !enabled || typeof window === "undefined") return;
+      const raf = window.requestAnimationFrame(() => {
+        setState((prev) => (prev.isOpen && !prev.canGlide ? { ...prev, canGlide: true } : prev));
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }, [state.isOpen, state.canGlide, enabled]);
+
+    // Observe rendered popover size asynchronously so edge clamping stays exact without reflow
+    useEffect(() => {
+      if (!hydrated || typeof ResizeObserver === "undefined") return;
+      const el = cardRef.current;
+      if (!el) return;
+
+      const observer = new ResizeObserver((entries) => {
+        const box = entries[0]?.borderBoxSize?.[0];
+        if (box) {
+          sizeRef.current = {
+            width: Math.max(220, Math.round(box.inlineSize)),
+            height: Math.max(100, Math.round(box.blockSize)),
+          };
+        } else {
+          const rect = entries[0]?.contentRect;
+          if (rect && rect.width > 0 && rect.height > 0) {
+            sizeRef.current = {
+              width: Math.max(220, Math.round(rect.width + 32)),
+              height: Math.max(100, Math.round(rect.height + 24)),
+            };
+          }
+        }
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [hydrated]);
+
+    // Dismiss cleanly on scroll, viewport resize, or Escape so fixed coords never go stale
+    useEffect(() => {
+      if (!state.isOpen || typeof window === "undefined") return;
+      const handleScrollOrResize = () => {
+        clearHideTimer();
+        closeNow();
+      };
+      const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+        if (e.key === "Escape") {
+          clearHideTimer();
+          closeNow();
+        }
+      };
+      window.addEventListener("scroll", handleScrollOrResize, { capture: true, passive: true });
+      window.addEventListener("resize", handleScrollOrResize, { passive: true });
+      window.addEventListener("keydown", handleKeyDown);
+      return () => {
+        window.removeEventListener("scroll", handleScrollOrResize, true);
+        window.removeEventListener("resize", handleScrollOrResize);
+        window.removeEventListener("keydown", handleKeyDown);
+      };
+    }, [state.isOpen, clearHideTimer, closeNow]);
+
+    useEffect(() => () => clearHideTimer(), [clearHideTimer]);
+
+    if (!hydrated || typeof document === "undefined") {
+      return null;
+    }
+
+    const netDay = state.earning - state.expense;
+    const isToday = state.date !== "" && state.date === todayIso;
+    const isDualStream = state.earning > 0 && state.expense > 0;
+    const displayDate = state.date
+      ? `${state.weekdayLabel}, ${formatDisplayDate(state.date)}`
+      : "";
+
+    const outerTransition =
+      enabled && state.canGlide
+        ? "transform 145ms cubic-bezier(0.22, 1, 0.36, 1)"
+        : "none";
+
+    const innerTransition = enabled
+      ? state.isOpen
+        ? "opacity 135ms cubic-bezier(0.22, 1, 0.36, 1), transform 135ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0ms"
+        : "opacity 120ms cubic-bezier(0.22, 1, 0.36, 1), transform 120ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0ms 120ms"
+      : "none";
+
+    return createPortal(
+      <div
+        aria-hidden={!state.isOpen}
+        style={{
+          position: "fixed",
+          left: 0,
+          top: 0,
+          zIndex: 45,
+          pointerEvents: "none",
+          transform: `translate3d(${state.x}px, ${state.y}px, 0)`,
+          transition: outerTransition,
+        }}
+      >
+        <div
+          ref={cardRef}
+          role="tooltip"
+          data-heatmap-popover="true"
+          data-open={state.isOpen ? "true" : "false"}
+          style={{
+            transformOrigin: state.transformOrigin,
+            opacity: state.isOpen ? 1 : 0,
+            transform: state.isOpen ? "scale(1)" : "scale(0.97)",
+            visibility: state.isOpen ? "visible" : "hidden",
+            transition: innerTransition,
+          }}
+          className="ea-liquid-glass-popover pointer-events-none relative min-w-[244px] max-w-[292px] rounded-[var(--ea-radius-lg)] px-4 py-3 text-[12px] text-[var(--ea-ink)] select-none"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-[var(--ea-gold-bright)]/70 to-transparent"
+          />
+
+          <div className="mb-2.5 flex items-center justify-between gap-3 border-b border-[var(--ea-gold-border)]/45 pb-2">
+            <span className="font-heading text-[13px] font-semibold tracking-[-0.01em] text-[var(--ea-ink)] whitespace-nowrap">
+              {displayDate}
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isDualStream ? (
+                <span
+                  aria-label="Dual-stream activity"
+                  className="inline-block h-1.5 w-1.5 rounded-full bg-primary"
+                />
+              ) : null}
+              {isToday ? (
+                <span className="rounded-[var(--radius-pill)] border border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[var(--ea-primary-text)]">
+                  Today
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 tabular-nums">
+            <div className="flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ea-ink-secondary)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-emerald" aria-hidden="true" />
+                Inflow
+              </span>
+              <span className="font-semibold text-[var(--ea-emerald-text)]">
+                <Money value={state.earning} currency={currency} />
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-6">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ea-ink-secondary)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-rose" aria-hidden="true" />
+                Outflow
+              </span>
+              <span className="font-semibold text-[var(--ea-rose-text)]">
+                <Money value={state.expense} currency={currency} />
+              </span>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-6 border-t border-[var(--ea-gold-border)]/40 pt-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ea-ink-secondary)]">
+                Net
+              </span>
+              <span
+                className={cn(
+                  "text-[13px] font-bold tracking-[-0.01em]",
+                  netDay > 0
+                    ? "text-[var(--ea-emerald-text)]"
+                    : netDay < 0
+                      ? "text-[var(--ea-rose-text)]"
+                      : "text-[var(--ea-ink)]"
+                )}
+              >
+                {netDay > 0 ? "+" : netDay < 0 ? "−" : ""}
+                <Money value={Math.abs(netDay)} currency={currency} />
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  })
+);
+
 interface HeatmapYearCellProps {
   date: string;
   level: 0 | 1 | 2 | 3 | 4 | 5;
   hasBoth: boolean;
   isHighlighted: boolean;
+  isNeutralZero: boolean;
   animClass: string;
   animDelayMs: number;
   ariaLabel: string;
   enabled: boolean;
-  onCellEnter: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  onCellFocus: (e: React.FocusEvent<HTMLButtonElement>) => void;
+  onCellEnter: (e: MouseEvent<HTMLButtonElement>) => void;
+  onCellFocus: (e: FocusEvent<HTMLButtonElement>) => void;
   onCellLeave: () => void;
-  onCellClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onCellBlur: () => void;
+  onCellClick: (e: MouseEvent<HTMLButtonElement>) => void;
   onCellKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
@@ -92,6 +417,7 @@ const HeatmapYearCell = memo(function HeatmapYearCell({
   level,
   hasBoth,
   isHighlighted,
+  isNeutralZero,
   animClass,
   animDelayMs,
   ariaLabel,
@@ -99,9 +425,19 @@ const HeatmapYearCell = memo(function HeatmapYearCell({
   onCellEnter,
   onCellFocus,
   onCellLeave,
+  onCellBlur,
   onCellClick,
   onCellKeyDown,
 }: HeatmapYearCellProps) {
+  const inlineStyle =
+    enabled && animClass
+      ? isNeutralZero
+        ? { animationDelay: `${animDelayMs}ms`, backgroundColor: "var(--ea-surface-sunken)" }
+        : { animationDelay: `${animDelayMs}ms` }
+      : isNeutralZero
+        ? { backgroundColor: "var(--ea-surface-sunken)" }
+        : undefined;
+
   return (
     <button
       type="button"
@@ -110,16 +446,17 @@ const HeatmapYearCell = memo(function HeatmapYearCell({
       onMouseEnter={onCellEnter}
       onFocus={onCellFocus}
       onMouseLeave={onCellLeave}
+      onBlur={onCellBlur}
       onClick={onCellClick}
       onKeyDown={onCellKeyDown}
-      style={enabled && animClass ? { animationDelay: `${animDelayMs}ms` } : undefined}
+      style={inlineStyle}
       aria-label={ariaLabel}
       className={cn(
-        "ea-hm-cell ea-focus-outline relative h-3 w-3 rounded-[2px] cursor-pointer transition-[transform,filter] duration-[var(--duration-hover)] ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-125 hover:brightness-115 hover:z-10",
+        "ea-hm-cell ea-focus-outline relative w-full aspect-square min-h-[11px] rounded-[2.5px] cursor-pointer transition-[transform,filter] duration-[var(--duration-hover)] ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-125 hover:brightness-110 hover:z-10 hover:ring-[1.5px] hover:ring-primary/80",
         animClass,
         hasBoth && "ring-1 ring-primary/50",
         isHighlighted &&
-        "ring-[1.5px] ring-primary ring-offset-1 ring-offset-[var(--ea-surface)] z-10"
+          "ring-[1.5px] ring-primary ring-offset-1 ring-offset-[var(--ea-surface)] z-10"
       )}
     />
   );
@@ -137,6 +474,7 @@ const HeatmapMonthCell = memo(function HeatmapMonthCell({
   textToneClass,
   hasBoth,
   isHighlighted,
+  isNeutralZero,
   animClass,
   animDelayMs,
   ariaLabel,
@@ -144,9 +482,19 @@ const HeatmapMonthCell = memo(function HeatmapMonthCell({
   onCellEnter,
   onCellFocus,
   onCellLeave,
+  onCellBlur,
   onCellClick,
   onCellKeyDown,
 }: HeatmapMonthCellProps) {
+  const inlineStyle =
+    enabled && animClass
+      ? isNeutralZero
+        ? { animationDelay: `${animDelayMs}ms`, backgroundColor: "var(--ea-surface-sunken)" }
+        : { animationDelay: `${animDelayMs}ms` }
+      : isNeutralZero
+        ? { backgroundColor: "var(--ea-surface-sunken)" }
+        : undefined;
+
   return (
     <button
       type="button"
@@ -155,16 +503,17 @@ const HeatmapMonthCell = memo(function HeatmapMonthCell({
       onMouseEnter={onCellEnter}
       onFocus={onCellFocus}
       onMouseLeave={onCellLeave}
+      onBlur={onCellBlur}
       onClick={onCellClick}
       onKeyDown={onCellKeyDown}
-      style={enabled && animClass ? { animationDelay: `${animDelayMs}ms` } : undefined}
+      style={inlineStyle}
       aria-label={ariaLabel}
       className={cn(
-        "ea-hm-cell ea-focus-outline relative h-8 rounded-[var(--ea-radius-sm)] flex items-center justify-center text-[11px] font-semibold tabular-nums cursor-pointer transition-[transform,filter] duration-[var(--duration-hover)] ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-125 hover:brightness-115 hover:z-10",
+        "ea-hm-cell ea-focus-outline relative h-8 sm:h-9 rounded-[var(--ea-radius-sm)] flex items-center justify-center text-[11px] font-semibold tabular-nums cursor-pointer transition-[transform,filter] duration-[var(--duration-hover)] ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.08] hover:brightness-110 hover:z-10 hover:ring-[1.5px] hover:ring-primary/80",
         animClass,
         textToneClass,
         hasBoth && "ring-1 ring-primary/50",
-        isHighlighted && "ring-[1.5px] ring-primary ring-offset-1 ring-offset-[var(--ea-surface)]"
+        isHighlighted && "ring-[1.5px] ring-primary ring-offset-1 ring-offset-[var(--ea-surface)] z-10"
       )}
     >
       {dayNum}
@@ -200,7 +549,13 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   mode,
   monthKey,
   defaultSeries = "expense",
+  series: controlledSeries,
+  onSeriesChange,
   showSeriesToggle = true,
+  showSummaryStats = true,
+  variant,
+  surface,
+  selectedDate,
   rippleOriginDate = null,
   onSelectDate,
   loading = false,
@@ -209,26 +564,48 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   className,
 }: ActivityHeatmapProps) {
   const { enabled } = useMotionSafe();
-  const [series, setSeries] = useState<HeatmapSeriesKind>(defaultSeries);
+  const instanceId = useId();
+  const [internalSeries, setInternalSeries] = useState<HeatmapSeriesKind>(defaultSeries);
   const [seriesDir, setSeriesDir] = useState<1 | -1>(1);
-  const [hovered, setHovered] = useState<HeatmapCell | null>(null);
-  const [hoverPos, setHoverPos] = useState<{ x: number; y: number; w: number } | null>(null);
   const [internalRippleDate, setInternalRippleDate] = useState<string | null>(null);
   const [rippleNonce, setRippleNonce] = useState(0);
   const gridContainerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HeatmapPopoverHandle>(null);
 
-  const activeRippleDate = rippleOriginDate ?? internalRippleDate;
+  const series = controlledSeries ?? internalSeries;
+  const resolvedVariant = variant ?? surface ?? "default";
+  const isNeutralSurface = resolvedVariant === "neutral";
+  const activeRippleDate = selectedDate ?? rippleOriginDate ?? internalRippleDate;
   const todayIso = toIsoDate();
 
   useEffect(() => {
-    if (!rippleOriginDate) return;
+    const triggerDate = selectedDate ?? rippleOriginDate;
+    if (!triggerDate) return;
     setRippleNonce((n) => n + 1);
-  }, [rippleOriginDate]);
+  }, [selectedDate, rippleOriginDate]);
+
+  useEffect(() => {
+    popoverRef.current?.hideImmediate();
+  }, [mode, monthKey]);
 
   const dailyLookup = useMemo(() => {
     const map = new Map<string, HeatmapDailyDatum>();
     for (const item of dailySeries) {
-      map.set(item.date, item);
+      const key = item.date.slice(0, 10);
+      const prev = map.get(key);
+      if (prev) {
+        map.set(key, {
+          date: key,
+          earning: prev.earning + item.earning,
+          expense: prev.expense + item.expense,
+        });
+      } else {
+        map.set(key, {
+          date: key,
+          earning: item.earning,
+          expense: item.expense,
+        });
+      }
     }
     return map;
   }, [dailySeries]);
@@ -284,53 +661,66 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
 
   const zeroCurrencyLabel = useMemo(() => formatCurrency(0, currency), [currency]);
 
-  const handleCellEnter = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>) => {
-      const date = e.currentTarget.dataset.date;
+  const showPopoverForButton = useCallback(
+    (btn: HTMLButtonElement) => {
+      const date = btn.dataset.date;
       if (!date) return;
       const cell = gridCellByDate.get(date);
       if (!cell) return;
-      setHovered(cell);
-      const box = gridContainerRef.current?.getBoundingClientRect();
-      const cellRect = e.currentTarget.getBoundingClientRect();
-      if (box) {
-        setHoverPos({
-          x: cellRect.left - box.left + cellRect.width / 2,
-          y: cellRect.top - box.top,
-          w: box.width,
-        });
-      }
+      const datum = dailyLookup.get(date);
+      const rect = btn.getBoundingClientRect();
+      popoverRef.current?.show({
+        date: cell.date,
+        weekdayLabel: cell.weekdayLabel,
+        earning: datum?.earning ?? (series === "earning" ? cell.value : 0),
+        expense: datum?.expense ?? (series === "expense" ? cell.value : 0),
+        rect: {
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          width: rect.width,
+          height: rect.height,
+        },
+      });
     },
-    [gridCellByDate]
+    [gridCellByDate, dailyLookup, series]
+  );
+
+  const handleCellEnter = useCallback(
+    (e: MouseEvent<HTMLButtonElement>) => {
+      showPopoverForButton(e.currentTarget);
+    },
+    [showPopoverForButton]
   );
 
   const handleCellFocus = useCallback(
-    (e: React.FocusEvent<HTMLButtonElement>) => {
-      const date = e.currentTarget.dataset.date;
-      if (!date) return;
-      const cell = gridCellByDate.get(date);
-      if (!cell) return;
-      setHovered(cell);
-      const box = gridContainerRef.current?.getBoundingClientRect();
-      const cellRect = e.currentTarget.getBoundingClientRect();
-      if (box) {
-        setHoverPos({
-          x: cellRect.left - box.left + cellRect.width / 2,
-          y: cellRect.top - box.top,
-          w: box.width,
-        });
-      }
+    (e: FocusEvent<HTMLButtonElement>) => {
+      showPopoverForButton(e.currentTarget);
     },
-    [gridCellByDate]
+    [showPopoverForButton]
   );
 
   const handleCellLeave = useCallback(() => {
-    setHovered(null);
-    setHoverPos(null);
+    popoverRef.current?.scheduleHide(110);
+  }, []);
+
+  const handleCellBlur = useCallback(() => {
+    popoverRef.current?.scheduleHide(40);
+  }, []);
+
+  const handleGridLeave = useCallback(() => {
+    popoverRef.current?.scheduleHide(36);
+  }, []);
+
+  const handleGridBlur = useCallback((e: FocusEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      popoverRef.current?.hideImmediate();
+    }
   }, []);
 
   const handleCellClick = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>) => {
+    (e: MouseEvent<HTMLButtonElement>) => {
       const date = e.currentTarget.dataset.date;
       if (!date) return;
       setInternalRippleDate(date);
@@ -392,13 +782,13 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
   const ramp = series === "earning" ? EARNING_RAMP : EXPENSE_RAMP;
   const seriesLabel = series === "earning" ? "Earnings" : "Expenses";
   const seriesLower = seriesLabel.toLowerCase();
-  const hoveredDatum = hovered ? dailyLookup.get(hovered.date) : undefined;
-  const hoveredBothStreams = Boolean(
-    hoveredDatum && hoveredDatum.earning > 0 && hoveredDatum.expense > 0
-  );
 
   return (
-    <div className={cn("space-y-3", className)} data-chart-state="ready">
+    <div
+      className={cn("space-y-3", className)}
+      data-chart-state="ready"
+      data-hm-variant={resolvedVariant}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <MotionTabPanel panelKey={series} direction={seriesDir}>
           <div className="text-xs text-[var(--ea-ink-secondary)] flex flex-wrap items-center gap-2">
@@ -406,7 +796,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
               <Money value={grid.totalValue} currency={currency} />
             </span>
             <span>
-              {seriesLabel.toLowerCase()} across {grid.activeDays} active{" "}
+              {seriesLower} across {grid.activeDays} active{" "}
               {grid.activeDays === 1 ? "day" : "days"}
             </span>
           </div>
@@ -414,16 +804,14 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
 
         {showSeriesToggle ? (
           <SegmentedControl
-            layoutId={`hm-series-${mode}`}
+            layoutId={`hm-series-${mode}-${instanceId}`}
             value={series}
             onChange={(next) => {
               setSeriesDir(next === "earning" ? 1 : -1);
-              setSeries(next);
-              if (hovered) {
-                const datum = dailyLookup.get(hovered.date);
-                const nextVal = datum ? (next === "earning" ? datum.earning : datum.expense) : 0;
-                setHovered({ ...hovered, value: nextVal });
+              if (controlledSeries === undefined) {
+                setInternalSeries(next);
               }
+              onSeriesChange?.(next);
             }}
             options={[
               { value: "expense", label: "EXPENSES" },
@@ -439,178 +827,73 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
         style={{ contain: "layout style" }}
         className="ea-hm-scope relative"
       >
-        <AnimatePresence>
-          {hovered && hoverPos ? (
-            <motion.div
-              key="heatmap-tooltip"
-              role="tooltip"
-              initial={
-                enabled
-                  ? {
-                    opacity: 0,
-                    scale: 0.94,
-                    x: Math.max(8, Math.min(hoverPos.w - 224, hoverPos.x - 104)),
-                    y: Math.max(0, hoverPos.y - 78),
-                  }
-                  : false
-              }
-              animate={{
-                opacity: 1,
-                scale: 1,
-                x: Math.max(8, Math.min(hoverPos.w - 224, hoverPos.x - 104)),
-                y: Math.max(0, hoverPos.y - 82),
-              }}
-              exit={enabled ? { opacity: 0, scale: 0.94 } : undefined}
-              transition={
-                enabled
-                  ? { duration: MOTION.durations.tooltip, ease: MOTION.easings.emphasized }
-                  : INSTANT_TRANSITION
-              }
-              style={{ left: 0, top: 0 }}
-              className="pointer-events-none absolute z-30 min-w-[208px] rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] px-3 py-2 text-[11px] shadow-[var(--shadow-elevated)]"
-            >
-              <div className="mb-1 flex items-center justify-between gap-2 font-semibold text-[var(--ea-ink)]">
-                <span>
-                  {hovered.weekdayLabel}, {formatDisplayDate(hovered.date)}
-                </span>
-                {hovered.date === todayIso ? (
-                  <span className="rounded-[var(--radius-pill)] bg-primary/15 px-1.5 py-0.5 text-[9px] font-bold text-[var(--ea-primary-text)]">
-                    Today
-                  </span>
-                ) : null}
-              </div>
-              <div className="space-y-0.5 tabular-nums">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-[var(--ea-ink-muted)]">Inflow</span>
-                  <span className="font-semibold text-[var(--ea-emerald-text)]">
-                    <Money value={hoveredDatum?.earning ?? (series === "earning" ? hovered.value : 0)} currency={currency} />
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-[var(--ea-ink-muted)]">Outflow</span>
-                  <span className="font-semibold text-[var(--ea-rose-text)]">
-                    <Money value={hoveredDatum?.expense ?? (series === "expense" ? hovered.value : 0)} currency={currency} />
-                  </span>
-                </div>
-                {(() => {
-                  const inf = hoveredDatum?.earning ?? (series === "earning" ? hovered.value : 0);
-                  const out = hoveredDatum?.expense ?? (series === "expense" ? hovered.value : 0);
-                  const netDay = inf - out;
-                  return (
-                    <div className="mt-1 flex items-center justify-between gap-4 border-t border-[var(--ea-divider)] pt-1">
-                      <span className="text-[var(--ea-ink-secondary)] font-medium">Net</span>
-                      <span
-                        className={cn(
-                          "font-bold",
-                          netDay >= 0 ? "text-[var(--ea-emerald-text)]" : "text-[var(--ea-rose-text)]"
-                        )}
-                      >
-                        {netDay >= 0 ? "+" : "−"}
-                        <Money value={Math.abs(netDay)} currency={currency} />
-                      </span>
-                    </div>
-                  );
-                })()}
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+        <HeatmapPopover ref={popoverRef} currency={currency} todayIso={todayIso} enabled={enabled} />
 
-        {/* Screen-reader live readout + compact active pill strip without resting instruction clutter */}
-        <div
-          role="status"
-          aria-live="polite"
-          className={cn(
-            hovered
-              ? "flex flex-wrap min-h-[34px] items-center justify-between gap-2 rounded-[var(--ea-radius-md)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] px-3 py-1.5 text-xs"
-              : "sr-only"
-          )}
-        >
-          {hovered ? (
-            <>
-              <span className="font-medium text-[var(--ea-ink)]">
-                {hovered.weekdayLabel}, {formatDisplayDate(hovered.date)}
-                {hovered.date === todayIso ? (
-                  <span className="ml-2 rounded-[var(--radius-pill)] bg-primary/15 px-1.5 py-0.5 text-[10px] font-bold text-[var(--ea-primary-text)]">
-                    Today
-                  </span>
-                ) : null}
-                {hoveredBothStreams ? (
-                  <span className="ml-2 rounded-[var(--radius-pill)] border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ea-primary-text)]">
-                    Dual-stream
-                  </span>
-                ) : null}
-              </span>
-              <span className="inline-flex flex-wrap items-center gap-3 font-semibold tabular-nums">
-                <span className="text-[var(--ea-emerald-text)]">
-                  In: <Money value={hoveredDatum?.earning ?? (series === "earning" ? hovered.value : 0)} currency={currency} />
-                </span>
-                <span className="text-[var(--ea-rose-text)]">
-                  Out: <Money value={hoveredDatum?.expense ?? (series === "expense" ? hovered.value : 0)} currency={currency} />
-                </span>
-                {(() => {
-                  const inf = hoveredDatum?.earning ?? (series === "earning" ? hovered.value : 0);
-                  const out = hoveredDatum?.expense ?? (series === "expense" ? hovered.value : 0);
-                  const netDay = inf - out;
-                  return (
-                    <span className={netDay >= 0 ? "text-[var(--ea-ink)]" : "text-[var(--ea-rose-text)]"}>
-                      Net: {netDay >= 0 ? "+" : "−"}
-                      <Money value={Math.abs(netDay)} currency={currency} />
-                    </span>
-                  );
-                })()}
-              </span>
-            </>
-          ) : (
-            <span>
-              {grid.maxValue === 0
-                ? `No ${seriesLabel.toLowerCase()} recorded in this range.`
-                : `${seriesLabel} calendar active for ${grid.activeDays} days.`}
-            </span>
-          )}
+        {/* Screen-reader live summary strictly out-of-flow so hovering never shifts grid geometry */}
+        <div role="status" aria-live="polite" className="sr-only">
+          {grid.maxValue === 0
+            ? `No ${seriesLower} recorded in this range.`
+            : `${seriesLabel} calendar active for ${grid.activeDays} days.`}
         </div>
 
         {mode === "year" ? (
           <div className="relative">
-            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-5 bg-gradient-to-r from-[var(--ea-surface)] to-transparent" aria-hidden="true" />
-            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-7 bg-gradient-to-l from-[var(--ea-surface)] to-transparent" aria-hidden="true" />
+            <div
+              className="pointer-events-none absolute inset-y-0 left-0 z-10 w-4 bg-gradient-to-r from-[var(--ea-surface)] to-transparent lg:hidden"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-[var(--ea-surface)] to-transparent lg:hidden"
+              aria-hidden="true"
+            />
 
             <div className="overflow-x-auto pb-1">
-              <div className="inline-flex flex-col gap-1 min-w-[680px]">
-                {/* Positioned, collision-free month labels spanning week columns */}
+              <div className="flex w-full min-w-[840px] flex-col gap-1.5">
+                {/* Positioned, collision-free month labels spanning full-width week columns */}
                 {(() => {
                   const headers = computeHeatmapMonthHeaders(grid.weeks);
-                  const gridWidthPx = Math.max(0, grid.weeks.length * 16 - 4);
+                  const weekCount = Math.max(1, grid.weeks.length);
                   return (
-                    <div
-                      className="relative ml-9 h-4 overflow-hidden text-[10px] font-semibold uppercase tracking-wider text-[var(--ea-ink-muted)]"
-                      style={{ width: `${gridWidthPx}px` }}
-                    >
-                      {headers.map((h) => (
-                        <span
-                          key={`${h.monthKey}-${h.weekIndex}`}
-                          style={{ left: `${h.leftPx}px`, maxWidth: `${h.spanWidthPx}px` }}
-                          className="absolute top-0 whitespace-nowrap leading-none truncate"
-                        >
-                          {h.label}
-                        </span>
-                      ))}
+                    <div className="flex gap-2">
+                      <div className="w-7 shrink-0" aria-hidden="true" />
+                      <div className="relative flex-1 h-4 overflow-hidden text-[10px] font-semibold uppercase tracking-wider text-[var(--ea-ink-muted)]">
+                        {headers.map((h) => {
+                          const spanCols = Math.max(2, Math.round(h.spanWidthPx / 16));
+                          return (
+                            <span
+                              key={`${h.monthKey}-${h.weekIndex}`}
+                              style={{
+                                left: `${(h.weekIndex / weekCount) * 100}%`,
+                                maxWidth: `${(spanCols / weekCount) * 100}%`,
+                              }}
+                              className="absolute top-0 whitespace-nowrap leading-none truncate"
+                            >
+                              {h.label}
+                            </span>
+                          );
+                        })}
+                      </div>
                     </div>
                   );
                 })()}
 
-                <div className="flex gap-2">
-                  {/* Full Mon-Sun weekday rail */}
+                <div className="flex items-stretch gap-2">
+                  {/* Full Mon-Sun weekday rail vertically synced to 7 equal rows */}
                   <div className="grid grid-rows-7 gap-1 w-7 shrink-0 text-[9.5px] font-medium text-[var(--ea-ink-muted)]">
                     {ROW_DAY_LABELS.map((lbl) => (
-                      <span key={lbl} className="h-3 leading-3 flex items-center">
+                      <span key={lbl} className="flex items-center leading-none">
                         {lbl}
                       </span>
                     ))}
                   </div>
 
-                  {/* Week columns with 300ms color transition & cross-stream highlight */}
-                  <div className={cn("flex gap-1", enabled && "ea-heatmap-grid-enter")}>
+                  {/* Week columns stretching seamlessly across full card width */}
+                  <div
+                    onMouseLeave={handleGridLeave}
+                    onBlur={handleGridBlur}
+                    style={{ gridTemplateColumns: `repeat(${grid.weeks.length}, minmax(0, 1fr))` }}
+                    className={cn("grid flex-1 gap-1", enabled && "ea-heatmap-grid-enter")}
+                  >
                     {grid.weeks.map((week, wIdx) => (
                       <div key={week.weekIndex} className="grid grid-rows-7 gap-1">
                         {week.cells.map((cell, dIdx) => {
@@ -618,16 +901,14 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                             return (
                               <span
                                 key={cell.date}
-                                className="h-3 w-3 opacity-0 pointer-events-none"
+                                className="w-full aspect-square min-h-[11px] opacity-0 pointer-events-none"
                               />
                             );
                           }
                           const datum = dailyLookup.get(cell.date);
                           const hasBoth = Boolean(datum && datum.earning > 0 && datum.expense > 0);
                           const isHighlighted =
-                            cell.date === todayIso ||
-                            cell.date === activeRippleDate ||
-                            hovered?.date === cell.date;
+                            cell.date === todayIso || cell.date === activeRippleDate;
                           const rippleDist =
                             rippleCoord !== null
                               ? Math.abs(wIdx - rippleCoord.wIdx) + Math.abs(dIdx - rippleCoord.dIdx)
@@ -647,6 +928,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                               level={cell.level}
                               hasBoth={hasBoth}
                               isHighlighted={isHighlighted}
+                              isNeutralZero={isNeutralSurface && cell.level === 0}
                               animClass={animClass}
                               animDelayMs={animDelayMs}
                               ariaLabel={ariaLabel}
@@ -654,6 +936,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                               onCellEnter={handleCellEnter}
                               onCellFocus={handleCellFocus}
                               onCellLeave={handleCellLeave}
+                              onCellBlur={handleCellBlur}
                               onCellClick={handleCellClick}
                               onCellKeyDown={handleCellKeyDown}
                             />
@@ -671,11 +954,14 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
           <div className="space-y-2 overflow-hidden">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--ea-ink-muted)]">
               <span className="truncate">
-                {new Date(`${(monthKey ?? todayIso.slice(0, 7))}-01T00:00:00Z`).toLocaleDateString("en-US", {
-                  month: "long",
-                  year: "numeric",
-                  timeZone: "UTC",
-                })}
+                {new Date(`${(monthKey ?? todayIso.slice(0, 7))}-01T00:00:00Z`).toLocaleDateString(
+                  "en-US",
+                  {
+                    month: "long",
+                    year: "numeric",
+                    timeZone: "UTC",
+                  }
+                )}
               </span>
               <span className="shrink-0">MON–SUN CADENCE</span>
             </div>
@@ -684,7 +970,11 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                 <span key={d}>{d}</span>
               ))}
             </div>
-            <div className="grid grid-rows-[auto] gap-1.5">
+            <div
+              className="grid grid-rows-[auto] gap-1.5"
+              onMouseLeave={handleGridLeave}
+              onBlur={handleGridBlur}
+            >
               {(() => {
                 const rowMajor: HeatmapCell[] = [];
                 for (const w of grid.weeks) {
@@ -697,22 +987,22 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                 const originCol = monthRippleIdx >= 0 ? monthRippleIdx % 7 : -1;
 
                 return (
-                  <div className={cn("grid grid-cols-7 gap-1.5", enabled && "ea-heatmap-grid-enter")}>
+                  <div
+                    className={cn("grid grid-cols-7 gap-1.5", enabled && "ea-heatmap-grid-enter")}
+                  >
                     {rowMajor.map((cell, idx) => {
                       if (!cell.inRange) {
                         return (
                           <div
                             key={`pad-${cell.date}`}
-                            className="h-8 rounded-[var(--ea-radius-sm)] bg-transparent"
+                            className="h-8 sm:h-9 rounded-[var(--ea-radius-sm)] bg-transparent pointer-events-none"
                           />
                         );
                       }
                       const datum = dailyLookup.get(cell.date);
                       const hasBoth = Boolean(datum && datum.earning > 0 && datum.expense > 0);
                       const isHighlighted =
-                        cell.date === todayIso ||
-                        cell.date === activeRippleDate ||
-                        hovered?.date === cell.date;
+                        cell.date === todayIso || cell.date === activeRippleDate;
                       const row = Math.floor(idx / 7);
                       const col = idx % 7;
                       const rippleDist =
@@ -742,6 +1032,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                           textToneClass={textToneClass}
                           hasBoth={hasBoth}
                           isHighlighted={isHighlighted}
+                          isNeutralZero={isNeutralSurface && cell.level === 0}
                           animClass={animClass}
                           animDelayMs={animDelayMs}
                           ariaLabel={ariaLabel}
@@ -749,6 +1040,7 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                           onCellEnter={handleCellEnter}
                           onCellFocus={handleCellFocus}
                           onCellLeave={handleCellLeave}
+                          onCellBlur={handleCellBlur}
                           onCellClick={handleCellClick}
                           onCellKeyDown={handleCellKeyDown}
                         />
@@ -763,38 +1055,46 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
       </div>
 
       {/* Period Summary Strip (Total, Active Average, Peak Day) */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/35 px-3 py-2 text-xs">
-        <div>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ea-ink-muted)] block">
-            {mode === "month" ? "Month" : "Year"} Total
-          </span>
-          <span className="font-heading font-semibold tabular-nums text-[var(--ea-ink)]">
-            <Money value={summaryStats.total} currency={currency} />
-          </span>
+      {showSummaryStats ? (
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-2 sm:grid-cols-3 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] px-3 py-2 text-xs",
+            isNeutralSurface ? "bg-[var(--ea-surface-sunken)]/55" : "bg-[var(--ea-surface-2)]/35"
+          )}
+        >
+          <div>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ea-ink-muted)] block">
+              {mode === "month" ? "Month" : "Year"} Total
+            </span>
+            <span className="font-heading font-semibold tabular-nums text-[var(--ea-ink)]">
+              <Money value={summaryStats.total} currency={currency} />
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ea-ink-muted)] block">
+              Active Daily Average
+            </span>
+            <span className="font-heading font-semibold tabular-nums text-[var(--ea-ink)]">
+              <Money value={summaryStats.activeAvg} currency={currency} />
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ea-ink-muted)] block">
+              Peak Day
+            </span>
+            <span className="font-heading font-semibold tabular-nums text-[var(--ea-ink)]">
+              {summaryStats.peakDate ? (
+                <>
+                  <Money value={summaryStats.peakVal} currency={currency} compact /> (
+                  {formatDisplayDate(summaryStats.peakDate)})
+                </>
+              ) : (
+                "—"
+              )}
+            </span>
+          </div>
         </div>
-        <div>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ea-ink-muted)] block">
-            Active Daily Average
-          </span>
-          <span className="font-heading font-semibold tabular-nums text-[var(--ea-ink)]">
-            <Money value={summaryStats.activeAvg} currency={currency} />
-          </span>
-        </div>
-        <div>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ea-ink-muted)] block">
-            Peak Day
-          </span>
-          <span className="font-heading font-semibold tabular-nums text-[var(--ea-ink)]">
-            {summaryStats.peakDate ? (
-              <>
-                <Money value={summaryStats.peakVal} currency={currency} compact /> ({formatDisplayDate(summaryStats.peakDate)})
-              </>
-            ) : (
-              "—"
-            )}
-          </span>
-        </div>
-      </div>
+      ) : null}
 
       {/* Visible 5-step gradient legend with actual min -> mid -> max threshold ticks */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-[10px] font-semibold text-[var(--ea-ink-muted)]">
@@ -804,7 +1104,10 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
             Dual-stream ring
           </span>
           <span className="inline-flex items-center gap-1.5 uppercase tracking-wider">
-            <span className="inline-block h-2.5 w-2.5 rounded-[2px] border-[1.5px] border-primary" aria-hidden="true" />
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-[2px] border-[1.5px] border-primary"
+              aria-hidden="true"
+            />
             Today
           </span>
         </div>
@@ -820,7 +1123,15 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                       ? "No entries logged"
                       : `Up to ${formatCurrency(grid.stepThresholds[lvl - 1] ?? 0, currency)}`
                   }
-                  className={cn("h-3 w-4 transition-colors duration-[var(--duration-fx)]", ramp[lvl])}
+                  style={
+                    isNeutralSurface && lvl === 0
+                      ? { backgroundColor: "var(--ea-surface-sunken)" }
+                      : undefined
+                  }
+                  className={cn(
+                    "h-3 w-4 transition-colors duration-[var(--duration-fx)]",
+                    ramp[lvl]
+                  )}
                 />
               ))}
             </div>
@@ -829,7 +1140,11 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
           <div className="flex items-center gap-3 tabular-nums text-[10px] font-medium text-[var(--ea-ink-secondary)]">
             <span>{formatCurrency(0, currency, { compact: true })}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatCurrency(grid.stepThresholds[2] ?? Math.round(grid.maxValue * 0.6), currency, { compact: true })}</span>
+            <span>
+              {formatCurrency(grid.stepThresholds[2] ?? Math.round(grid.maxValue * 0.6), currency, {
+                compact: true,
+              })}
+            </span>
             <span aria-hidden="true">→</span>
             <span className="font-semibold text-[var(--ea-ink)]">
               {formatCurrency(grid.maxValue, currency, { compact: true })}

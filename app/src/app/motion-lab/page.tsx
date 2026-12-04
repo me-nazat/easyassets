@@ -640,7 +640,7 @@ function MotionLabContent() {
       }}
     >
       <div className="min-h-dvh bg-[var(--ea-bg)] text-[var(--ea-ink)]">
-        <header className="sticky top-0 z-30 border-b border-[var(--ea-border)] bg-[var(--ea-surface)] px-4 sm:px-6 py-3.5">
+        <header className="ea-glass sticky top-0 z-30 border-0 border-b border-[var(--ea-border)] px-4 sm:px-6 py-3.5">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-4">
               <Link href="/" className="ea-focus-outline inline-flex items-center gap-2">

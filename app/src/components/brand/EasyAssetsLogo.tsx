@@ -122,7 +122,7 @@ export function EasyAssetsLogo({
           )}
         >
           <span>Easy</span>
-          <span className="font-semibold tracking-[-0.02em] ea-text-gradient ml-[1px]">
+          <span className="font-semibold tracking-[-0.02em] text-[var(--ea-primary-text)] ml-[1px]">
             Assets
           </span>
         </span>

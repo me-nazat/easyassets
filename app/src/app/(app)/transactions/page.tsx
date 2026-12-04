@@ -466,7 +466,7 @@ export default function TransactionsPage() {
             animate={{ y: 0, opacity: 1 }}
             exit={enabled ? { y: 40, opacity: 0 } : { opacity: 0 }}
             transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-            className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 ea-glass rounded-[var(--ea-radius-lg)] px-4 py-3 flex flex-wrap items-center gap-3 shadow-[var(--ea-elev-4)] max-w-[95vw]"
+            className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 ea-surface-elevated rounded-[var(--ea-radius-lg)] px-4 py-3 flex flex-wrap items-center gap-3 shadow-[var(--ea-elev-4)] max-w-[95vw]"
           >
             <span className="text-xs font-semibold text-[var(--ea-ink)] tabular-nums">
               {vm.selectedIds.length} {vm.t("transactions.bulkSelected")}

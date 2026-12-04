@@ -183,7 +183,7 @@ export function DebtPayoffTimelineDiagram({
         onViewportEnter={markEntered}
         className={cn("h-[272px] w-full", isDrawing && "ea-chart-drawing")}
       >
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 520, height: 272 }}>
           <AreaChart data={chartRows} margin={{ top: 20, right: 86, left: 4, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={theme.gridLine} vertical={false} />
             <ReferenceLine y={0} stroke={theme.borderStrong} strokeWidth={1.25} />

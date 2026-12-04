@@ -19,6 +19,17 @@ export type PrincipleSuppressionContext =
   | "during-scroll"
   | "low-end-device";
 
+export const MOTION_DURATION_TIERS = {
+  /** Tactile micro-feedback: button press, hover, focus ring, tooltip fade (100–220 ms). */
+  micro: { minMs: 100, maxMs: 220 },
+  /** Controls & overlay panels: toggles, selects, dropdowns, modals, sheets (240–450 ms). */
+  controlPanel: { minMs: 240, maxMs: 450 },
+  /** Section & route reveals: staggered grids, view crossfades, scroll reveals (600–1000 ms). */
+  reveal: { minMs: 600, maxMs: 1000 },
+  /** Hero & chart choreography: landing showcase, SVG line draws, gauge sweeps (up to 1500 ms). */
+  heroChart: { minMs: 600, maxMs: 1500 },
+} as const;
+
 export interface MotionPrinciple {
   /** 1..19 */
   id: number;
@@ -35,6 +46,8 @@ export interface MotionPrinciple {
     maxDurationMs?: number;
     /** min ms for a micro-interaction triggered by this principle */
     minDurationMs?: number;
+    /** calibrated duration tiers for micro, control/panel, reveal, and hero/chart motion */
+    tiers?: typeof MOTION_DURATION_TIERS;
     /** per-item delay for staggered sequences */
     staggerMs?: number;
     /** total budget for a staggered sequence */
@@ -83,11 +96,11 @@ export const PRINCIPLES: readonly MotionPrinciple[] = [
     key: "staggering",
     name: "Staggering",
     rule: "Bring things in one after another, not all at once.",
-    rationale: "Short directional cadences let the eye scan KPI totals before drilling into transaction rows, without ever delaying urgent data behind decorative cascading.",
-    tokens: { staggerMs: 48, staggerTotalMs: 400, spring: { stiffness: 360, damping: 32, mass: 0.85 } },
+    rationale: "Short directional cadences (<= 90 ms per step, <= 1000 ms total sequence) let the eye scan KPI totals before drilling into transaction rows without delaying urgent data.",
+    tokens: { staggerMs: 60, staggerTotalMs: 1000, spring: { stiffness: 360, damping: 32, mass: 0.85 } },
     appliesTo: ["list", "navigation", "surface"],
     forbiddenWhen: ["reduced-motion", "high-frequency-action", "off-screen"],
-    verify: { kind: "stagger", value: 70 },
+    verify: { kind: "stagger", value: 90 },
   },
   {
     id: 4,
@@ -204,11 +217,11 @@ export const PRINCIPLES: readonly MotionPrinciple[] = [
     key: "timing",
     name: "Timing",
     rule: "Too slow feels laggy, too fast feels jumpy. Keep it under 300 ms.",
-    rationale: "Capping all everyday micro-interactions under 300 ms keeps filtering ledgers and switching periods snappy while leaving deliberate room for charts and modals.",
-    tokens: { minDurationMs: 80, maxDurationMs: 300 },
+    rationale: "Tiered envelopes keep micro-feedback crisp (100–220 ms) and control/panel transitions responsive (240–450 ms) while giving section reveals (600–1000 ms) and hero/chart choreography (<= 1500 ms) measured poise.",
+    tokens: { minDurationMs: 100, maxDurationMs: 450, tiers: MOTION_DURATION_TIERS },
     appliesTo: ["button", "menu", "form", "feedback", "navigation"],
     forbiddenWhen: ["off-screen"],
-    verify: { kind: "duration", value: 300 },
+    verify: { kind: "duration", value: 450 },
   },
   {
     id: 15,

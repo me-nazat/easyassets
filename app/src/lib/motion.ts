@@ -2,11 +2,11 @@ import { useContext, useSyncExternalStore } from "react";
 import confetti from "canvas-confetti";
 import {
   MotionConfigContext,
-  useReducedMotion,
   useReducedMotionConfig,
   type Transition,
   type Variants,
 } from "framer-motion";
+import { MOTION_DURATION_TIERS } from "./motion/principles";
 import { shouldSkipEntranceForFrequency } from "./visit-frequency";
 
 export type MotionPreference = "full" | "reduced" | "off";
@@ -47,17 +47,19 @@ export const MOTION = {
     tooltip: 0.06,
     chartTooltip: 0.08,
     feedback: 0.12,
-    pageIn: 0.13,
-    pageOut: 0.11,
+    pageIn: 0.42,
+    pageOut: 0.22,
     focusRing: 0.14,
     hoverLift: 0.16,
     small: 0.18,
     backdrop: 0.2,
     standard: 0.24,
     collapse: 0.28,
-    crossfade: 0.28,
+    crossfade: 0.3,
+    skeletonCrossfade: 0.3,
     fxDigit: 0.3,
     large: 0.36,
+    sectionReveal: 0.42,
     chartMorph: 0.32,
     chartLabelFade: 0.22,
     fillFade: 0.4,
@@ -96,11 +98,14 @@ export const MOTION = {
     small: 180,
     backdrop: 200,
     standard: 240,
-    crossfade: 280,
+    crossfade: 300,
     fxDigit: 300,
     chartMorph: 320,
     large: 360,
     counterReroll: 400,
+    pageIn: 420,
+    pageOut: 220,
+    themeReveal: 650,
     hero: 520,
     tintFade: 600,
     sankeyDraw: 600,
@@ -120,18 +125,22 @@ export const MOTION = {
     chartOvershoot: [0.34, 1.32, 0.64, 1] as [number, number, number, number],
   },
   /** Mass- and distance-calibrated timing tiers (asymmetric faster exits). */
+  tiers: MOTION_DURATION_TIERS,
   timing: {
-    micro: { enter: 0.12, exit: 0.08 },
-    control: { enter: 0.18, exit: 0.12 },
-    panel: { enter: 0.24, exit: 0.15 },
-    sheet: { enter: 0.34, exit: 0.18 },
-    celebration: { enter: 0.48, exit: 0.2 },
+    micro: { enter: 0.14, exit: 0.10 },
+    control: { enter: 0.24, exit: 0.14 },
+    panel: { enter: 0.30, exit: 0.18 },
+    sheet: { enter: 0.38, exit: 0.22 },
+    reveal: { enter: 0.65, exit: 0.24 },
+    heroChart: { enter: 0.90, exit: 0.28 },
+    celebration: { enter: 0.45, exit: 0.20 },
   },
   springs: SPRINGS,
   stagger: {
-    cards: 0.05,
+    cards: 0.07,
+    routeSections: 0.07,
     fast: 0.025,
-    delayChildren: 0.02,
+    delayChildren: 0.04,
     chartsDelay: 0.12,
     maxRowStagger: 12,
     maxCellStagger: 8,
@@ -200,23 +209,66 @@ export function useHydrated(): boolean {
   );
 }
 
+function subscribeDomMotion(onStoreChange: () => void): () => void {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
+    return () => { };
+  }
+  const observer = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.attributeName === "data-motion") {
+        onStoreChange();
+        break;
+      }
+    }
+  });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-motion"],
+  });
+  const mq =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  mq?.addEventListener("change", onStoreChange);
+  return () => {
+    observer.disconnect();
+    mq?.removeEventListener("change", onStoreChange);
+  };
+}
+
+function readDomMotionMode(): MotionPreference {
+  if (typeof document === "undefined") return "reduced";
+  const attr = document.documentElement.dataset.motion;
+  if (attr === "full" || attr === "reduced" || attr === "off") return attr;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "reduced" : "full";
+  }
+  return "full";
+}
+
 export function useMotionSafe(options?: { frequencyKey?: string; threshold?: number }) {
-  const hydrated = useHydrated();
-  const osReduced = useReducedMotion();
+  const domMode = useSyncExternalStore<MotionPreference>(
+    subscribeDomMotion,
+    readDomMotionMode,
+    () => "reduced"
+  );
   const configReduced = useReducedMotionConfig();
   const { skipAnimations } = useContext(MotionConfigContext);
 
-  const effectiveReduced = configReduced !== null ? configReduced : osReduced;
-  const enabled = hydrated && effectiveReduced === false && !skipAnimations;
+  const off = Boolean(skipAnimations) || domMode === "off";
+  const enabled = !off && domMode === "full" && configReduced !== true;
   const reduced = !enabled;
-  const mode: MotionPreference = skipAnimations ? "off" : reduced ? "reduced" : "full";
+  const mode: MotionPreference = off ? "off" : enabled ? "full" : "reduced";
   const skipEntrance =
-    !enabled || shouldSkipEntranceForFrequency(options?.frequencyKey, options?.threshold ?? 2);
+    !enabled ||
+    (options?.frequencyKey
+      ? shouldSkipEntranceForFrequency(options.frequencyKey, options?.threshold ?? 40)
+      : false);
 
   return {
     enabled,
     reduced,
-    off: Boolean(skipAnimations),
+    off,
     mode,
     skipEntrance,
     shouldAnimateEntrance: enabled && !skipEntrance,
@@ -566,20 +618,20 @@ export const blurIn = driftIn;
 export const fadeUpVariants = fadeUp;
 export const staggerParentVariants = listContainer;
 
-/** Composed route shell entrance (6px vertical settle over <=140ms, pure GPU transform+opacity). */
+/** Composed route shell entrance (420ms settle in, 220ms fade + 8px lift out, GPU transform+opacity). */
 export const pageTransitionVariants: Variants = {
-  initial: { opacity: 0, y: 6 },
+  initial: { opacity: 0, y: 10 },
   animate: {
     opacity: 1,
     y: 0,
     transition: {
       duration: MOTION.durations.pageIn,
-      ease: MOTION.easings.emphasized,
+      ease: MOTION.easings.smoothOut,
     },
   },
   exit: {
     opacity: 0,
-    y: -4,
+    y: -8,
     transition: {
       duration: MOTION.durations.pageOut,
       ease: MOTION.easings.standard,
@@ -654,20 +706,20 @@ export const popoverOriginVariants: Variants = {
   },
 };
 
-/** 280ms GPU crossfade for empty <-> data <-> loading surface settle. */
+/** 300ms GPU crossfade for empty <-> data <-> skeleton surface settle. */
 export const surfaceCrossfadeVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
     transition: {
-      duration: MOTION.durations.crossfade,
-      ease: MOTION.easings.emphasized,
+      duration: MOTION.durations.skeletonCrossfade,
+      ease: MOTION.easings.smoothOut,
     },
   },
   exit: {
     opacity: 0,
     transition: {
-      duration: MOTION.durations.exitStandard,
+      duration: MOTION.durations.skeletonCrossfade,
       ease: MOTION.easings.standard,
     },
   },

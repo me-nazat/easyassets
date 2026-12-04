@@ -31,7 +31,6 @@ export default function robots(): MetadataRoute.Robots {
           "/my-month",
           "/networth",
           "/notifications",
-          "/overview",
           "/recurring-subscriptions",
           "/reports",
           "/settings",

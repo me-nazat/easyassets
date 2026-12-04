@@ -199,7 +199,7 @@ export function MotionTabPanel({
           initial="enter"
           animate="center"
           exit="exit"
-          className="min-w-0 will-change-[transform,opacity,filter]"
+          className="min-w-0"
         >
           {children}
         </motion.div>

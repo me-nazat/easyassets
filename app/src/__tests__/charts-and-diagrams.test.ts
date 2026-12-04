@@ -630,6 +630,7 @@ describe("Unified Chart Language, Palette & Diagrams Regression Suite", () => {
     const routes = [
       "/dashboard",
       "/overview",
+      "/analytics",
       "/forecast",
       "/transactions",
       "/transactions/42/file/tok",
@@ -900,7 +901,7 @@ describe("Unified Chart Language, Palette & Diagrams Regression Suite", () => {
     expect(resolveCounterDeltaDirection(120, 100)).toBe("down");
     expect(resolveCounterDeltaDirection(100, 100.001)).toBe("flat");
 
-    // 4. Every sidebar route resolves to at most one active href (/overview vs /forecast never collide)
+    // 4. Every sidebar route resolves to at most one active href (/analytics vs /forecast never collide)
     const allSidebarHrefs = SIDEBAR_GROUPS.flatMap((g) => g.items.map((item) => item.href));
     for (const href of allSidebarHrefs) {
       const resolved = resolveActiveSidebarHref(href);
@@ -908,7 +909,8 @@ describe("Unified Chart Language, Palette & Diagrams Regression Suite", () => {
       const matching = allSidebarHrefs.filter((candidate) => candidate === resolved);
       expect(matching).toHaveLength(1);
     }
-    expect(resolveActiveSidebarHref("/overview")).toBe("/overview");
+    expect(resolveActiveSidebarHref("/overview")).toBe("/analytics");
+    expect(resolveActiveSidebarHref("/analytics")).toBe("/analytics");
     expect(resolveActiveSidebarHref("/forecast")).toBe("/forecast");
     expect(resolveActiveSidebarHref("/overview")).not.toBe(resolveActiveSidebarHref("/forecast"));
   });

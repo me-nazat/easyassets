@@ -24,17 +24,17 @@ export interface CommandItem {
   keywords?: string;
   meta?: string;
   icon?: string;
+  disabled?: boolean;
   action?: () => void;
 }
 
 const NAV_COMMANDS: CommandItem[] = [
   { id: "dash", label: "Dashboard", group: "Navigation", href: "/dashboard", icon: "grid_view", keywords: "home networth kpi" },
-  { id: "overview", label: "Overview", group: "Navigation", href: "/overview", icon: "monitoring", keywords: "health score sankey summary" },
   { id: "mymonth", label: "My Month Calendar", group: "Navigation", href: "/my-month", icon: "calendar_month", keywords: "calendar heatmap day" },
   { id: "tx", label: "Transactions Ledger", group: "Navigation", href: "/transactions", icon: "receipt_long", keywords: "expenses income ledger" },
   { id: "budget", label: "Budgets & Guardrails", group: "Navigation", href: "/budget", icon: "pie_chart", keywords: "limits spending rollover" },
   { id: "coach", label: "AI Financial Coach", group: "Navigation", href: "/chat", icon: "chat", keywords: "ai chat assistant advisor" },
-  { id: "analytics", label: "Analytics & Targets", group: "Navigation", href: "/analytics", icon: "bar_chart", keywords: "charts trends radar savings targets emergency benchmark" },
+  { id: "analytics", label: "Analytics & Targets", group: "Navigation", href: "/analytics", icon: "bar_chart", keywords: "overview health score sankey summary calendar heatmap charts trends radar savings targets emergency benchmark" },
   { id: "reports", label: "Reports & Exports", group: "Navigation", href: "/reports", icon: "summarize", keywords: "pdf excel snapshot" },
   { id: "forecast", label: "What-If Forecast", group: "Navigation", href: "/forecast", icon: "trending_up", keywords: "simulator projection" },
   { id: "fire", label: "FIRE Planner", group: "Navigation", href: "/fire", icon: "local_fire_department", keywords: "retirement financial independence" },
@@ -74,11 +74,13 @@ export function CommandPalette({
   onClose,
   extraItems = [],
   onQuickAdd,
+  loading = false,
 }: {
   open: boolean;
   onClose: () => void;
   extraItems?: CommandItem[];
   onQuickAdd?: () => void;
+  loading?: boolean;
 }) {
   const router = useRouter();
   const { enabled, skipEntrance } = useMotionSafe({
@@ -328,10 +330,7 @@ export function CommandPalette({
                 : INSTANT_TRANSITION
             }
             onClick={onClose}
-            className={cn(
-              "fixed inset-0 bg-[var(--ea-scrim)]",
-              enabled && "backdrop-blur-[5px]"
-            )}
+            className="fixed inset-0 bg-[var(--ea-scrim)]"
           />
 
           <motion.div
@@ -344,9 +343,10 @@ export function CommandPalette({
                 : undefined
             }
             transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-            className="relative z-10 w-full max-w-xl overflow-hidden rounded-[var(--ea-radius-lg)] ea-surface-elevated"
+            aria-busy={loading || undefined}
+            className="relative z-10 w-full max-w-xl overflow-hidden rounded-[var(--ea-radius-lg)] ea-glass ea-foil-border"
           >
-            <div className="flex items-center gap-3 border-b border-[var(--ea-divider)] px-4 py-3.5">
+            <div className="flex items-center gap-3 border-b border-[var(--ea-divider)] px-4 py-3.5 transition-colors focus-within:border-[var(--ea-gold-border)]">
               <MaterialIcon name="search" size={20} className="text-[var(--ea-ink-muted)]" />
               <input
                 autoFocus
@@ -356,7 +356,7 @@ export function CommandPalette({
                 placeholder="Jump to a route, action, or recent transaction..."
                 className="w-full bg-transparent text-sm text-[var(--ea-ink)] placeholder:text-[var(--ea-ink-muted)] focus:outline-none"
               />
-              <kbd className="rounded-[var(--ea-radius-sm)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-ink-muted)]">
+              <kbd className="rounded-[var(--ea-radius-sm)] border border-[var(--ea-gold-border)]/45 bg-[var(--ea-surface-2)]/75 px-2 py-0.5 text-[10px] font-semibold text-[var(--ea-ink-muted)]">
                 ESC
               </kbd>
             </div>
@@ -364,7 +364,14 @@ export function CommandPalette({
             <LayoutGroup id="cmd-palette-list">
               <RubberBandScroll data-lenis-prevent className="max-h-80 overflow-y-auto p-2">
                 <div ref={listContainerRef} className="space-y-3">
-                {items.length === 0 ? (
+                {loading ? (
+                  <div className="space-y-2 p-2">
+                    <div className="h-10 rounded-[var(--radius-control)] ea-skeleton" />
+                    <div className="h-10 rounded-[var(--radius-control)] ea-skeleton" />
+                    <div className="h-10 rounded-[var(--radius-control)] ea-skeleton" />
+                    <div className="h-10 rounded-[var(--radius-control)] ea-skeleton" />
+                  </div>
+                ) : items.length === 0 ? (
                   <p className="py-8 text-center text-sm text-[var(--ea-ink-muted)]">
                     No matching routes, actions, or recent entries.
                   </p>
@@ -383,7 +390,7 @@ export function CommandPalette({
                               <motion.span
                                 layoutId={enabled ? "cmd-active-pill" : undefined}
                                 transition={enabled ? SPRINGS.liquid : INSTANT_TRANSITION}
-                                className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-gold-soft)] border border-[var(--ea-gold-border)]"
+                                className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-gold-soft)] border border-[var(--ea-gold-border)] shadow-[var(--ea-gold-glow)]"
                               />
                             ) : null}
                             <div className="relative z-10 flex items-center gap-2.5 min-w-0">
@@ -415,11 +422,16 @@ export function CommandPalette({
                             </div>
                           </>
                         );
+                        const isItemDisabled = Boolean(item.disabled);
                         const sharedClass = cn(
-                          "ea-focus-outline relative group flex w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-left text-sm cursor-pointer transition-[transform,color] duration-[var(--duration-hover)] hover:translate-x-0.5 active:scale-[0.985]",
-                          selected ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink)]"
+                          "ea-focus-outline relative group flex w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-left text-sm transition-[transform,color] duration-[var(--duration-hover)]",
+                          isItemDisabled
+                            ? "opacity-45 cursor-not-allowed text-[var(--ea-ink-muted)]"
+                            : "cursor-pointer hover:translate-x-0.5 active:scale-[0.985]",
+                          !isItemDisabled && (selected ? "text-[var(--ea-primary-text)]" : "text-[var(--ea-ink)]")
                         );
                         const handlePick = () => {
+                          if (isItemDisabled) return;
                           onClose();
                           if (item.action) item.action();
                           else if (item.href) {
@@ -428,6 +440,7 @@ export function CommandPalette({
                           }
                         };
                         const handleFocusIndex = () => {
+                          if (isItemDisabled) return;
                           setActiveIndex(flatIndex);
                           if (item.href) router.prefetch(item.href);
                         };
@@ -437,6 +450,7 @@ export function CommandPalette({
                               key={item.id}
                               data-flat-index={flatIndex}
                               type="button"
+                              disabled={isItemDisabled}
                               onMouseEnter={handleFocusIndex}
                               onFocus={handleFocusIndex}
                               onClick={handlePick}
@@ -451,6 +465,7 @@ export function CommandPalette({
                             key={item.id}
                             data-flat-index={flatIndex}
                             type="button"
+                            disabled={isItemDisabled}
                             initial={{ opacity: 0, y: 4 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{
@@ -486,7 +501,7 @@ export function CommandPalette({
             </LayoutGroup>
 
             {/* Footer keyboard hints */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ea-divider)] bg-[var(--ea-surface)] px-4 py-2 text-[11px] text-[var(--ea-ink-muted)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ea-divider)] bg-[var(--ea-surface)]/45 px-4 py-2 text-[11px] text-[var(--ea-ink-muted)]">
               <div className="flex items-center gap-3">
                 <span className="inline-flex items-center gap-1">
                   <kbd className="rounded border border-[var(--ea-border)] bg-[var(--ea-surface-2)] px-1.5 py-0.2 text-[10px]">↑↓</kbd>

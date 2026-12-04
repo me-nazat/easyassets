@@ -49,8 +49,6 @@ describe("EasyAssets Design Language & Token Discipline Audit", () => {
     const allowedRel = new Set([
       "src/app/globals.css",
       "src/app/page.tsx",
-      "src/components/landing/ScrollPinnedTour.tsx",
-      "src/components/landing/BentoCapabilities.tsx",
       "src/app/(app)/my-month/page.tsx",
     ]);
     const offenders: string[] = [];
@@ -65,7 +63,28 @@ describe("EasyAssets Design Language & Token Discipline Audit", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("restricts .ea-noise texture strictly to landing (src/app/page.tsx) and token definition", () => {
+  it("restricts .ea-grain noise texture strictly to shell body (layout.tsx) and CSS definition, with zero per-card .ea-noise", () => {
+    const allowedGrainRel = new Set([
+      "src/app/globals.css",
+      "src/app/layout.tsx",
+    ]);
+    const noiseOffenders: string[] = [];
+    const grainOffenders: string[] = [];
+    for (const file of allSrcFiles) {
+      const rel = path.relative(root, file);
+      const text = fs.readFileSync(file, "utf8");
+      if (/\bea-noise\b/.test(text)) {
+        noiseOffenders.push(rel);
+      }
+      if (!allowedGrainRel.has(rel) && /\bea-grain\b/.test(text)) {
+        grainOffenders.push(rel);
+      }
+    }
+    expect(noiseOffenders).toEqual([]);
+    expect(grainOffenders).toEqual([]);
+  });
+
+  it("limits .ea-text-gradient to at most one hero phrase on / and omits it from logos and section headings", () => {
     const allowedRel = new Set([
       "src/app/globals.css",
       "src/app/page.tsx",
@@ -75,11 +94,25 @@ describe("EasyAssets Design Language & Token Discipline Audit", () => {
       const rel = path.relative(root, file);
       if (allowedRel.has(rel)) continue;
       const text = fs.readFileSync(file, "utf8");
-      if (/\bea-noise\b/.test(text)) {
+      if (/\bea-text-gradient\b/.test(text)) {
         offenders.push(rel);
       }
     }
+    const landing = fs.readFileSync(path.join(srcRoot, "app/page.tsx"), "utf8");
+    const landingMatches = landing.match(/\bea-text-gradient\b/g) ?? [];
     expect(offenders).toEqual([]);
+    expect(landingMatches.length).toBeLessThanOrEqual(1);
+  });
+
+  it("defines documented White-Gold / Obsidian material classes in globals.css and docs/design-language.md", () => {
+    const css = fs.readFileSync(path.join(srcRoot, "app/globals.css"), "utf8");
+    const doc = fs.readFileSync(path.join(root, "docs/design-language.md"), "utf8");
+    for (const cls of [".ea-paper", ".ea-glass", ".ea-foil-border", ".ea-spotlight", ".ea-grain"]) {
+      expect(css).toContain(cls);
+      expect(doc).toContain(cls);
+    }
+    expect(css).toContain("--text-display: clamp(");
+    expect(css).toContain("--text-title: clamp(");
   });
 
   it("forbids solid Heroicons or Material Symbols icon fonts in UI source", () => {

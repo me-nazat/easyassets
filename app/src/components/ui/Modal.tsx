@@ -26,6 +26,8 @@ export interface ModalProps {
   footer?: ReactNode;
   layoutId?: string;
   maxWidthClassName?: string;
+  loading?: boolean;
+  disabled?: boolean;
   /** Increment to trigger an exaggerated lock-shake feedback on invalid submission */
   shakeKey?: number;
 }
@@ -42,6 +44,8 @@ export function Modal({
   footer,
   layoutId,
   maxWidthClassName = "max-w-lg",
+  loading = false,
+  disabled = false,
   shakeKey = 0,
 }: ModalProps) {
   const { enabled, variants } = useMotionSafe();
@@ -167,11 +171,8 @@ export function Modal({
                 ? { duration: MOTION.durations.backdrop, ease: MOTION.easings.standard }
                 : INSTANT_TRANSITION
             }
-            onClick={onClose}
-            className={cn(
-              "fixed inset-0 bg-[var(--ea-scrim)]",
-              enabled && "backdrop-blur-[5px]"
-            )}
+            onClick={disabled ? undefined : onClose}
+            className="fixed inset-0 bg-[var(--ea-scrim)]"
           />
 
           <motion.div
@@ -188,8 +189,19 @@ export function Modal({
               animate={enabled ? "visible" : { opacity: 1, scale: 1, y: 0 }}
               exit={enabled ? "exit" : undefined}
               transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
-              className="relative w-full rounded-[var(--ea-radius-lg)] ea-surface-elevated p-6 max-h-[88dvh] flex flex-col"
+              aria-busy={loading || undefined}
+              aria-disabled={disabled || undefined}
+              className={cn(
+                "relative w-full rounded-[var(--ea-radius-lg)] ea-surface-elevated p-6 max-h-[88dvh] flex flex-col overflow-hidden",
+                disabled && "opacity-65 pointer-events-none select-none"
+              )}
             >
+              {loading ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-0.5 ea-skeleton"
+                />
+              ) : null}
               {(title || description) && (
                 <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--ea-divider)]">
                   <div className="space-y-1">

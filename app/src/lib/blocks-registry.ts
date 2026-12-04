@@ -69,7 +69,7 @@ export const BLOCK_CATALOGUE: ReadonlyArray<BlockCatalogueEntry> = [
   value={tab}
   onChange={setTab}
   items={[
-    { id: "overview", label: "Overview" },
+    { id: "summary", label: "Summary" },
     { id: "breakdown", label: "Breakdown", badge: 4 },
   ]}
 />`,

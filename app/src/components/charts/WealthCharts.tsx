@@ -268,7 +268,7 @@ export function NetWorthForecastChart({
         viewport={{ once: true, amount: 0.15 }}
         onViewportEnter={markNwEntered}
       >
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 520, height: 240 }}>
           <AreaChart data={banded} margin={{ top: 18, right: 76, left: 4, bottom: 0 }}>
             <defs>
               <linearGradient id="eaActualFill" x1="0" y1="0" x2="0" y2="1">
@@ -673,7 +673,7 @@ export function SpendingTrendsAreaChart({
         viewport={{ once: true, amount: 0.15 }}
         onViewportEnter={markTrendEntered}
       >
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 520, height: 240 }}>
           <AreaChart
             data={enriched}
             margin={{ top: 16, right: 12, left: 4, bottom: 0 }}
@@ -1553,7 +1553,7 @@ export function CashFlowBarComparison({
       dataTable={dataTable}
     >
       <div className="h-[246px] w-full" data-synced-period={syncedBarRow?.label ?? ""}>
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 520, height: 246 }}>
           <BarChart
             data={normalized}
             margin={{ top: 18, right: 12, left: 4, bottom: 0 }}

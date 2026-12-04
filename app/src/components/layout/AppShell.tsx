@@ -19,7 +19,6 @@ import {
   CalendarDaysIcon,
   ChartBarSquareIcon,
   ChartPieIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -36,7 +35,6 @@ import {
   Bars3Icon,
   MoonIcon,
   PlusIcon,
-  PresentationChartLineIcon,
   ReceiptPercentIcon,
   ScaleIcon,
   SparklesIcon,
@@ -65,7 +63,7 @@ import {
 } from "@/components/ui/motion-primitives";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { RubberBandScroll } from "@/components/ui/motion-primitives";
-import { SmoothScroll } from "@/components/ui/SmoothScroll";
+import { RouteTransitionShell } from "./RouteTransitionShell";
 
 const BottomSheet = lazy(() =>
   import("@/components/ui/BottomSheet").then((m) => ({ default: m.BottomSheet }))
@@ -100,10 +98,10 @@ export interface NavGroup {
 }
 
 /**
- * Consolidated 27-route Navigation Architecture:
+ * Consolidated 26-route Continuous Navigation Architecture:
  * - Zero duplicate icons across every destination (@heroicons/react/24/outline, 1.5px stroke)
- * - COMMAND strictly limited to 4 primary workflows
- * - Rare setup/compliance utilities nested under collapsible "More Tools"
+ * - Core 4 primary workflows pinned directly at top without a group label
+ * - Analysis, Wealth & Planning, Collaboration, More Tools, and System rendered continuously below
  */
 export const SIDEBAR_GROUPS: NavGroup[] = [
   {
@@ -118,7 +116,6 @@ export const SIDEBAR_GROUPS: NavGroup[] = [
   {
     groupKey: "nav.analytics",
     items: [
-      { href: "/overview", labelKey: "nav.overview", iconName: "PresentationChartLineIcon", Icon: PresentationChartLineIcon },
       { href: "/analytics", labelKey: "nav.analyticsPage", iconName: "ChartBarSquareIcon", Icon: ChartBarSquareIcon },
       { href: "/reports", labelKey: "nav.reports", iconName: "DocumentChartBarIcon", Icon: DocumentChartBarIcon },
       { href: "/forecast", labelKey: "nav.forecast", iconName: "ArrowTrendingUpIcon", Icon: ArrowTrendingUpIcon },
@@ -184,7 +181,12 @@ export function resolveActiveSidebarHref(
   pathname: string,
   groups: ReadonlyArray<NavGroup> = SIDEBAR_GROUPS
 ): string | null {
-  const normalized = pathname.replace(/\/+$/, "") || "/";
+  const rawNormalized = pathname.replace(/\/+$/, "") || "/";
+  const hasOverview = groups.some((g) => g.items.some((i) => i.href === "/overview"));
+  const normalized =
+    !hasOverview && (rawNormalized === "/overview" || rawNormalized.startsWith("/overview/"))
+      ? "/analytics"
+      : rawNormalized;
   for (const group of groups) {
     for (const item of group.items) {
       if (normalized === item.href) return item.href;
@@ -371,8 +373,11 @@ function ScrolledPageTitle({
     };
 
     const rafId = window.requestAnimationFrame(attach);
+    const mo = new MutationObserver(() => attach());
+    mo.observe(mainEl, { childList: true, subtree: true });
     return () => {
       window.cancelAnimationFrame(rafId);
+      mo.disconnect();
       io?.disconnect();
     };
   }, [mainRef, pathname]);
@@ -448,11 +453,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     t,
   } = useAppCore();
 
-  const moreToolsActive =
-    pathname.startsWith("/bank-import") ||
-    pathname.startsWith("/automation-rules") ||
-    pathname.startsWith("/tax-center");
-
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileArcOpen, setMobileArcOpen] = useState(false);
@@ -463,35 +463,79 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [hoveredMobileKey, setHoveredMobileKey] = useState<string | null>(null);
 
   const mainRef = useRef<HTMLElement>(null);
+  const workspaceScrollRef = useRef<HTMLDivElement>(null);
+  const workspaceScrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const isWorkspacePopStateRef = useRef(false);
   const notifWrapRef = useRef<HTMLDivElement>(null);
   const avatarWrapRef = useRef<HTMLDivElement>(null);
   const scrollBarRef = useRef<HTMLDivElement>(null);
   const [pwaMounted, setPwaMounted] = useState(false);
 
   useEffect(() => {
+    const onPopState = () => {
+      isWorkspacePopStateRef.current = true;
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    const workspaceEl = workspaceScrollRef.current;
+    const scrollPositions = workspaceScrollPositionsRef.current;
+    let scrollTimer = 0;
+    if (workspaceEl) {
+      if (isWorkspacePopStateRef.current) {
+        isWorkspacePopStateRef.current = false;
+        const saved = scrollPositions.get(pathname);
+        if (typeof saved === "number") {
+          scrollTimer = window.setTimeout(() => {
+            workspaceEl.scrollTop = saved;
+          }, enabled ? 230 : 0);
+        }
+      } else if (!window.location.hash) {
+        scrollTimer = window.setTimeout(() => {
+          workspaceEl.scrollTop = 0;
+        }, enabled ? 230 : 0);
+      }
+    }
+
     const timer = window.setTimeout(() => setPwaMounted(true), 1200);
     let raf = 0;
     const syncBar = () => {
       raf = 0;
       const bar = scrollBarRef.current;
       if (!bar) return;
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      const useWorkspace =
+        workspaceEl !== null && window.innerWidth >= 1024 && workspaceEl.scrollHeight > workspaceEl.clientHeight + 1;
+      const maxScroll = useWorkspace
+        ? Math.max(1, workspaceEl.scrollHeight - workspaceEl.clientHeight)
+        : Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const scrollTop = useWorkspace ? workspaceEl.scrollTop : window.scrollY;
+      const ratio = Math.min(1, Math.max(0, scrollTop / maxScroll));
       bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
     };
     const onScroll = () => {
+      if (workspaceEl) {
+        scrollPositions.set(pathname, workspaceEl.scrollTop);
+      }
       if (!raf) raf = window.requestAnimationFrame(syncBar);
     };
     syncBar();
+    workspaceEl?.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
     return () => {
+      if (scrollTimer) window.clearTimeout(scrollTimer);
       window.clearTimeout(timer);
       if (raf) window.cancelAnimationFrame(raf);
+      if (workspaceEl) {
+        scrollPositions.set(pathname, workspaceEl.scrollTop);
+        workspaceEl.removeEventListener("scroll", onScroll);
+      }
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, [pathname]);
+  }, [pathname, enabled]);
 
   const { data: notifData } = useSWR<{
     unreadCount: number;
@@ -505,17 +549,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const userTier = achData?.tier ?? "Bronze";
   const pageTitle = getActivePageLabel(pathname, t);
   const activeNavHref = resolveActiveSidebarHref(pathname);
-  const activeGroupKey =
-    SIDEBAR_GROUPS.find((g) => g.items.some((it) => it.href === activeNavHref))?.groupKey ??
-    (moreToolsActive ? "nav.moreTools" : "nav.core");
-  const [manualGroup, setManualGroup] = useState<{ routeGroup: string; groupKey: string } | null>(null);
-  const [groupSwitcherState, setGroupSwitcherState] = useState<{ routeGroup: string; open: boolean }>({
-    routeGroup: activeGroupKey,
-    open: false,
-  });
-  const expandedGroupKey =
-    manualGroup && manualGroup.routeGroup === activeGroupKey ? manualGroup.groupKey : activeGroupKey;
-  const groupSwitcherOpen = groupSwitcherState.routeGroup === activeGroupKey && groupSwitcherState.open;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -557,17 +590,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <SmoothScroll strategy="native" enabled={enabled}>
-      <div className="min-h-dvh lg:flex bg-[var(--ea-bg)] text-[var(--ea-ink)]">
-        {/* Desktop Left Sidebar (sticky viewport-pinned so internal nav scrolls cleanly) */}
+    <div className="min-h-dvh lg:h-[100dvh] lg:overflow-hidden lg:flex bg-[var(--ea-bg)] text-[var(--ea-ink)] print:h-auto print:overflow-visible">
+        {/* Desktop Left Sidebar (viewport-pinned independent scroll column) */}
         <aside
           aria-label="Primary navigation"
           className={cn(
-            "hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:overflow-hidden lg:flex flex-col shrink-0 border-r border-[var(--ea-divider)] bg-[var(--ea-surface)] shadow-[var(--ea-elev-1)]",
+            "ea-glass hidden lg:sticky lg:top-0 lg:h-[100dvh] lg:overflow-hidden lg:flex flex-col shrink-0 border-0 border-r border-[var(--ea-divider)] shadow-[var(--ea-elev-1)] print:hidden",
             collapsed ? "w-[72px]" : "w-[260px]"
           )}
         >
-          <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--ea-divider)] bg-[linear-gradient(180deg,var(--ea-gold-soft)_0%,transparent_100%)]">
+          <div className="shrink-0 flex h-16 items-center justify-between px-4 border-b border-[var(--ea-divider)] bg-[linear-gradient(180deg,var(--ea-gold-soft)_0%,transparent_100%)]">
             <Link
               href="/dashboard"
               aria-label="EasyAssets Dashboard"
@@ -615,84 +647,26 @@ export function AppShell({ children }: { children: ReactNode }) {
           <LayoutGroup id="ea-sidebar-nav">
             <nav
               data-lenis-prevent
-              className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-3"
-              data-hicks-max-choices="9"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-3"
             >
-              {!collapsed ? (
-                <div className="space-y-1.5 pb-2 border-b border-[var(--ea-divider)]">
-                  <button
-                    type="button"
-                    aria-expanded={groupSwitcherOpen}
-                    aria-label="Switch navigation group"
-                    onClick={() =>
-                      setGroupSwitcherState((prev) => ({
-                        routeGroup: activeGroupKey,
-                        open: prev.routeGroup === activeGroupKey ? !prev.open : true,
-                      }))
-                    }
-                    className="ea-focus-outline ea-hit-expand flex w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-3 py-2 text-xs font-semibold text-[var(--ea-ink)] hover:border-[var(--ea-border-interactive)] cursor-pointer transition-colors duration-[var(--duration-hover)]"
-                  >
-                    <span className="truncate">
-                      {t(SIDEBAR_GROUPS.find((g) => g.groupKey === expandedGroupKey)?.groupKey ?? "nav.core")}
-                    </span>
-                    <motion.span
-                      animate={{ rotate: groupSwitcherOpen ? 180 : 0 }}
-                      transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                      className="inline-flex text-[var(--ea-ink-muted)]"
-                    >
-                      <ChevronDownIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                    </motion.span>
-                  </button>
-
-                  <AnimatePresence>
-                    {groupSwitcherOpen ? (
-                      <motion.div
-                        role="listbox"
-                        aria-label="Sidebar sections"
-                        variants={variants(popoverOriginVariants)}
-                        initial={enabled ? "hidden" : false}
-                        animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
-                        exit={enabled ? "exit" : undefined}
-                        style={{ transformOrigin: "top center" }}
-                        className="rounded-[var(--radius-control)] border border-[var(--ea-gold-border)] bg-[var(--ea-surface)] p-1 space-y-0.5 shadow-[var(--ea-elev-2)]"
-                      >
-                        {SIDEBAR_GROUPS.map((grp) => {
-                          const isSel = grp.groupKey === expandedGroupKey;
-                          return (
-                            <button
-                              key={grp.groupKey}
-                              type="button"
-                              role="option"
-                              aria-selected={isSel}
-                              onClick={() => {
-                                setManualGroup({ routeGroup: activeGroupKey, groupKey: grp.groupKey });
-                                setGroupSwitcherState({ routeGroup: activeGroupKey, open: false });
-                              }}
-                              className={cn(
-                                "ea-focus-outline flex w-full items-center justify-between rounded-[var(--ea-radius-sm)] px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer transition-colors duration-[var(--duration-hover)]",
-                                isSel
-                                  ? "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] font-semibold"
-                                  : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)]"
-                              )}
-                            >
-                              <span>{t(grp.groupKey)}</span>
-                              <span className="text-[10px] tabular-nums text-[var(--ea-ink-muted)]">
-                                {grp.items.length}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
-                </div>
-              ) : null}
-
-              {SIDEBAR_GROUPS.filter((group) => collapsed || group.groupKey === expandedGroupKey).map((group) => {
+              {SIDEBAR_GROUPS.map((group, groupIdx) => {
+                const showGroupHeader = !collapsed && group.groupKey !== "nav.core";
                 return (
-                  <div key={group.groupKey} className="space-y-1">
-                    {collapsed ? (
+                  <div
+                    key={group.groupKey}
+                    className={cn(
+                      "space-y-0.5",
+                      !collapsed && groupIdx > 0 && "pt-2.5 border-t border-[var(--ea-divider)]/80"
+                    )}
+                  >
+                    {collapsed && groupIdx > 0 ? (
                       <div className="mx-3 my-2 h-px bg-[var(--ea-divider)]" aria-hidden="true" />
+                    ) : null}
+
+                    {showGroupHeader ? (
+                      <p className="ea-eyebrow px-3 pb-1 text-[var(--ea-ink-muted)] select-none">
+                        {t(group.groupKey)}
+                      </p>
                     ) : null}
 
                     {group.items.map((item) => {
@@ -730,7 +704,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             setHoveredTip(null);
                           }}
                           className={cn(
-                            "ea-focus-outline group relative flex items-center gap-3 rounded-[var(--radius-control)] py-2 text-xs font-medium transition-colors duration-[var(--duration-hover)]",
+                            "ea-focus-outline group relative flex items-center gap-3 rounded-[var(--radius-control)] py-[7px] text-xs font-medium transition-colors duration-[var(--duration-hover)]",
                             collapsed ? "justify-center px-2" : "px-3",
                             active
                               ? "text-[var(--ea-ink)] font-semibold"
@@ -742,11 +716,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                               layoutId={enabled ? "ea-sidebar-active" : undefined}
                               style={{ transformOrigin: "left center" }}
                               transition={enabled ? SPRINGS.liquid : INSTANT_TRANSITION}
-                              className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-gold-soft)] border border-[var(--ea-gold-border)] shadow-[var(--shadow-soft)]"
+                              className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-gold-soft)] border border-[var(--ea-gold-border)] shadow-[var(--ea-gold-glow)]"
                             >
                               <span
                                 aria-hidden="true"
-                                className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[linear-gradient(180deg,var(--ea-gold-bright),var(--color-primary))]"
+                                className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[image:var(--ea-foil-gradient)]"
                               />
                             </motion.span>
                           ) : null}
@@ -772,7 +746,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </LayoutGroup>
 
-          <div className="border-t border-[var(--ea-divider)] p-3 space-y-2">
+          <div className="shrink-0 border-t border-[var(--ea-divider)] p-3 space-y-2">
             {!collapsed && user ? (
               <div className="px-2 py-1">
                 <div className="flex items-center justify-between gap-2">
@@ -802,7 +776,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : (
               <Link
                 href="/login"
-                className="ea-focus-outline flex w-full h-10 items-center justify-center rounded-[var(--radius-control)] bg-primary px-3 text-xs font-semibold text-white hover:brightness-110 transition-opacity duration-[var(--duration-hover)]"
+                className="ea-focus-outline ea-btn-primary flex w-full h-10 items-center justify-center rounded-[var(--radius-control)] px-3 text-xs font-semibold transition-all duration-[var(--duration-hover)]"
               >
                 {collapsed ? "In" : t("landing.signIn")}
               </Link>
@@ -810,8 +784,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
 
-        {/* Main Content Column */}
-        <div className="relative flex-1 flex flex-col min-w-0">
+        {/* Main Content Column (independent scrollable workspace on desktop) */}
+        <div
+          ref={workspaceScrollRef}
+          data-workspace-scroll="true"
+          data-lenis-prevent
+          className="relative flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-y-auto lg:overflow-x-clip lg:overscroll-contain print:h-auto print:overflow-visible"
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-16 h-96 bg-[var(--ea-ambient-wash)] z-0"
@@ -819,7 +798,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Sticky Top Bar grouped into Workspace Command | Primary Action | Display Controls | Account */}
           <header
             data-app-header="true"
-            className="sticky top-0 z-30 h-16 bg-[var(--ea-topbar-bg)] border-b border-[var(--ea-divider)] shadow-[var(--ea-elev-1)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
+            className="ea-glass sticky top-0 z-30 h-16 shrink-0 border-0 border-b border-[var(--ea-divider)] shadow-[var(--ea-elev-1)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3"
           >
             {enabled ? (
               <div
@@ -940,7 +919,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
                       exit={enabled ? "exit" : undefined}
                       style={{ transformOrigin: "top right" }}
-                      className="absolute right-0 mt-2 w-72 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3.5 space-y-3 z-50"
+                      className="ea-glass ea-foil-border absolute right-0 mt-2 w-72 rounded-[var(--ea-radius-lg)] p-3.5 space-y-3 z-50"
                     >
                       <div className="flex items-center justify-between border-b border-[var(--ea-divider)] pb-2">
                         <span className="text-xs font-semibold text-[var(--ea-ink)]">Notifications</span>
@@ -1016,7 +995,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       animate={enabled ? "visible" : { opacity: 1, scale: 1 }}
                       exit={enabled ? "exit" : undefined}
                       style={{ transformOrigin: "top right" }}
-                      className="absolute right-0 mt-2 w-60 rounded-[var(--ea-radius-lg)] ea-surface-elevated p-3 space-y-2 z-50"
+                      className="ea-glass ea-foil-border absolute right-0 mt-2 w-60 rounded-[var(--ea-radius-lg)] p-3 space-y-2 z-50"
                     >
                       <div className="border-b border-[var(--ea-divider)] pb-2.5 px-1">
                         <p className="truncate text-xs font-semibold text-[var(--ea-ink)]">
@@ -1070,7 +1049,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <Link
                             href="/login"
                             onClick={() => setAvatarOpen(false)}
-                            className="flex w-full items-center justify-center rounded-[var(--radius-control)] bg-primary py-2 text-xs font-semibold text-white"
+                            className="ea-focus-outline ea-btn-primary flex w-full items-center justify-center rounded-[var(--radius-control)] py-2 text-xs font-semibold transition-all duration-[var(--duration-hover)]"
                           >
                             {t("landing.signIn")}
                           </Link>
@@ -1099,7 +1078,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {currency} · {pathname} · Printed {new Date().toISOString().slice(0, 10)}
               </div>
             </div>
-            {children}
+            <RouteTransitionShell>{children}</RouteTransitionShell>
             <div className="ea-print-footer hidden" aria-hidden="true">
               Generated from EasyAssets workspace ({currency}) · Privacy-first personal ledger
             </div>
@@ -1186,7 +1165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 window.dispatchEvent(new CustomEvent("ea:quick-add-open"));
               }}
               ariaLabel="Quick add transaction"
-              className="h-12 w-12 rounded-full bg-[linear-gradient(180deg,var(--ea-primary-top),var(--color-primary))] text-white border border-[var(--ea-gold-border)] shadow-[var(--ea-primary-glow)] hover:brightness-110"
+              className="ea-btn-primary h-12 w-12 rounded-full transition-all duration-[var(--duration-hover)]"
             >
               <PlusIcon className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
             </ShellIconGlyphButton>
@@ -1293,12 +1272,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
                 {SIDEBAR_GROUPS.map((group) => (
                   <div key={group.groupKey} className="space-y-2">
-                    <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
-                      {t(group.groupKey)}
-                    </p>
+                    {group.groupKey !== "nav.core" ? (
+                      <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                        {t(group.groupKey)}
+                      </p>
+                    ) : null}
                     <div className="grid grid-cols-2 gap-2">
                       {group.items.map((item) => {
-                        const active = pathname === item.href;
+                        const active = activeNavHref === item.href;
                         const ItemIcon = item.Icon;
                         return (
                           <Link
@@ -1342,6 +1323,5 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Suspense>
         ) : null}
       </div>
-    </SmoothScroll>
   );
 }

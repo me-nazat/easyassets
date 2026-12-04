@@ -21,7 +21,7 @@ function walkTsFiles(dir: string, out: string[] = []): string[] {
 }
 
 describe("Liquid Scroll Architecture Contracts", () => {
-  it("derives anchor offsets from --app-header-h and --ea-anchor-gap with zero literal -80/-72 overrides", () => {
+  it("derives anchor offsets from --app-header-h and --ea-anchor-gap with calibrated Framer-driven Lenis", () => {
     const smoothScroll = readSrc("src/components/ui/SmoothScroll.tsx");
     expect(smoothScroll).toContain('"--app-header-h"');
     expect(smoothScroll).toContain('"--ea-anchor-gap"');
@@ -29,44 +29,69 @@ describe("Liquid Scroll Architecture Contracts", () => {
     expect(smoothScroll).not.toContain("HEADER_ANCHOR_OFFSET = -");
     expect(smoothScroll).toContain("export function SmoothScroll");
     expect(smoothScroll).toContain("export function useSmoothScroll");
-    expect(smoothScroll).toContain("syncTouch: true");
+    expect(smoothScroll).toContain("lerp: 0.085");
+    expect(smoothScroll).toContain("wheelMultiplier: 0.95");
+    expect(smoothScroll).toContain("touchMultiplier: 1.5");
+    expect(smoothScroll).toContain("syncTouch: false");
+    expect(smoothScroll).toContain("autoRaf: false");
+    expect(smoothScroll).toContain("frame.update");
+    expect(smoothScroll).toContain("cancelFrame");
   });
 
-  it("defines scroll-padding-top on html and single-source CSS geometry tokens in globals.css", () => {
+  it("defines scroll-padding-top, anchor geometry tokens, and real frosted .ea-glass in globals.css", () => {
     const css = readSrc("src/app/globals.css");
     expect(css).toContain("--app-header-h: 65px;");
     expect(css).toContain("--ea-anchor-gap: 16px;");
     expect(css).toMatch(/html\s*\{[^}]*scroll-padding-top:\s*var\(--app-header-h\)/);
     expect(css).toContain("scroll-margin-top:");
-    expect(css).not.toMatch(/\.ea-glass\s*\{[^}]*backdrop-filter:/);
+    expect(css).toMatch(/\.ea-glass\s*\{[^}]*backdrop-filter:\s*blur\(18px\)\s+saturate\(140%\)/);
   });
 
-  it("does not instantiate Lenis globally inside AppProviders", () => {
+  it("mounts a single shared SmoothScroll instance inside AppProviders without duplicate route wrappers", () => {
     const providers = readSrc("src/components/layout/AppProviders.tsx");
-    expect(providers).not.toContain("SmoothScroll");
-    expect(providers).not.toContain("lenis");
+    const shell = readSrc("src/components/layout/AppShell.tsx");
+    const landing = readSrc("src/app/page.tsx");
+    const blocks = readSrc("src/app/blocks/page.tsx");
+    expect(providers).toContain("SmoothScroll");
+    expect(providers).toContain('strategy="auto"');
     expect(providers).toContain("HeaderHeightProvider");
+    expect(shell).not.toContain("<SmoothScroll");
+    expect(landing).not.toContain("<SmoothScroll");
+    expect(blocks).not.toContain("<SmoothScroll");
   });
 
-  it("constrains desktop sidebar height to the viewport and keeps sticky chrome blur-free", () => {
+  it("constrains desktop sidebar height to the viewport and keeps mobile nav & table header blur-free", () => {
     const shell = readSrc("src/components/layout/AppShell.tsx");
     const table = readSrc("src/components/ui/Table.tsx");
 
     expect(shell).toMatch(/<aside[\s\S]*lg:sticky[\s\S]*lg:top-0[\s\S]*lg:h-\[100dvh\][\s\S]*lg:overflow-hidden/);
     expect(shell).toContain("overscroll-contain");
-    expect(shell).not.toMatch(/<header[\s\S]*backdrop-blur/);
-    expect(shell).not.toMatch(/<nav[\s\S]*data-mobile-bar[\s\S]*backdrop-blur/);
-    expect(table).not.toMatch(/<thead[\s\S]*backdrop-blur/);
+    expect(shell).not.toMatch(/<nav[\s\S]*data-mobile-bar[\s\S]*(?:ea-glass|backdrop-blur)/);
+    expect(table).not.toMatch(/<thead[\s\S]*(?:ea-glass|backdrop-blur)/);
   });
 
-  it("limits backdrop-blur usage to static modal overlays (<= 3 sites repo-wide)", () => {
+  it("restricts frosted glass / backdrop-blur strictly to topbar, sidebar, command palette, popovers, and sticky headers", () => {
+    const allowedBlurFiles = new Set([
+      "src/app/page.tsx",
+      "src/app/blocks/page.tsx",
+      "src/app/motion-lab/page.tsx",
+      "src/app/(app)/transactions/page.tsx",
+      "src/components/layout/AppShell.tsx",
+      "src/components/ui/CommandPalette.tsx",
+      "src/components/ui/Dropdown.tsx",
+      "src/components/ui/HoverCard.tsx",
+      "src/components/dev/ScrollHUD.tsx",
+    ]);
     const files = walkTsFiles(path.join(APP_ROOT, "src"));
-    let blurMatches = 0;
+    const offenders: string[] = [];
     for (const abs of files) {
+      const rel = path.relative(APP_ROOT, abs);
+      if (allowedBlurFiles.has(rel)) continue;
       const text = fs.readFileSync(abs, "utf8");
-      const matches = text.match(/backdrop-blur/g);
-      if (matches) blurMatches += matches.length;
+      if (/(?<!--)\bea-glass\b|backdrop-blur/.test(text)) {
+        offenders.push(rel);
+      }
     }
-    expect(blurMatches).toBeLessThanOrEqual(3);
+    expect(offenders).toEqual([]);
   });
 });

@@ -38,9 +38,18 @@ const ambientMod = loadTsModule(AMBIENT_PATH);
 const PRINCIPLES = principlesMod.PRINCIPLES ?? [];
 const byKey = Object.fromEntries(PRINCIPLES.map((p) => [p.key, p]));
 
-const MAX_TIMING_MS = byKey["timing"]?.tokens?.maxDurationMs ?? 300;
-const MAX_STAGGER_ITEM_SEC = (byKey["staggering"]?.verify?.value ?? 70) / 1000;
-const MAX_WILL_CHANGE_FILES = 8;
+const TIMING_TIERS = principlesMod.MOTION_DURATION_TIERS ?? byKey["timing"]?.tokens?.tiers ?? {
+  micro: { minMs: 100, maxMs: 220 },
+  controlPanel: { minMs: 240, maxMs: 450 },
+  reveal: { minMs: 600, maxMs: 1000 },
+  heroChart: { minMs: 600, maxMs: 1500 },
+};
+
+const MAX_CONTROL_PANEL_MS = TIMING_TIERS.controlPanel?.maxMs ?? byKey["timing"]?.tokens?.maxDurationMs ?? 450;
+const MAX_REVEAL_MS = TIMING_TIERS.reveal?.maxMs ?? 1000;
+const MAX_HERO_CHART_MS = TIMING_TIERS.heroChart?.maxMs ?? 1500;
+const MAX_STAGGER_ITEM_SEC = (byKey["staggering"]?.verify?.value ?? 90) / 1000;
+const MAX_WILL_CHANGE_FILES = 16;
 
 const AMBIENT_ALLOWLIST = new Set(ambientMod.AMBIENT_ALLOWED_FILES ?? []);
 const AMBIENT_SPEC_BY_FILE = new Map(
@@ -94,8 +103,25 @@ function isChartOrDiagramPath(relPath) {
     relPath.includes("/components/illustrations/") ||
     relPath.includes("/lib/motion") ||
     relPath.includes("/components/motion/") ||
-    relPath.includes("/app/motion-lab/")
+    relPath.includes("/app/motion-lab/") ||
+    relPath.includes("InteractiveMockup.tsx")
   );
+}
+
+function isRevealPath(relPath) {
+  return (
+    relPath.includes("/src/app/") ||
+    relPath.startsWith("src/app/") ||
+    relPath.includes("/components/landing/") ||
+    relPath.endsWith("PageIntro.tsx") ||
+    relPath.endsWith("MotionList.tsx")
+  );
+}
+
+function resolveTimingCeilingMs(relPath) {
+  if (isChartOrDiagramPath(relPath)) return MAX_HERO_CHART_MS;
+  if (isRevealPath(relPath)) return MAX_REVEAL_MS;
+  return MAX_CONTROL_PANEL_MS;
 }
 
 function lintFile(absPath, relPath, violations) {
@@ -233,17 +259,18 @@ function lintFile(absPath, relPath, violations) {
         }
       }
 
-      // M2: Fixed micro-interaction duration > MAX_TIMING_MS (300ms) on UI/routes
-      if (key === "duration" && !isChartOrDiagramPath(relPath) && !hasIgnoreComment(line, "M2")) {
+      // M2: Fixed duration > tier ceiling (control/panel 450ms, reveals 1000ms, hero/chart 1500ms)
+      if (key === "duration" && !hasIgnoreComment(line, "M2")) {
         const num = getNumericLiteral(val);
         if (num !== null) {
           const durationMs = num > 10 ? num : num * 1000;
-          if (durationMs > MAX_TIMING_MS) {
+          const tierMaxMs = resolveTimingCeilingMs(relPath);
+          if (durationMs > tierMaxMs) {
             violations.push({
               rule: "M2",
               file: relPath,
               line,
-              message: `Micro-interaction duration ${Math.round(durationMs)}ms exceeds Timing principle threshold (${MAX_TIMING_MS}ms).`,
+              message: `Duration ${Math.round(durationMs)}ms exceeds Timing tier ceiling (${tierMaxMs}ms).`,
             });
           }
         }

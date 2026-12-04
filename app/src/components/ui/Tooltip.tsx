@@ -9,26 +9,40 @@ export interface TooltipProps {
   content: ReactNode;
   children: ReactNode;
   side?: "top" | "bottom";
+  disabled?: boolean;
+  loading?: boolean;
   className?: string;
 }
 
-export function Tooltip({ content, children, side = "top", className }: TooltipProps) {
+export function Tooltip({
+  content,
+  children,
+  side = "top",
+  disabled = false,
+  loading = false,
+  className,
+}: TooltipProps) {
   const [open, setOpen] = useState(false);
   const { enabled } = useMotionSafe();
 
   return (
     <span
       className={cn("relative inline-flex items-center", className)}
-      onMouseEnter={() => setOpen(true)}
+      onMouseEnter={() => {
+        if (!disabled) setOpen(true);
+      }}
       onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
+      onFocus={() => {
+        if (!disabled) setOpen(true);
+      }}
       onBlur={() => setOpen(false)}
     >
       {children}
       <AnimatePresence>
-        {open ? (
+        {open && !disabled ? (
           <motion.span
             role="tooltip"
+            aria-busy={loading || undefined}
             initial={
               enabled
                 ? { opacity: 0, scale: 0.94, y: side === "top" ? 4 : -4 }
@@ -52,7 +66,11 @@ export function Tooltip({ content, children, side = "top", className }: TooltipP
               side === "top" ? "bottom-full mb-2" : "top-full mt-2"
             )}
           >
-            {content}
+            {loading ? (
+              <span className="inline-block h-3 w-16 ea-skeleton rounded-[var(--ea-radius-sm)] align-middle" />
+            ) : (
+              content
+            )}
           </motion.span>
         ) : null}
       </AnimatePresence>

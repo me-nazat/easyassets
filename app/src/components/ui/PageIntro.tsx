@@ -1,47 +1,37 @@
 "use client";
 
 import { type ReactNode } from "react";
-import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  chartStageContainer,
   fadeUp,
   INSTANT_TRANSITION,
   MOTION,
   SPRINGS,
   staggerContainer,
-  staggerFast,
   useMotionSafe,
 } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
- * Orchestrates route content entrance ONCE on first mount per route visit.
- * Skips redundant entrance staggers after repeat session visits (Frequency of use).
- * Background SWR revalidations never reset or replay entrance choreography.
+ * Orchestrates route content entrance across app views:
+ * header settles first, then subsequent sections stagger at 70ms steps.
+ * Never skips route entrances by visit count.
  */
 export function PageIntro({
   children,
-  frequencyKey,
   className,
 }: {
   children: ReactNode;
   frequencyKey?: string;
   className?: string;
 }) {
-  const pathname = usePathname();
-  const resolvedKey = frequencyKey ?? (pathname ? `route:${pathname}` : undefined);
-  const { enabled, skipEntrance, variants } = useMotionSafe({
-    frequencyKey: resolvedKey,
-    threshold: 12,
-  });
-  const animateIntro = enabled && !skipEntrance;
+  const { enabled } = useMotionSafe();
 
   return (
     <motion.div
-      variants={variants(staggerContainer)}
-      initial={animateIntro ? "hidden" : false}
-      animate={animateIntro ? "visible" : { opacity: 1 }}
+      variants={enabled ? staggerContainer : undefined}
+      initial={enabled ? "hidden" : false}
+      animate={enabled ? "visible" : { opacity: 1 }}
       className={cn("space-y-8", className)}
     >
       {children}
@@ -50,11 +40,11 @@ export function PageIntro({
 }
 
 /**
- * Sequenced content band inside <PageIntro>:
- * - "header": 0ms crisp top bar entrance
- * - "kpi": 55ms staggered hero metric cluster (enters immediately after header)
- * - "chart": +120ms delayed chart/telemetry band
- * - "table": 25ms staggered list/table wrapper
+ * Sequenced content band inside `<PageIntro>`:
+ * - "header": 0ms top bar settle first
+ * - "kpi": 70ms staggered hero metric cluster
+ * - "chart": 140ms telemetry/chart band
+ * - "table": 210ms list/table wrapper
  * - "section": standard section block (supports `scrollReveal` for below-the-fold bands)
  */
 export function PageSection({
@@ -70,29 +60,39 @@ export function PageSection({
   scrollReveal?: boolean;
   className?: string;
 }) {
-  const { enabled, variants } = useMotionSafe();
+  const { enabled } = useMotionSafe();
 
   const stageVariant =
-    stage === "kpi"
-      ? staggerContainer
-      : stage === "chart"
-        ? chartStageContainer
-        : stage === "table"
-          ? staggerFast
-          : stage === "header"
-            ? {
-                hidden: { opacity: 0, y: 6 },
-                visible: { opacity: 1, y: 0, transition: { duration: MOTION.durations.small, ease: MOTION.easings.emphasized } },
-              }
-            : fadeUp;
+    stage === "header"
+      ? {
+          hidden: { opacity: 0, y: 8 },
+          visible: {
+            opacity: 1,
+            y: 0,
+            transition: {
+              duration: MOTION.durations.sectionReveal,
+              ease: MOTION.easings.smoothOut,
+            },
+          },
+        }
+      : fadeUp;
 
-  const delay = stage === "chart" ? 0.12 : stage === "table" ? 0.16 : 0;
+  const delay =
+    stage === "header"
+      ? 0
+      : stage === "kpi"
+        ? 0.07
+        : stage === "chart"
+          ? 0.14
+          : stage === "table"
+            ? 0.21
+            : 0.07;
 
   if (scrollReveal && enabled) {
     return (
       <motion.div
         id={id}
-        variants={variants(stageVariant)}
+        variants={stageVariant}
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, amount: 0.05 }}
@@ -106,7 +106,7 @@ export function PageSection({
   return (
     <motion.div
       id={id}
-      variants={variants(stageVariant)}
+      variants={enabled ? stageVariant : undefined}
       initial={enabled ? "hidden" : false}
       animate={enabled ? "visible" : { opacity: 1, y: 0 }}
       transition={enabled ? { ...SPRINGS.smooth, delay } : INSTANT_TRANSITION}

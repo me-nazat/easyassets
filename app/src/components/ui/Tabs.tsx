@@ -19,6 +19,8 @@ export interface TabsProps<T extends string = string> {
   value: T;
   onChange: (value: T) => void;
   layoutId?: string;
+  disabled?: boolean;
+  loading?: boolean;
   className?: string;
 }
 
@@ -27,10 +29,12 @@ export function Tabs<T extends string = string>({
   value,
   onChange,
   layoutId = "ea-active-tab",
+  disabled = false,
+  loading = false,
   className,
 }: TabsProps<T>) {
   const { enabled } = useMotionSafe();
-  const tapProps = useTactileProps("button");
+  const tapProps = useTactileProps("button", disabled || loading);
   const activeIdx = Math.max(
     0,
     items.findIndex((i) => i.id === value)
@@ -52,21 +56,25 @@ export function Tabs<T extends string = string>({
     <LayoutGroup id={`tabs-${layoutId}`}>
       <div
         role="tablist"
+        aria-busy={loading || undefined}
+        aria-disabled={disabled || undefined}
         className={cn(
-          "inline-flex min-h-10 max-w-full flex-nowrap items-center overflow-x-auto gap-1 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] p-[3px]",
+          "inline-flex min-h-10 max-w-full flex-nowrap items-center overflow-x-auto gap-1 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-sunken)] p-[3px]",
+          disabled && "opacity-55 pointer-events-none",
           className
         )}
       >
         {items.map((item) => {
           const active = item.id === value;
+          const itemDisabled = Boolean(disabled || loading || item.disabled);
           return (
             <motion.button
               key={item.id}
               role="tab"
               type="button"
-              disabled={item.disabled}
+              disabled={itemDisabled}
               aria-selected={active}
-              whileTap={item.disabled ? undefined : tapProps.whileTap}
+              whileTap={itemDisabled ? undefined : tapProps.whileTap}
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
               onClick={() => onChange(item.id)}
               className={cn(
@@ -74,7 +82,7 @@ export function Tabs<T extends string = string>({
                 "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
                 active
                   ? "text-[var(--ea-ink)]"
-                  : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink-secondary)]"
+                  : "text-[var(--ea-ink-muted)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface)]/45"
               )}
             >
               {active ? (
@@ -83,32 +91,49 @@ export function Tabs<T extends string = string>({
                   animate={
                     enabled && stretchDelta > 0
                       ? {
-                        scaleX: [1, peakScaleX, 0.97, 1],
-                        scaleY: [1, 0.92, 1.03, 1],
-                      }
+                          scaleX: [1, peakScaleX, 0.97, 1],
+                          scaleY: [1, 0.92, 1.03, 1],
+                        }
                       : undefined
                   }
                   transition={
                     enabled
                       ? {
-                        layout: SPRINGS.snappy,
-                        scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
-                        scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
-                      }
+                          layout: SPRINGS.snappy,
+                          scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                          scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                        }
                       : INSTANT_TRANSITION
                   }
-                  className="absolute inset-0 rounded-[var(--radius-control)] bg-[var(--ea-surface-2)] border border-[var(--ea-gold-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),var(--shadow-soft)] dark:shadow-[inset_0_1px_0_rgba(232,193,102,0.14),var(--shadow-soft)]"
-                />
+                  className={cn(
+                    "absolute inset-0 rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] dark:bg-[#232730] border border-[var(--ea-border-strong)] shadow-[var(--ea-elev-1)]",
+                    loading && "ea-skeleton"
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-3 bottom-0 h-[1.5px] rounded-full bg-[var(--ea-champagne-underline)]"
+                  />
+                </motion.span>
               ) : null}
-              {item.icon ? <span className="relative z-10 flex items-center">{item.icon}</span> : null}
+              {item.icon ? (
+                <span
+                  className={cn(
+                    "relative z-10 flex items-center",
+                    active && "text-[var(--ea-ink)] dark:text-[var(--ea-primary-text)]"
+                  )}
+                >
+                  {item.icon}
+                </span>
+              ) : null}
               <span className="relative z-10">{item.label}</span>
               {item.badge !== undefined ? (
                 <span
                   className={cn(
                     "relative z-10 rounded-[var(--radius-pill)] px-1.5 py-0.5 text-[10px] tabular-nums border",
                     active
-                      ? "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] border-[var(--ea-gold-border)]"
-                      : "bg-[var(--ea-surface-2)] text-[var(--ea-ink-muted)] border-[var(--ea-border)]"
+                      ? "bg-[var(--ea-champagne-soft)] text-[var(--ea-ink)] border-[var(--ea-champagne-border)]"
+                      : "bg-[var(--ea-surface)]/75 text-[var(--ea-ink-muted)] border-[var(--ea-border)]"
                   )}
                 >
                   {item.badge}

@@ -144,7 +144,21 @@ export function buildHeatmapGrid(options: {
 }): HeatmapBuildResult {
   const byDate = new Map<string, HeatmapDailyDatum>();
   for (const item of options.dailySeries) {
-    byDate.set(item.date.slice(0, 10), item);
+    const key = item.date.slice(0, 10);
+    const existing = byDate.get(key);
+    if (existing) {
+      byDate.set(key, {
+        date: key,
+        earning: existing.earning + item.earning,
+        expense: existing.expense + item.expense,
+      });
+    } else {
+      byDate.set(key, {
+        date: key,
+        earning: item.earning,
+        expense: item.expense,
+      });
+    }
   }
 
   let rangeStart: string;
@@ -239,4 +253,69 @@ export function buildHeatmapGrid(options: {
     activeDays,
     stepThresholds,
   };
+}
+
+export interface HeatmapPopoverRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+export interface HeatmapPopoverPlacementInput {
+  cellRect: HeatmapPopoverRect;
+  popoverSize: { width: number; height: number };
+  viewport: { width: number; height: number };
+  margin?: number;
+  gap?: number;
+  topSafeInset?: number;
+}
+
+export interface HeatmapPopoverPlacement {
+  x: number;
+  y: number;
+  placement: "top" | "bottom";
+  transformOrigin: string;
+}
+
+/**
+ * Computes viewport-clamped fixed coordinates for a floating heatmap popover.
+ * Prefers centered placement above the hovered cell, flipping below when near
+ * the top viewport or sticky header boundary and clamping cleanly inside edges.
+ */
+export function computeHeatmapPopoverPosition(
+  input: HeatmapPopoverPlacementInput
+): HeatmapPopoverPlacement {
+  const margin = input.margin ?? 12;
+  const gap = input.gap ?? 10;
+  const topSafe = input.topSafeInset ?? margin;
+  const { cellRect, popoverSize, viewport } = input;
+
+  const popW = Math.max(180, popoverSize.width);
+  const popH = Math.max(80, popoverSize.height);
+  const vw = Math.max(popW + margin * 2, viewport.width);
+  const vh = Math.max(popH + margin * 2, viewport.height);
+
+  const cellCenterX = cellRect.left + cellRect.width / 2;
+  const idealX = cellCenterX - popW / 2;
+  const x = Math.round(Math.max(margin, Math.min(vw - popW - margin, idealX)));
+
+  const aboveY = cellRect.top - popH - gap;
+  const belowY = cellRect.bottom + gap;
+
+  let placement: "top" | "bottom" = "top";
+  let rawY = aboveY;
+  if (aboveY < topSafe && (belowY + popH <= vh - margin || vh - belowY > aboveY)) {
+    placement = "bottom";
+    rawY = belowY;
+  }
+
+  const y = Math.round(Math.max(margin, Math.min(vh - popH - margin, rawY)));
+  const originX = Math.max(16, Math.min(popW - 16, Math.round(cellCenterX - x)));
+  const transformOrigin =
+    placement === "top" ? `${originX}px calc(100% + ${gap}px)` : `${originX}px -${gap}px`;
+
+  return { x, y, placement, transformOrigin };
 }

@@ -47,8 +47,7 @@ export interface TactileMotionProps {
 }
 
 export const HOVER_LIFT_TARGET: TargetAndTransition = {
-  y: -2.5,
-  borderColor: "var(--ea-border-interactive)",
+  y: -2,
   transition: SPRINGS.liquid,
 };
 
@@ -59,27 +58,26 @@ export const ROW_HOVER_TARGET: TargetAndTransition = {
 
 /* Squash & Stretch tactile press targets: soft elastic yield rather than stiff linear scale */
 export const PRESSABLE_TARGET: TargetAndTransition = {
-  scaleX: 1.012,
-  scaleY: 0.978,
+  scaleX: 1.01,
+  scaleY: 0.98,
   transition: SPRINGS.snappy,
 };
 
 export const PRIMARY_BUTTON_HOVER: TargetAndTransition = {
   y: -1.5,
-  filter: "brightness(1.09)",
+  filter: "brightness(1.04)",
   transition: SPRINGS.snappy,
 };
 
 export const SOFT_BUTTON_HOVER: TargetAndTransition = {
   y: -1,
-  filter: "brightness(1.03)",
   transition: SPRINGS.snappy,
 };
 
 export const PRIMARY_BUTTON_TAP: TargetAndTransition = {
-  scaleX: 1.028,
-  scaleY: 0.955,
-  y: 0.5,
+  scaleX: 1.022,
+  scaleY: 0.96,
+  y: 1,
   transition: SPRINGS.snappy,
 };
 
@@ -212,7 +210,7 @@ export function useCursorTilt(options?: { maxDeg?: number; disabled?: boolean })
   const rotateY = useTransform(sx, [-0.5, 0.5], [-maxDeg, maxDeg]);
   const gx = useTransform(sx, [-0.5, 0.5], [15, 85]);
   const gy = useTransform(sy, [-0.5, 0.5], [15, 85]);
-  const glareBackground = useMotionTemplate`radial-gradient(310px circle at ${gx}% ${gy}%, rgba(216, 166, 56, 0.16), transparent 72%)`;
+  const glareBackground = useMotionTemplate`radial-gradient(310px circle at ${gx}% ${gy}%, rgba(200, 176, 138, 0.11), transparent 72%)`;
 
   function handlePointerMove(e: ReactPointerEvent<HTMLElement>) {
     if (!active || e.pointerType === "touch") return;
@@ -498,9 +496,9 @@ export function launchCurvedArcToken({
   node.style.color = "#ffffff";
   node.style.background =
     tone === "primary"
-      ? "linear-gradient(135deg, var(--ea-gold), var(--color-primary))"
+      ? "linear-gradient(135deg, #2A2D34, #141517)"
       : "var(--color-accent-emerald)";
-  node.style.boxShadow = "0 8px 22px rgba(108, 74, 16, 0.30)";
+  node.style.boxShadow = "0 8px 20px rgba(15, 17, 21, 0.24)";
   document.body.appendChild(node);
 
   const anim = node.animate(
@@ -570,6 +568,8 @@ export function FollowThroughItem({
   );
 }
 
+export { useSpotlight } from "@/components/motion/useSpotlight";
+
 /**
  * Compositor-safe animated focus-visible ring fade-in (140ms opacity + subtle scale settle).
  * Renders without box-shadow transition so focus feedback stays off the paint thread.
@@ -595,7 +595,7 @@ export function AnimatedFocusRing({
           ? { duration: MOTION.durations.focusRing, ease: MOTION.easings.emphasized }
           : INSTANT_TRANSITION
       }
-      className={`pointer-events-none absolute -inset-[2px] ${roundedClass} shadow-[var(--ea-focus-ring)]`}
+      className={`pointer-events-none absolute -inset-[2px] z-20 ${roundedClass} shadow-[var(--ea-focus-ring)]`}
     />
   );
 }

@@ -7,8 +7,11 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
+import { cancelFrame, frame } from "motion-dom";
 import type Lenis from "lenis";
 
 export type ScrollStrategy = "lenis" | "native" | "auto";
@@ -18,7 +21,10 @@ interface SmoothScrollContextValue {
     target: string | number | HTMLElement,
     options?: { offset?: number; immediate?: boolean }
   ) => void;
+  pause: () => void;
+  resume: () => void;
   active: boolean;
+  paused: boolean;
 }
 
 export interface ScrollRuntimeTelemetry {
@@ -27,7 +33,11 @@ export interface ScrollRuntimeTelemetry {
   lenisActive: boolean;
   lerp: number | null;
   smoothWheel: boolean;
+  wheelMultiplier: number | null;
+  touchMultiplier: number | null;
   syncTouch: boolean;
+  autoRaf: boolean;
+  paused: boolean;
 }
 
 declare global {
@@ -42,17 +52,10 @@ function isMotionReduced(): boolean {
   if (typeof window === "undefined") return true;
   const attr = document.documentElement.dataset.motion;
   if (attr === "reduced" || attr === "off") return true;
+  if (attr === "full") return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/**
- * Computes the combined sticky header clearance + breathing gap dynamically
- * from `--app-header-h` and `--ea-anchor-gap` on `:root`.
- */
-/**
- * Computes CSS scroll-padding-top + target scroll-margin-top already accounted
- * for by Lenis >= 1.3 when passing an Element directly to `lenis.scrollTo`.
- */
 function getElementCssScrollClearance(el: Element): number {
   if (typeof window === "undefined") return 0;
   const targetStyle = window.getComputedStyle(el);
@@ -80,11 +83,39 @@ function getHeaderAnchorOffsetPx(): number {
 
 export { getHeaderAnchorOffsetPx };
 
+function hasVerticallyScrollableAncestor(node: HTMLElement): boolean {
+  let current: HTMLElement | null = node;
+  while (current && current !== document.body && current !== document.documentElement) {
+    if (current.hasAttribute("data-lenis-prevent")) return true;
+    const style = window.getComputedStyle(current);
+    const overflowY = style.overflowY;
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      current.scrollHeight > current.clientHeight + 1
+    ) {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
 function resolveAutoStrategy(): "lenis" | "native" {
   if (typeof window === "undefined") return "native";
   const finePointer = window.matchMedia("(pointer: fine)").matches;
   const wideViewport = window.innerWidth >= 1024;
   return finePointer && wideViewport ? "lenis" : "native";
+}
+
+function subscribeViewportAndPointer(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const mq = window.matchMedia("(pointer: fine)");
+  mq.addEventListener("change", onStoreChange);
+  window.addEventListener("resize", onStoreChange, { passive: true });
+  return () => {
+    mq.removeEventListener("change", onStoreChange);
+    window.removeEventListener("resize", onStoreChange);
+  };
 }
 
 function nativeScrollTo(
@@ -111,58 +142,103 @@ export function useSmoothScroll(): SmoothScrollContextValue {
   return (
     ctx ?? {
       active: false,
+      paused: false,
+      pause: () => {},
+      resume: () => {},
       scrollTo: (target, options) => nativeScrollTo(target, options, true),
     }
   );
 }
 
 /**
- * Route-scoped scroll orchestrator supporting `"lenis" | "native" | "auto"`.
- * - Marketing routes use `"lenis"` (`lerp: 0.2`, `smoothWheel: true`, `syncTouch: true`).
- * - App routes use `"native"` with zero wheel interception or Lenis bundle overhead.
- * - Both paths align `#anchor` jumps cleanly to `headerBottom + --ea-anchor-gap`.
+ * Unified single-instance scroll orchestrator for both marketing and app routes:
+ * - Engages Lenis (`lerp: 0.085`, `wheelMultiplier: 0.95`, `touchMultiplier: 1.5`,
+ *   `syncTouch: false`, `autoRaf: false`) only on fine pointers at `>= 1024px`.
+ * - Driven strictly by Framer Motion's `frame.update(..., true)` loop with `cancelFrame` cleanup.
+ * - Stops Lenis automatically whenever a modal, sheet, or command palette (`[data-ea-overlay]`) opens.
  */
 export function SmoothScroll({
   children,
   enabled = true,
-  strategy = "native",
+  strategy = "auto",
 }: {
   children: ReactNode;
   enabled?: boolean;
   strategy?: ScrollStrategy;
 }) {
+  const pathname = usePathname();
   const lenisRef = useRef<Lenis | null>(null);
+  const manualPauseCountRef = useRef(0);
   const [lenisActive, setLenisActive] = useState(false);
+  const [paused, setPaused] = useState(false);
 
-  const shouldUseLenis =
+  const autoResolved = useSyncExternalStore<"lenis" | "native">(
+    subscribeViewportAndPointer,
+    resolveAutoStrategy,
+    () => "native"
+  );
+
+  const resolvedStrategy: "lenis" | "native" =
     enabled &&
     !isMotionReduced() &&
-    (strategy === "lenis" || (strategy === "auto" && resolveAutoStrategy() === "lenis"));
+    (strategy === "lenis" || (strategy === "auto" && autoResolved === "lenis"))
+      ? "lenis"
+      : "native";
+  const shouldUseLenis = resolvedStrategy === "lenis";
+
+  const syncPauseState = useCallback(() => {
+    const hasOverlay =
+      typeof document !== "undefined" &&
+      document.querySelector('[data-ea-overlay="true"]') !== null;
+    const nextPaused = hasOverlay || manualPauseCountRef.current > 0;
+    setPaused(nextPaused);
+    if (lenisRef.current) {
+      if (nextPaused) lenisRef.current.stop();
+      else lenisRef.current.start();
+    }
+    if (typeof window !== "undefined" && window.__EA_SCROLL_STATE__) {
+      window.__EA_SCROLL_STATE__.paused = nextPaused;
+    }
+  }, []);
+
+  const pause = useCallback(() => {
+    manualPauseCountRef.current += 1;
+    syncPauseState();
+  }, [syncPauseState]);
+
+  const resume = useCallback(() => {
+    manualPauseCountRef.current = Math.max(0, manualPauseCountRef.current - 1);
+    syncPauseState();
+  }, [syncPauseState]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const effectiveStrategy = shouldUseLenis ? "lenis" : "native";
-    document.documentElement.dataset.scrollStrategy = effectiveStrategy;
+    document.documentElement.dataset.scrollStrategy = resolvedStrategy;
 
     let cancelled = false;
-    let rafId = 0;
     let instance: Lenis | null = null;
+    let frameCallback: ((data: { timestamp: number }) => void) | null = null;
+    let overlayObserver: MutationObserver | null = null;
+    let resizeObserver: ResizeObserver | null = null;
 
     if (shouldUseLenis) {
       void import("lenis").then(({ default: LenisCtor }) => {
         if (cancelled) return;
         instance = new LenisCtor({
-          lerp: 0.2,
+          lerp: 0.085,
           smoothWheel: true,
-          syncTouch: true,
+          wheelMultiplier: 0.95,
+          touchMultiplier: 1.5,
+          syncTouch: false,
+          autoRaf: false,
           anchors: false,
           autoResize: true,
           prevent: (node: HTMLElement) =>
             Boolean(
               node.closest(
-                '[data-lenis-prevent], [role="dialog"], [role="listbox"], .overflow-y-auto, .overflow-x-auto'
-              )
+                '[data-lenis-prevent], [data-lenis-prevent-wheel], [data-lenis-prevent-touch], [role="dialog"], [role="listbox"]'
+              ) || hasVerticallyScrollableAncestor(node)
             ),
         });
         lenisRef.current = instance;
@@ -171,17 +247,38 @@ export function SmoothScroll({
           strategy,
           resolvedStrategy: "lenis",
           lenisActive: true,
-          lerp: 0.2,
+          lerp: 0.085,
           smoothWheel: true,
-          syncTouch: true,
+          wheelMultiplier: 0.95,
+          touchMultiplier: 1.5,
+          syncTouch: false,
+          autoRaf: false,
+          paused: false,
         };
 
-        const tick = (time: number) => {
-          if (cancelled || !instance) return;
-          instance.raf(time);
-          rafId = window.requestAnimationFrame(tick);
+        frameCallback = (data: { timestamp: number }) => {
+          instance?.raf(data.timestamp);
         };
-        rafId = window.requestAnimationFrame(tick);
+        frame.update(frameCallback, true);
+
+        syncPauseState();
+
+        overlayObserver = new MutationObserver(() => {
+          syncPauseState();
+        });
+        overlayObserver.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["data-ea-overlay"],
+        });
+
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(() => {
+            instance?.resize();
+          });
+          resizeObserver.observe(document.body);
+        }
       });
     } else {
       window.__EA_SCROLL_STATE__ = {
@@ -190,7 +287,11 @@ export function SmoothScroll({
         lenisActive: false,
         lerp: null,
         smoothWheel: false,
+        wheelMultiplier: null,
+        touchMultiplier: null,
         syncTouch: false,
+        autoRaf: false,
+        paused: false,
       };
     }
 
@@ -213,7 +314,7 @@ export function SmoothScroll({
           0,
           Math.round(dest.getBoundingClientRect().top + window.scrollY + targetOffset)
         );
-        lenisRef.current.scrollTo(exactDestY, { immediate });
+        lenisRef.current.scrollTo(exactDestY, { immediate, force: true });
       } else {
         nativeScrollTo(dest, { offset: targetOffset, immediate }, enabled);
       }
@@ -225,15 +326,24 @@ export function SmoothScroll({
     return () => {
       cancelled = true;
       document.removeEventListener("click", onAnchorClick);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      overlayObserver?.disconnect();
+      resizeObserver?.disconnect();
+      if (frameCallback) {
+        cancelFrame(frameCallback);
+      }
       if (instance) {
         instance.destroy();
       }
       lenisRef.current = null;
       setLenisActive(false);
+      setPaused(false);
       delete document.documentElement.dataset.scrollStrategy;
     };
-  }, [enabled, strategy, shouldUseLenis]);
+  }, [enabled, resolvedStrategy, shouldUseLenis, strategy, syncPauseState]);
+
+  useEffect(() => {
+    lenisRef.current?.resize();
+  }, [pathname]);
 
   const scrollTo = useCallback<SmoothScrollContextValue["scrollTo"]>(
     (target, options) => {
@@ -250,7 +360,7 @@ export function SmoothScroll({
             lenisOffset += getElementCssScrollClearance(el);
           }
         }
-        lenisRef.current.scrollTo(target, { offset: lenisOffset, immediate });
+        lenisRef.current.scrollTo(target, { offset: lenisOffset, immediate, force: true });
         return;
       }
       nativeScrollTo(target, { offset: baseOffset, immediate }, enabled);
@@ -259,7 +369,7 @@ export function SmoothScroll({
   );
 
   return (
-    <SmoothScrollContext.Provider value={{ scrollTo, active: enabled && lenisActive }}>
+    <SmoothScrollContext.Provider value={{ scrollTo, pause, resume, active: enabled && lenisActive, paused }}>
       {children}
     </SmoothScrollContext.Provider>
   );

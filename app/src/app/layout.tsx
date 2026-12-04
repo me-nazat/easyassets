@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Noto_Sans_Bengali, Outfit, Playfair_Display } from "next/font/google";
 import Script from "next/script";
+import "lenis/dist/lenis.css";
 import "./globals.css";
 import { THEME_COLORS } from "@/lib/design-tokens";
 import { AppProviders } from "@/components/layout/AppProviders";
@@ -176,13 +177,13 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="EasyAssets" />
-        <Script
+        <script
           id="ea-theme-init"
-          strategy="beforeInteractive"
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
         />
       </head>
-      <body className="min-h-dvh antialiased">
+      <body className="ea-grain min-h-dvh antialiased">
         <AppProviders>{children}</AppProviders>
         <Script
           id="ea-sw-register"

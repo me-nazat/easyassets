@@ -25,6 +25,8 @@ export interface BottomSheetProps {
   subtitle?: string;
   contentLayoutId?: string;
   children: ReactNode;
+  loading?: boolean;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -35,6 +37,8 @@ export function BottomSheet({
   subtitle,
   contentLayoutId,
   children,
+  loading = false,
+  disabled = false,
   className,
 }: BottomSheetProps) {
   const { enabled, variants } = useMotionSafe();
@@ -141,11 +145,8 @@ export function BottomSheet({
                 ? { duration: MOTION.durations.backdrop, ease: MOTION.easings.standard }
                 : INSTANT_TRANSITION
             }
-            onClick={onClose}
-            className={cn(
-              "fixed inset-0 bg-[var(--ea-scrim)]",
-              enabled && "backdrop-blur-[5px]"
-            )}
+            onClick={disabled ? undefined : onClose}
+            className="fixed inset-0 bg-[var(--ea-scrim)]"
           />
 
           <motion.div
@@ -157,7 +158,7 @@ export function BottomSheet({
             animate={enabled ? "visible" : { opacity: 1, y: 0, scale: 1 }}
             exit={enabled ? "exit" : undefined}
             style={enabled ? { y } : undefined}
-            drag={enabled ? "y" : false}
+            drag={enabled && !disabled ? "y" : false}
             dragControls={dragControls}
             dragListener={false}
             dragConstraints={{ top: -18 }}
@@ -166,17 +167,27 @@ export function BottomSheet({
             transition={enabled ? SPRINGS.gentle : INSTANT_TRANSITION}
             onDragEnd={(_, info) => {
               if (
-                info.offset.y > MOTION.drag.dismissOffset ||
-                info.velocity.y > MOTION.drag.dismissVelocity
+                !disabled &&
+                (info.offset.y > MOTION.drag.dismissOffset ||
+                  info.velocity.y > MOTION.drag.dismissVelocity)
               ) {
                 onClose();
               }
             }}
+            aria-busy={loading || undefined}
+            aria-disabled={disabled || undefined}
             className={cn(
-              "relative z-10 w-full max-w-xl rounded-t-[var(--ea-radius-lg)] sm:rounded-[var(--ea-radius-lg)] ea-surface-elevated p-5 sm:p-6 max-h-[88dvh] flex flex-col pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+              "relative z-10 w-full max-w-xl overflow-hidden rounded-t-[var(--ea-radius-lg)] sm:rounded-[var(--ea-radius-lg)] ea-surface-elevated p-5 sm:p-6 max-h-[88dvh] flex flex-col pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+              disabled && "opacity-65 pointer-events-none select-none",
               className
             )}
           >
+            {loading ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-0.5 ea-skeleton"
+              />
+            ) : null}
             <div
               onPointerDown={(e) => {
                 if (enabled) dragControls.start(e);

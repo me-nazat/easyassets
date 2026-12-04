@@ -41,6 +41,7 @@ interface ProposedAction {
 
 const STARTER_TONE_CLASSES: Record<BadgeTone, string> = {
   primary: "border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]",
+  ink: "border-black/20 bg-[#16181D] text-[#FAF8F4] dark:border-white/30 dark:bg-[#F5F2EB] dark:text-[#111214]",
   emerald: "border-accent-emerald/25 bg-accent-emerald/10 text-[var(--ea-emerald-text)]",
   rose: "border-accent-rose/25 bg-accent-rose/10 text-[var(--ea-rose-text)]",
   amber: "border-accent-amber/25 bg-accent-amber/10 text-[var(--ea-amber-text)]",

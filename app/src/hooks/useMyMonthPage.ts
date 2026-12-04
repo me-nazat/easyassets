@@ -172,9 +172,6 @@ export function useMyMonthPage() {
   const trailingNextCells = Array.from({ length: trailingEmptyDays }, (_, i) => addDaysIso(end, i + 1));
 
   const descriptors = useMemo<BlockDescriptor[]>(() => {
-    const activeDays = [...byDay.keys()]
-      .map((iso) => Number(iso.slice(-2)))
-      .filter((n) => Number.isFinite(n));
     const topCat = categoryTotals[0];
     const retentionTarget = Math.max(1, Math.round(monthSummary.income * 0.35));
 
@@ -203,15 +200,6 @@ export function useMyMonthPage() {
           ],
           selectionMode: "single",
           defaultSelected: focusTypes,
-        },
-      },
-      {
-        id: "calendar",
-        analyticsId: "month-activity-calendar",
-        props: {
-          title: `Active Flow Days · ${activeMonthMeta.label}`,
-          defaultRange: { start, end },
-          activeDays: activeDays.length > 0 ? activeDays : [1, 5, 10, 15, 22],
         },
       },
       {
@@ -266,7 +254,7 @@ export function useMyMonthPage() {
         },
       },
     ];
-  }, [byDay, categoryTotals, monthSummary, dayCells.length, effectiveTransactions.length, viewMode, focusTypes, activeMonthMeta.label, start, end, currency, daysInMonth, isValidating]);
+  }, [categoryTotals, monthSummary, dayCells.length, effectiveTransactions.length, viewMode, focusTypes, activeMonthMeta.label, currency, daysInMonth, isValidating]);
 
   function stepMonth(delta: -1 | 1) {
     setSlideDir(delta);

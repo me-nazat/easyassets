@@ -74,7 +74,7 @@ export default function RegisterPage() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[40rem] rounded-full bg-[radial-gradient(circle,rgba(218,168,62,0.20)_0%,rgba(14,159,114,0.08)_55%,transparent_75%)]"
+        className="pointer-events-none absolute -top-36 left-1/2 -translate-x-1/2 h-96 w-[40rem] rounded-full bg-[radial-gradient(circle,rgba(200,176,138,0.14)_0%,rgba(14,159,114,0.06)_55%,transparent_75%)]"
       />
 
       <motion.div
@@ -87,7 +87,7 @@ export default function RegisterPage() {
           <Link href="/" aria-label="EasyAssets Home">
             <EasyAssetsLogo size={40} />
           </Link>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight text-[var(--ea-ink)] pt-2">
+          <h1 className="font-heading text-[length:var(--text-title)] leading-[1.15] font-semibold tracking-tight text-[var(--ea-ink)] pt-2">
             {t("auth.registerTitle")}
           </h1>
           <p className="text-sm text-[var(--ea-ink-muted)]">{t("auth.registerSubtitle")}</p>

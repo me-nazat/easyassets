@@ -6,6 +6,9 @@ import { MotionConfig, MotionGlobalConfig } from "framer-motion";
 import { SWRConfig } from "swr";
 import { AppProvider, useAppCore } from "@/contexts/AppContext";
 import { HeaderHeightProvider } from "@/components/layout/HeaderHeightProvider";
+import { IdlePrefetcher } from "@/components/layout/IdlePrefetcher";
+import { NavigationProgressBar } from "@/components/layout/NavigationProgressBar";
+import { SmoothScroll } from "@/components/ui/SmoothScroll";
 import { apiFetch } from "@/lib/client-api";
 import { INSTANT_TRANSITION, SPRINGS } from "@/lib/motion";
 import { installOriginTracker } from "@/lib/origin-tracker";
@@ -36,7 +39,11 @@ function MotionShell({ children }: { children: ReactNode }) {
       transition={motionPreference === "full" ? SPRINGS.smooth : INSTANT_TRANSITION}
     >
       <HeaderHeightProvider>
-        {children}
+        <NavigationProgressBar />
+        <IdlePrefetcher />
+        <SmoothScroll strategy="auto" enabled={motionPreference === "full"}>
+          {children}
+        </SmoothScroll>
         <AppToaster />
       </HeaderHeightProvider>
     </MotionConfig>

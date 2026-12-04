@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { AppIcon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
-import { SmoothScroll } from "@/components/ui/SmoothScroll";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toast";
 
@@ -156,7 +155,6 @@ export default function BlocksCataloguePage() {
   const activeUsage = selectedEntry ? getBlockPageUsage(selectedEntry.meta.id) : [];
 
   return (
-    <SmoothScroll strategy="native">
       <div className="relative min-h-dvh bg-[var(--ea-bg)] text-[var(--ea-ink)]">
         <div
           aria-hidden="true"
@@ -168,7 +166,7 @@ export default function BlocksCataloguePage() {
         />
         <header
           data-app-header="true"
-          className="sticky top-0 z-30 h-16 border-b border-[var(--ea-gold-border)] bg-[var(--ea-surface)] px-4 sm:px-6 flex items-center justify-between gap-4 shadow-[var(--ea-elev-1)]"
+          className="ea-glass sticky top-0 z-30 h-16 border-0 border-b border-[var(--ea-gold-border)] px-4 sm:px-6 flex items-center justify-between gap-4 shadow-[var(--ea-elev-1)]"
         >
           <div className="flex items-center gap-3 min-w-0">
             <Link href="/" aria-label="EasyAssets Home" className="shrink-0">
@@ -510,7 +508,6 @@ export default function BlocksCataloguePage() {
           </div>
         </main>
       </div>
-    </SmoothScroll>
   );
 }
 

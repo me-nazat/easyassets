@@ -17,19 +17,17 @@ import { toast } from "@/components/ui/Toast";
 
 export type WidgetKey =
   | "kpis"
-  | "trends_health"
-  | "networth_categories"
+  | "trends_categories"
+  | "recent"
   | "heatmap"
-  | "alerts_hub"
-  | "recent";
+  | "alerts_hub";
 
 export const DEFAULT_WIDGET_ORDER: Array<{ key: WidgetKey; label: string; visible: boolean }> = [
-  { key: "kpis", label: "Net Worth Banner & 4-Up KPIs", visible: true },
-  { key: "trends_health", label: "Spending Trends & Health Score", visible: true },
-  { key: "networth_categories", label: "Net Worth Forecast & Category Mix", visible: true },
+  { key: "kpis", label: "Net Savings Hero & KPI Strip", visible: true },
+  { key: "trends_categories", label: "Trends, Category Mix & Cash Flow", visible: true },
+  { key: "recent", label: "Recent Ledger Transactions", visible: true },
   { key: "heatmap", label: "365-Day Cash Flow Heatmap", visible: true },
   { key: "alerts_hub", label: "Budget Guardrails & Intelligence Hub", visible: true },
-  { key: "recent", label: "Recent Ledger Transactions", visible: true },
 ];
 
 export type DashboardDensity = "comfortable" | "compact";
@@ -39,6 +37,24 @@ interface ParsedDashboardPrefs {
   density: DashboardDensity;
 }
 
+const LEGACY_WIDGET_KEY_MAP: Record<string, WidgetKey> = {
+  kpis: "kpis",
+  trends_categories: "trends_categories",
+  trends_health: "trends_categories",
+  recent: "recent",
+  heatmap: "heatmap",
+  alerts_hub: "alerts_hub",
+};
+
+const LEGACY_V1_DEFAULT_SEQUENCE = [
+  "kpis",
+  "trends_health",
+  "networth_categories",
+  "heatmap",
+  "alerts_hub",
+  "recent",
+];
+
 function getTimeGreeting(): string {
   const hr = new Date().getHours();
   if (hr < 12) return "Good morning";
@@ -46,18 +62,53 @@ function getTimeGreeting(): string {
   return "Good evening";
 }
 
-function normalizeWidgetList(arr: unknown): typeof DEFAULT_WIDGET_ORDER {
+function isLegacyDefaultSequence(rawKeys: string[]): boolean {
+  let cursor = -1;
+  let matched = 0;
+  for (const key of rawKeys) {
+    const idx = LEGACY_V1_DEFAULT_SEQUENCE.indexOf(key);
+    if (idx === -1) continue;
+    if (idx < cursor) return false;
+    cursor = idx;
+    matched += 1;
+  }
+  return matched >= 2 && rawKeys.includes("recent");
+}
+
+function normalizeWidgetList(arr: unknown, version?: number): typeof DEFAULT_WIDGET_ORDER {
   if (!Array.isArray(arr)) return DEFAULT_WIDGET_ORDER;
   const byKey = new Map(DEFAULT_WIDGET_ORDER.map((w) => [w.key, w]));
-  const normalized: typeof DEFAULT_WIDGET_ORDER = [];
+  const rawKeys: string[] = [];
+  const visibilityByKey = new Map<WidgetKey, boolean>();
+  const orderedKeys: WidgetKey[] = [];
+
   for (const item of arr) {
     if (!item || typeof item !== "object") continue;
-    const rec = item as { key?: WidgetKey; visible?: boolean };
-    if (!rec.key) continue;
-    const def = byKey.get(rec.key);
+    const rec = item as { key?: string; visible?: boolean };
+    if (typeof rec.key !== "string") continue;
+    rawKeys.push(rec.key);
+    const mapped = LEGACY_WIDGET_KEY_MAP[rec.key];
+    if (!mapped || !byKey.has(mapped)) continue;
+    if (!visibilityByKey.has(mapped)) {
+      orderedKeys.push(mapped);
+    }
+    visibilityByKey.set(mapped, rec.visible !== false);
+  }
+
+  // Upgrade untouched v1 default layouts so Recent Transactions moves above the Heatmap
+  if (version !== 2 && isLegacyDefaultSequence(rawKeys)) {
+    return DEFAULT_WIDGET_ORDER.map((def) => ({
+      ...def,
+      visible: visibilityByKey.get(def.key) ?? def.visible,
+    }));
+  }
+
+  const normalized: typeof DEFAULT_WIDGET_ORDER = [];
+  for (const key of orderedKeys) {
+    const def = byKey.get(key);
     if (def) {
-      normalized.push({ key: def.key, label: def.label, visible: Boolean(rec.visible) });
-      byKey.delete(rec.key);
+      normalized.push({ key: def.key, label: def.label, visible: visibilityByKey.get(key) ?? def.visible });
+      byKey.delete(key);
     }
   }
   for (const remaining of byKey.values()) normalized.push(remaining);
@@ -72,9 +123,10 @@ function parseSavedLayout(raw: string | null | undefined): ParsedDashboardPrefs 
       return { widgets: normalizeWidgetList(parsed), density: "comfortable" };
     }
     if (parsed && typeof parsed === "object") {
-      const obj = parsed as { widgets?: unknown; density?: unknown };
+      const obj = parsed as { version?: unknown; widgets?: unknown; density?: unknown };
       const density: DashboardDensity = obj.density === "compact" ? "compact" : "comfortable";
-      return { widgets: normalizeWidgetList(obj.widgets), density };
+      const version = typeof obj.version === "number" ? obj.version : undefined;
+      return { widgets: normalizeWidgetList(obj.widgets, version), density };
     }
     return { widgets: DEFAULT_WIDGET_ORDER, density: "comfortable" };
   } catch {
@@ -176,7 +228,7 @@ export function useDashboardPage() {
     [summary.monthlyTrends]
   );
 
-  const recentTxRows = useMemo(() => summary.recentTransactions.slice(0, 8), [summary.recentTransactions]);
+  const recentTxRows = useMemo(() => summary.recentTransactions.slice(0, 6), [summary.recentTransactions]);
 
   const growthInsights = useMemo(
     () =>
@@ -305,6 +357,7 @@ export function useDashboardPage() {
         method: "PATCH",
         body: JSON.stringify({
           dashboardLayout: JSON.stringify({
+            version: 2,
             widgets: nextLayout.map((w) => ({ key: w.key, visible: w.visible })),
             density: nextDensity,
           }),

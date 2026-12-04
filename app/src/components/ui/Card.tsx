@@ -1,13 +1,25 @@
 "use client";
 
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import { motion, type HTMLMotionProps } from "framer-motion";
 import { useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { useCursorTilt, useTactileProps } from "./motion-primitives";
+import {
+  AnimatedFocusRing,
+  useCursorTilt,
+  useSpotlight,
+  useTactileProps,
+} from "./motion-primitives";
 
 export type CardTier = "hero" | "standard" | "sunken";
-export type CardVariant = "default" | "elevated" | "glass" | "interactive" | "hero" | "sunken";
+export type CardVariant =
+  | "default"
+  | "elevated"
+  | "glass"
+  | "interactive"
+  | "hero"
+  | "sunken"
+  | "warmGold";
 
 export interface CardProps extends Omit<HTMLMotionProps<"div">, "children"> {
   tier?: CardTier;
@@ -16,8 +28,12 @@ export interface CardProps extends Omit<HTMLMotionProps<"div">, "children"> {
   elevated?: boolean;
   nested?: boolean;
   padding?: "none" | "sm" | "md" | "lg";
-  /** Solid Drawing 3D pointer perspective tilt + light sheen. Defaults on hero/elevated cards. */
+  /** Solid Drawing 3D pointer perspective tilt + light sheen. Defaults off. */
   tilt?: boolean;
+  /** Pointer-tracked CSS variable spotlight (--mx / --my). Defaults on for paper cards. */
+  spotlight?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
   children?: ReactNode;
 }
 
@@ -29,13 +45,15 @@ const PAD_MAP = {
 };
 
 const VARIANT_MAP: Record<CardVariant, string> = {
-  default: "ea-surface ea-interactive",
+  default: "ea-paper ea-foil-border ea-interactive",
   hero: "ea-surface-hero ea-liquid-sheen",
   sunken: "ea-surface-sunken",
-  elevated: "ea-surface-hero ea-liquid-sheen",
-  glass: "ea-glass",
+  elevated: "ea-surface-elevated ea-liquid-sheen",
+  warmGold: "ea-card-warm-gold ea-interactive",
+  /** Maps to elevated foil-rimmed paper so general cards never add a blurred layer */
+  glass: "ea-paper ea-foil-border ea-interactive",
   interactive:
-    "ea-surface ea-interactive ea-liquid-sheen cursor-pointer ea-focus-outline hover:bg-[var(--ea-surface-2)]/65",
+    "ea-paper ea-foil-border ea-interactive cursor-pointer hover:bg-[var(--ea-surface-3)]/85 active:scale-[0.992]",
 };
 
 export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
@@ -46,17 +64,24 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
     elevated = false,
     nested = false,
     padding = "md",
-    tilt,
+    tilt = false,
+    spotlight = true,
+    disabled = false,
+    loading = false,
     className,
     style,
     onPointerMove,
     onPointerLeave,
+    onFocus,
+    onBlur,
     children,
     ...rest
   },
   ref
 ) {
   const { enabled } = useMotionSafe();
+  const [isFocusVisible, setIsFocusVisible] = useState(false);
+
   const resolvedVariant: CardVariant =
     variant ??
     (tier === "hero"
@@ -68,34 +93,53 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
           : elevated
             ? "hero"
             : "default");
-  const isInteractive = resolvedVariant === "interactive" || interactive;
+  const isInteractive = (resolvedVariant === "interactive" || interactive) && !disabled && !loading;
   const isHeroOrElevated = resolvedVariant === "hero" || resolvedVariant === "elevated";
-  const shouldTilt = tilt ?? isHeroOrElevated;
-  const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard");
-  const tiltCtrl = useCursorTilt({ maxDeg: 2.4, disabled: !shouldTilt || !enabled });
+  const shouldTilt = Boolean(tilt) && !disabled && !loading;
+  const useSpotlightGlow = spotlight && resolvedVariant !== "sunken" && !disabled && !loading;
+
+  const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard", disabled || loading);
+  const tiltCtrl = useCursorTilt({ maxDeg: 3.5, disabled: !shouldTilt || !enabled });
+  const spotlightCtrl = useSpotlight({ disabled: !useSpotlightGlow });
 
   return (
     <motion.div
       ref={ref}
+      aria-disabled={disabled || undefined}
+      aria-busy={loading || undefined}
       {...tactileProps}
       onPointerMove={(e) => {
+        spotlightCtrl.handlers.onPointerMove?.(e);
         tiltCtrl.handlers.onPointerMove?.(e);
         onPointerMove?.(e);
       }}
       onPointerLeave={(e) => {
+        spotlightCtrl.handlers.onPointerLeave?.(e);
         tiltCtrl.handlers.onPointerLeave?.();
         onPointerLeave?.(e);
       }}
+      onFocus={(e) => {
+        if (isInteractive) {
+          setIsFocusVisible(e.currentTarget.matches(":focus-visible"));
+        }
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setIsFocusVisible(false);
+        onBlur?.(e);
+      }}
       style={shouldTilt && enabled ? { ...tiltCtrl.tiltStyle, ...style } : style}
       className={cn(
-        "min-w-0",
-        (shouldTilt || isHeroOrElevated) && "relative",
+        "relative min-w-0",
         isHeroOrElevated
           ? "rounded-[var(--ea-radius-hero)]"
           : nested
             ? "rounded-[var(--ea-radius-md)]"
             : "rounded-[var(--radius-card)]",
         VARIANT_MAP[resolvedVariant],
+        useSpotlightGlow && "ea-spotlight",
+        isInteractive && "focus-visible:outline-none",
+        disabled && "opacity-50 pointer-events-none select-none",
         PAD_MAP[padding],
         className
       )}
@@ -104,7 +148,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
       {isHeroOrElevated ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-8 top-0 h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-[var(--ea-gold)]/70 to-transparent"
+          className="pointer-events-none absolute inset-x-8 top-0 z-10 h-[1.5px] rounded-full bg-gradient-to-r from-transparent via-[var(--ea-gold)]/55 to-transparent"
         />
       ) : null}
       {shouldTilt && enabled ? (
@@ -113,6 +157,17 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
           className="pointer-events-none absolute inset-0 rounded-[inherit]"
           style={{ background: tiltCtrl.glareBackground }}
         />
+      ) : null}
+      {isInteractive ? <AnimatedFocusRing visible={isFocusVisible} /> : null}
+      {loading ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] bg-[var(--ea-surface)]/55 p-4 flex flex-col justify-between"
+        >
+          <div className="ea-skeleton h-3 w-28 rounded-[var(--ea-radius-sm)]" />
+          <div className="ea-skeleton h-7 w-40 rounded-[var(--ea-radius-sm)]" />
+          <div className="ea-skeleton h-3 w-full rounded-[var(--ea-radius-sm)]" />
+        </div>
       ) : null}
       {children}
     </motion.div>

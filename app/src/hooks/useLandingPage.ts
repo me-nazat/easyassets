@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type RefObject } from "react";
-import { useScroll, useSpring, useTransform } from "framer-motion";
+import { useScroll, useTransform } from "framer-motion";
 import type { BlockDescriptor } from "@/blocks";
 import { useApp } from "@/contexts/AppContext";
-import { SPRINGS, useHydrated } from "@/lib/motion";
+import { useHydrated } from "@/lib/motion";
 import { useTactileProps } from "@/components/ui/motion-primitives";
+import { useParallax } from "@/components/motion/useParallax";
 
 export function useLandingPage({
   proofStripRef,
@@ -22,13 +23,11 @@ export function useLandingPage({
   const { scrollYProgress } = useScroll();
   const auroraY = useTransform(scrollYProgress, [0, 1], [0, -72]);
 
-  const { scrollYProgress: proofProgress } = useScroll({
-    target: proofStripRef,
-    offset: ["start end", "end start"],
+  const { progress: proofProgress, y: stripSlowY } = useParallax({
+    targetRef: proofStripRef,
+    range: [12, -20],
   });
-  const smoothProofProgress = useSpring(proofProgress, SPRINGS.parallax);
-  const stripSlowY = useTransform(smoothProofProgress, [0, 1], [12, -20]);
-  const stripFastY = useTransform(smoothProofProgress, [0, 1], [22, -56]);
+  const stripFastY = useTransform(proofProgress, [0, 1], [22, -56]);
 
   const [digestEmail, setDigestEmail] = useState("");
   const [digestSubscribed, setDigestSubscribed] = useState(false);
@@ -70,7 +69,6 @@ export function useLandingPage({
           items: [
             { id: "features", label: "Capabilities", href: "#features" },
             { id: "how", label: "Architecture", href: "#how-it-works" },
-            { id: "tour", label: "Tour", href: "#tour" },
             { id: "pricing", label: "Pricing", href: "#pricing" },
             { id: "numbers", label: "Scale", href: "#numbers" },
           ],

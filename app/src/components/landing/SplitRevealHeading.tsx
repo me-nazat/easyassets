@@ -56,7 +56,7 @@ export function SplitRevealHeading({
                 <Fragment key={`${sIdx}-${wIdx}-${word}`}>
                   <span className="inline-block overflow-hidden align-bottom">
                     <motion.span
-                      className="inline-block will-change-transform"
+                      className="inline-block"
                       initial={enabled && !immediate ? { y: "105%", opacity: 0 } : false}
                       animate={
                         revealed

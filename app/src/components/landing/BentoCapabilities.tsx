@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { CHART_EASE } from "@/lib/chart-motion";
-import { drawIn, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { TrustSchematicMark } from "@/components/illustrations";
 import { FeatureCard3D } from "@/components/landing/FeatureCard3D";
@@ -12,14 +12,19 @@ import { Money } from "@/components/ui/Money";
 import { PeakCheckSeal } from "@/components/ui/PeakSuccess";
 import { MicroBurst, useTactileProps } from "@/components/ui/motion-primitives";
 
+const SPEND_PATH = "M 10,74 L 54,58 L 98,64 L 142,42 L 186,48 L 230,31 L 270,34";
+const SPEND_AREA_PATH = `${SPEND_PATH} L 270,82 L 10,82 Z`;
+
 export function BentoCapabilities() {
-  const { enabled, variants } = useMotionSafe();
+  const { enabled } = useMotionSafe();
   const chipMotion = useTactileProps("chip");
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(10);
   const [vaultHovered, setVaultHovered] = useState(false);
   const [fireSavings, setFireSavings] = useState(45000);
   const [settleStep, setSettleStep] = useState<0 | 1>(0);
   const [settleBurstKey, setSettleBurstKey] = useState(0);
+  const [spendEntered, setSpendEntered] = useState(false);
+  const [fireEntered, setFireEntered] = useState(false);
 
   const CALENDAR_SAMPLES = Array.from({ length: 14 }, (_, idx) => {
     const dayLabel = `${idx + 5} Nov`;
@@ -39,12 +44,20 @@ export function BentoCapabilities() {
   );
   const fireEndY = Math.max(12, Math.round(78 - ((fireSavings - 15000) / 85000) * 58));
   const fireCurve = `M 8,74 C 68,68 134,54 196,42 S 266,${fireEndY + 10} 312,${fireEndY}`;
+  const fireArea = `${fireCurve} L 312,82 L 8,82 Z`;
+
+  const spendReady = !enabled || spendEntered;
+  const fireReady = !enabled || fireEntered;
 
   return (
     <div className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12 lg:auto-rows-[minmax(196px,auto)]">
       {/* 1. Wide (8 cols): BDT Budgets & Spending Trend */}
       <FeatureCard3D delay={0.02} elevated className="lg:col-span-8">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-12 items-center h-full">
+        <motion.div
+          onViewportEnter={() => setSpendEntered(true)}
+          viewport={{ once: true, amount: 0.35 }}
+          className="grid grid-cols-1 gap-6 md:grid-cols-12 items-center h-full"
+        >
           <div className="md:col-span-6 space-y-3">
             <div className="flex items-center gap-2">
               <TrustSchematicMark kind="taka" className="text-[var(--ea-primary-text)]" />
@@ -69,11 +82,14 @@ export function BentoCapabilities() {
               <div className="h-2 w-full rounded-full bg-[var(--ea-surface)] overflow-hidden border border-[var(--ea-border)]">
                 <motion.div
                   initial={enabled ? { scaleX: 0 } : false}
-                  whileInView={{ scaleX: 0.76 }}
-                  viewport={MOTION.viewport.standard}
-                  transition={enabled ? SPRINGS.smooth : INSTANT_TRANSITION}
+                  animate={{ scaleX: spendReady ? 21400 / 28000 : 0 }}
+                  transition={
+                    enabled
+                      ? { duration: 0.96, ease: MOTION.easings.smoothOut }
+                      : INSTANT_TRANSITION
+                  }
                   style={{ transformOrigin: "left center" }}
-                  className="h-full w-full rounded-full bg-[linear-gradient(90deg,var(--color-primary),var(--ea-gold))]"
+                  className="h-full w-full rounded-full bg-[linear-gradient(90deg,var(--ea-primary-text),var(--color-accent-emerald))]"
                 />
               </div>
             </div>
@@ -84,34 +100,104 @@ export function BentoCapabilities() {
               <span>12-Month Spend vs Limit</span>
               <span className="text-[var(--ea-emerald-text)] tabular-nums">−8.4% MoM</span>
             </div>
-            <svg viewBox="0 0 280 96" className="w-full h-24" aria-hidden="true">
+            <svg viewBox="0 0 280 96" className="w-full h-24 overflow-visible" aria-hidden="true">
+              <defs>
+                <linearGradient id="ea-bento-spend-area" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--ea-gold)" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="var(--ea-gold)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
               <line x1="0" y1="24" x2="280" y2="24" stroke="var(--ea-grid-line)" />
               <line x1="0" y1="54" x2="280" y2="54" stroke="var(--ea-grid-line)" />
               <line x1="0" y1="82" x2="280" y2="82" stroke="var(--ea-grid-line)" />
-              <line
+              <motion.line
                 x1="0"
                 y1="38"
                 x2="280"
                 y2="38"
-                stroke="var(--color-accent-amber)"
+                stroke="var(--ea-primary-text)"
                 strokeDasharray="4 4"
-                strokeOpacity="0.6"
+                initial={enabled ? { pathLength: 0, opacity: 0 } : false}
+                animate={{
+                  pathLength: spendReady ? 1 : 0,
+                  opacity: spendReady ? 0.55 : 0,
+                }}
+                transition={
+                  enabled
+                    ? { duration: 0.72, delay: 0.12, ease: CHART_EASE }
+                    : INSTANT_TRANSITION
+                }
               />
               <motion.path
-                d="M 10,74 L 54,58 L 98,64 L 142,42 L 186,48 L 230,31 L 270,34"
+                d={SPEND_AREA_PATH}
+                fill="url(#ea-bento-spend-area)"
+                initial={enabled ? { opacity: 0 } : false}
+                animate={{ opacity: spendReady ? 1 : 0 }}
+                transition={
+                  enabled
+                    ? { duration: 0.52, delay: 0.36, ease: CHART_EASE }
+                    : INSTANT_TRANSITION
+                }
+              />
+              <motion.path
+                d={SPEND_PATH}
                 fill="none"
                 stroke="var(--ea-gold)"
                 strokeWidth="2.4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                variants={variants(drawIn)}
-                initial={enabled ? "hidden" : false}
-                whileInView={enabled ? "visible" : { pathLength: 1, opacity: 1 }}
-                viewport={MOTION.viewport.standard}
+                initial={enabled ? { pathLength: 0, opacity: 0.25 } : false}
+                animate={{
+                  pathLength: spendReady ? 1 : 0,
+                  opacity: spendReady ? 1 : 0.25,
+                }}
+                transition={
+                  enabled
+                    ? {
+                        pathLength: { duration: 0.98, ease: CHART_EASE },
+                        opacity: { duration: 0.2, ease: CHART_EASE },
+                      }
+                    : INSTANT_TRANSITION
+                }
+              />
+              {enabled ? (
+                <motion.circle
+                  cx={270}
+                  cy={34}
+                  r={7}
+                  fill="var(--ea-gold)"
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={
+                    spendReady
+                      ? { scale: [0.6, 1.55, 1], opacity: [0, 0.35, 0] }
+                      : { scale: 0, opacity: 0 }
+                  }
+                  transition={{ duration: 0.65, delay: 0.85, ease: CHART_EASE }}
+                  style={{ transformOrigin: "270px 34px" }}
+                />
+              ) : null}
+              <motion.circle
+                cx={270}
+                cy={34}
+                r={3.5}
+                fill="var(--ea-gold)"
+                stroke="var(--ea-surface)"
+                strokeWidth="1.5"
+                initial={enabled ? { scale: 0, opacity: 0 } : false}
+                animate={{
+                  scale: spendReady ? 1 : 0,
+                  opacity: spendReady ? 1 : 0,
+                }}
+                transition={
+                  enabled
+                    ? { ...SPRINGS.bouncy, delay: 0.82 }
+                    : INSTANT_TRANSITION
+                }
+                style={{ transformOrigin: "270px 34px" }}
               />
             </svg>
           </div>
-        </div>
+        </motion.div>
       </FeatureCard3D>
 
       {/* 2. Tall Vertical Card (4 cols × 2 rows): Interactive My Month Matrix */}
@@ -156,7 +242,7 @@ export function BentoCapabilities() {
                         <motion.span
                           layoutId={enabled ? "bento-cal-selected" : undefined}
                           transition={enabled ? SPRINGS.liquid : INSTANT_TRANSITION}
-                          className="absolute inset-0 rounded-[var(--ea-radius-sm)] border border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)] shadow-[var(--shadow-soft)]"
+                          className="absolute inset-0 rounded-[var(--ea-radius-sm)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface)] shadow-[var(--ea-elev-1)]"
                         />
                       ) : null}
                       <span className="relative z-10 block text-[11px] font-bold tabular-nums text-[var(--ea-ink)]">
@@ -245,9 +331,12 @@ export function BentoCapabilities() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={MOTION.viewport.standard}
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-              className="w-full rounded-[var(--radius-control)] bg-[linear-gradient(135deg,var(--ea-primary-top),var(--color-primary))] border border-[var(--ea-gold-border)] px-3 py-2 text-white flex items-center justify-between gap-2 shadow-[var(--shadow-soft)]"
+              className="w-full rounded-[var(--radius-control)] border border-black/15 bg-[#16181D] text-[#FAF8F4] dark:border-white/15 dark:bg-[#F5F2EB] dark:text-[#111214] px-3 py-2 flex items-center justify-between gap-2 shadow-[var(--shadow-soft)]"
             >
-              <span className="truncate font-medium">Scanned Unimart</span>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-emerald shrink-0" aria-hidden="true" />
+                <span className="truncate font-medium">Scanned Unimart</span>
+              </span>
               <span className="font-bold tabular-nums shrink-0">
                 <Money value={2850} currency="BDT" decimals={0} />
               </span>
@@ -260,7 +349,7 @@ export function BentoCapabilities() {
               className="w-full rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 py-2 text-[var(--ea-ink)] flex items-center justify-between gap-2"
             >
               <span className="truncate">Categorized under Food</span>
-              <span className="text-[11px] font-semibold text-[var(--ea-amber-text)] tabular-nums shrink-0">82% cap</span>
+              <span className="text-[11px] font-semibold text-[var(--ea-primary-text)] tabular-nums shrink-0">82% cap</span>
             </motion.div>
           </div>
         </div>
@@ -318,7 +407,11 @@ export function BentoCapabilities() {
 
       {/* 5. Wide Bottom-Left (7 cols): Interactive FIRE Curve Slider */}
       <FeatureCard3D delay={0.18} className="lg:col-span-7">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-12 items-center h-full">
+        <motion.div
+          onViewportEnter={() => setFireEntered(true)}
+          viewport={{ once: true, amount: 0.35 }}
+          className="grid grid-cols-1 gap-6 md:grid-cols-12 items-center h-full"
+        >
           <div className="md:col-span-6 space-y-3">
             <div className="flex items-center gap-2">
               <TrustSchematicMark kind="fx" className="text-[var(--ea-primary-text)]" />
@@ -359,7 +452,13 @@ export function BentoCapabilities() {
               <span>Compounding Curve</span>
               <span className="text-[var(--ea-ink)] font-semibold">9% annual return</span>
             </div>
-            <svg viewBox="0 0 320 84" className="w-full h-24" aria-hidden="true">
+            <svg viewBox="0 0 320 84" className="w-full h-24 overflow-visible" aria-hidden="true">
+              <defs>
+                <linearGradient id="ea-bento-fire-area" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--color-accent-emerald)" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="var(--color-accent-emerald)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
               <line x1="0" y1="22" x2="320" y2="22" stroke="var(--ea-grid-line)" />
               <line x1="0" y1="52" x2="320" y2="52" stroke="var(--ea-grid-line)" />
               <line
@@ -372,18 +471,68 @@ export function BentoCapabilities() {
                 strokeOpacity="0.45"
               />
               <motion.path
+                d={fireArea}
+                fill="url(#ea-bento-fire-area)"
+                initial={enabled ? { opacity: 0 } : false}
+                animate={{ d: fireArea, opacity: fireReady ? 1 : 0 }}
+                transition={
+                  enabled
+                    ? {
+                        d: { duration: 0.14, ease: CHART_EASE },
+                        opacity: { duration: 0.5, delay: 0.35, ease: CHART_EASE },
+                      }
+                    : INSTANT_TRANSITION
+                }
+              />
+              <motion.path
                 d={fireCurve}
                 fill="none"
                 stroke="var(--color-accent-emerald)"
                 strokeWidth="2.5"
                 strokeLinecap="round"
-                initial={enabled ? { pathLength: 0.2 } : false}
-                animate={{ pathLength: 1 }}
-                transition={enabled ? { duration: MOTION.durations.donutDraw, ease: CHART_EASE } : INSTANT_TRANSITION}
+                initial={enabled ? { pathLength: 0, opacity: 0.25 } : false}
+                animate={{
+                  d: fireCurve,
+                  pathLength: fireReady ? 1 : 0,
+                  opacity: fireReady ? 1 : 0.25,
+                }}
+                transition={
+                  enabled
+                    ? {
+                        d: { duration: 0.14, ease: CHART_EASE },
+                        pathLength: { duration: 0.95, ease: CHART_EASE },
+                        opacity: { duration: 0.2, ease: CHART_EASE },
+                      }
+                    : INSTANT_TRANSITION
+                }
+              />
+              <motion.circle
+                cx={312}
+                cy={fireEndY}
+                r={3.5}
+                fill="var(--color-accent-emerald)"
+                stroke="var(--ea-surface)"
+                strokeWidth="1.5"
+                initial={enabled ? { scale: 0, opacity: 0 } : false}
+                animate={{
+                  cy: fireEndY,
+                  scale: fireReady ? 1 : 0,
+                  opacity: fireReady ? 1 : 0,
+                }}
+                transition={
+                  enabled
+                    ? {
+                        cy: { duration: 0.14, ease: CHART_EASE },
+                        scale: { ...SPRINGS.bouncy, delay: fireEntered ? 0.72 : 0 },
+                        opacity: { duration: 0.25, delay: fireEntered ? 0.72 : 0 },
+                      }
+                    : INSTANT_TRANSITION
+                }
+                style={{ transformOrigin: `312px ${fireEndY}px` }}
               />
             </svg>
           </div>
-        </div>
+        </motion.div>
       </FeatureCard3D>
 
       {/* 6. Medium Bottom-Right (5 cols): Bill Splits & SSE Trip Ledgers */}
@@ -439,7 +588,7 @@ export function BentoCapabilities() {
                   "inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] px-2.5 py-0.5 font-semibold tabular-nums",
                   settleStep === 1
                     ? "bg-accent-emerald/15 text-[var(--ea-emerald-text)]"
-                    : "bg-accent-amber/15 text-[var(--ea-amber-text)]"
+                    : "bg-[var(--ea-surface)] border border-[var(--ea-border-strong)] text-[var(--ea-ink-secondary)]"
                 )}
               >
                 {settleStep === 1 ? (

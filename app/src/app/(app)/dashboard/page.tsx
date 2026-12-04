@@ -6,8 +6,9 @@ import Link from "next/link";
 import { AnimatePresence, LayoutGroup, motion, Reorder, useDragControls } from "framer-motion";
 import { DEFAULT_WIDGET_ORDER, useDashboardPage, type WidgetKey } from "@/hooks/useDashboardPage";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
-import type { DashboardSummary } from "@/lib/types";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer";
+import { ActivityHeatmap } from "@/components/charts/ActivityHeatmap";
+import { BudgetBulletBar } from "@/components/charts/diagrams/BudgetBulletBar";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { ChartSyncProvider } from "@/components/charts/kit";
 import { GuestGuard } from "@/components/layout/GuestGuard";
@@ -27,47 +28,28 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { PrivacyAmount } from "@/components/ui/PrivacyAmount";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { ChartCardSkeleton, DashboardSkeleton, Skeleton } from "@/components/ui/Skeleton";
+import { ChartCardSkeleton, DashboardSkeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
 import { SurfaceState } from "@/components/ui/SurfaceState";
 import { Table } from "@/components/ui/Table";
 import { Tabs } from "@/components/ui/Tabs";
 import { Toggle } from "@/components/ui/Toggle";
+import { ZeroDataOnboardingCard } from "@/components/ui/ZeroDataOnboardingCard";
 
 const CashFlowBarComparison = dynamic(
   () => import("@/components/charts/WealthCharts").then((m) => m.CashFlowBarComparison),
-  { ssr: false, loading: () => <ChartCardSkeleton /> }
+  { loading: () => <ChartCardSkeleton delayMs={150} /> }
 );
 const CategoryAllocationDonut = dynamic(
   () => import("@/components/charts/WealthCharts").then((m) => m.CategoryAllocationDonut),
-  { ssr: false, loading: () => <ChartCardSkeleton /> }
-);
-const HealthScoreGauge = dynamic(
-  () => import("@/components/charts/WealthCharts").then((m) => m.HealthScoreGauge),
-  { ssr: false, loading: () => <Skeleton className="h-[240px] w-full rounded-[var(--ea-radius-md)]" /> }
-);
-const NetWorthForecastChart = dynamic(
-  () => import("@/components/charts/WealthCharts").then((m) => m.NetWorthForecastChart),
-  { ssr: false, loading: () => <ChartCardSkeleton /> }
+  { loading: () => <ChartCardSkeleton delayMs={150} /> }
 );
 const SpendingTrendsAreaChart = dynamic(
   () => import("@/components/charts/WealthCharts").then((m) => m.SpendingTrendsAreaChart),
-  { ssr: false, loading: () => <ChartCardSkeleton /> }
-);
-const ActivityHeatmap = dynamic(
-  () => import("@/components/charts/ActivityHeatmap").then((m) => m.ActivityHeatmap),
-  { ssr: false, loading: () => <Skeleton className="h-[180px] w-full rounded-[var(--ea-radius-md)]" /> }
-);
-const BudgetBulletBar = dynamic(
-  () => import("@/components/charts/diagrams/BudgetBulletBar").then((m) => m.BudgetBulletBar),
-  { ssr: false, loading: () => <Skeleton className="h-10 w-full rounded-[var(--ea-radius-sm)]" /> }
+  { loading: () => <ChartCardSkeleton delayMs={150} /> }
 );
 const BottomSheet = lazy(() => import("@/components/ui/BottomSheet").then((m) => ({ default: m.BottomSheet })));
 const QuickAddModal = lazy(() => import("@/components/layout/QuickAddModal").then((m) => ({ default: m.QuickAddModal })));
-const ZeroDataOnboardingCard = dynamic(
-  () => import("@/components/ui/ZeroDataOnboardingCard").then((m) => m.ZeroDataOnboardingCard),
-  { ssr: false, loading: () => <Skeleton className="h-[256px] w-full rounded-[var(--ea-radius-lg)]" /> }
-);
 
 const NEWS_FEED = [
   { headline: "Bangladesh Bank maintains policy corridor to anchor inflation expectations", source: "Macro Desk", sentiment: "Neutral" as const, tone: "neutral" as const },
@@ -233,25 +215,6 @@ const IntelligenceHubCard = memo(function IntelligenceHubCard({
   );
 });
 
-const NetWorthTrajectoryCard = memo(function NetWorthTrajectoryCard({
-  timeline,
-  activeCurrency,
-}: {
-  timeline: DashboardSummary["netWorthTimeline"];
-  activeCurrency: string;
-}) {
-  return (
-    <Card tier="standard" className="lg:col-span-8">
-      <CardHeader title="Net Worth Trajectory" subtitle={`in ${activeCurrency} — historical position with ±8% projection runway band`} action={<Badge tone="primary">{activeCurrency}</Badge>} />
-      <div className="mt-4">
-        <Suspense fallback={<ChartCardSkeleton />}>
-          <NetWorthForecastChart data={timeline} currency={activeCurrency} defaultRange="1Y" />
-        </Suspense>
-      </div>
-    </Card>
-  );
-});
-
 export default function DashboardPage() {
   const { enabled } = useMotionSafe();
   const heroTilt = useCursorTilt({ maxDeg: 2.6 });
@@ -260,9 +223,9 @@ export default function DashboardPage() {
 
   const widgets: Record<WidgetKey, React.ReactNode> = {
     kpis: (
-      <PageSection key="kpis" stage="kpi" className="space-y-[var(--space-6)]">
+      <PageSection key="kpis" stage="kpi" className="space-y-4">
         <motion.div style={heroTilt.tiltStyle} {...heroTilt.handlers} className="relative">
-          <Card tier="hero" className="relative overflow-hidden">
+          <Card tier="hero" className="relative overflow-hidden py-4 sm:py-5">
             {heroTilt.active ? (
               <motion.div
                 aria-hidden="true"
@@ -272,27 +235,26 @@ export default function DashboardPage() {
                 style={{ background: heroTilt.glareBackground }}
               />
             ) : null}
-            <div className="relative z-10 space-y-5">
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-                <div className="space-y-2.5 min-w-0 flex-1">
+            <div className="relative z-10 space-y-4">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="space-y-2 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-3">
                     <p className="text-xs font-medium text-[var(--ea-ink-secondary)]">{vm.greetingTitle}</p>
                     <BlockRenderer descriptor={accountHover} />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="ea-eyebrow inline-flex items-center gap-1.5 text-[var(--ea-primary-text)]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--ea-gold)]" aria-hidden="true" />
-                      {vm.t("dashboard.heroNetWorth")}
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--ea-emerald-text)]" aria-hidden="true" />
+                      {vm.t("dashboard.kpiSavings")}
                     </span>
-                    <Badge tone={vm.nwSem.tone} title={vm.nwSem.title}>
-                      {vm.summary.deltas.netWorthPct >= 0 ? "+" : ""}
-                      {vm.summary.deltas.netWorthPct}% {vm.t("dashboard.heroDeltaHint")}
+                    <Badge tone={vm.savSem.tone} title={vm.savSem.title}>
+                      {vm.formatDelta(vm.summary.deltas.netSavingsPct)} · {vm.summary.periodLabel}
                     </Badge>
                   </div>
                   <AnimatedCounter
-                    value={vm.summary.netWorth}
+                    value={vm.summary.netSavings}
                     currency={vm.activeCurrency}
-                    className="font-heading text-[length:calc(var(--text-title)*1.32)] leading-[1.06] font-bold tracking-[-0.03em] text-[var(--ea-ink)] block"
+                    className="font-heading text-[length:calc(var(--text-title)*1.28)] leading-[1.06] font-bold tracking-[-0.03em] text-[var(--ea-ink)] block"
                   />
                   <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] tabular-nums">
                     {vm.summary.accounts.length} {vm.t("dashboard.heroAccountsLabel")} · {vm.t("dashboard.kpiLiquid")}:{" "}
@@ -319,7 +281,7 @@ export default function DashboardPage() {
                     </Button>
                     <Link
                       href="/networth"
-                      className="inline-flex h-10 items-center rounded-[var(--radius-control)] border border-[var(--ea-gold-border)] bg-[var(--ea-surface)]/80 px-3 text-xs font-semibold text-[var(--ea-primary-text)] hover:bg-[var(--ea-gold-soft)] transition-colors whitespace-nowrap"
+                      className="ea-btn-secondary ea-focus-outline inline-flex h-10 items-center rounded-[var(--radius-control)] px-3.5 text-xs font-semibold transition-colors whitespace-nowrap"
                     >
                       Balance Sheet →
                     </Link>
@@ -334,57 +296,39 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-3">
           <StatCard compact label={vm.t("dashboard.kpiIncome")} value={vm.summary.monthlyIncome} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.incomePct)} deltaTone={vm.incSem.tone} deltaArrow={vm.incSem.arrow} deltaTitle={vm.incSem.title} iconTone="emerald" icon={<AppIcon name="trending_up" size={16} />} sparkline={vm.summary.sparklines.income} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.income.length)} sparklineTone="emerald" />
           <StatCard compact label={vm.t("dashboard.kpiExpense")} value={vm.summary.monthlyExpense} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.expensePct)} deltaTone={vm.expSem.tone} deltaArrow={vm.expSem.arrow} deltaTitle={vm.expSem.title} iconTone="rose" icon={<AppIcon name="credit_card" size={16} />} sparkline={vm.summary.sparklines.expense} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.expense.length)} sparklineTone="rose" />
-          <StatCard compact label={vm.t("dashboard.kpiSavings")} value={vm.summary.netSavings} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.netSavingsPct)} deltaTone={vm.savSem.tone} deltaArrow={vm.savSem.arrow} deltaTitle={vm.savSem.title} iconTone={vm.savSem.tone === "rose" ? "rose" : vm.savSem.tone === "amber" ? "amber" : "primary"} icon={<AppIcon name="savings" size={16} />} sparkline={vm.summary.sparklines.netSavings} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.netSavings.length)} sparklineTone={vm.savSem.tone === "rose" ? "rose" : vm.savSem.tone === "amber" ? "amber" : "emerald"} />
+          <StatCard compact label={vm.t("dashboard.heroNetWorth")} value={vm.summary.netWorth} currency={vm.activeCurrency} delta={`${vm.summary.deltas.netWorthPct >= 0 ? "+" : ""}${vm.summary.deltas.netWorthPct}% ${vm.t("dashboard.heroDeltaHint")}`} deltaTone={vm.nwSem.tone} deltaArrow={vm.nwSem.arrow} deltaTitle={vm.nwSem.title} iconTone="primary" icon={<AppIcon name="account_balance" size={16} />} sparkline={vm.summary.sparklines.netWorth} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.netWorth.length)} sparklineTone={vm.nwSem.tone === "rose" ? "rose" : "emerald"} />
         </div>
       </PageSection>
     ),
 
-    trends_health: (
-      <PageSection key="trends_health" stage="chart" className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-        <div className="lg:col-span-8 min-w-0 space-y-[var(--space-4)]">
-          <Card tier="standard">
+    trends_categories: (
+      <PageSection key="trends_categories" stage="chart" className="space-y-[var(--space-4)]">
+        <div className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12 items-stretch">
+          <Card tier="standard" className="lg:col-span-7 min-w-0">
             <CardHeader title="Spending & Earnings Trends" subtitle={`in ${vm.activeCurrency}, last 12 months`} action={<Badge tone="primary">{vm.summary.periodLabel}</Badge>} />
             <div className="mt-4">
-              <Suspense fallback={<ChartCardSkeleton />}>
-                <SpendingTrendsAreaChart data={vm.summary.monthlyTrends} dailyActivity={vm.summary.dailyActivity} currency={vm.activeCurrency} />
-              </Suspense>
+              <SpendingTrendsAreaChart data={vm.summary.monthlyTrends} dailyActivity={vm.summary.dailyActivity} currency={vm.activeCurrency} />
             </div>
           </Card>
-          <Card tier="standard">
+          <Card variant="warmGold" className="lg:col-span-5 min-w-0">
+            <CardHeader title="Category Allocation" subtitle="Select any slice or row to inspect" />
+            <div className="mt-3">
+              <CategoryAllocationDonut data={vm.summary.categoryBreakdown} currency={vm.activeCurrency} onSelectCategory={vm.setDrillCategory} activeDrillCategory={vm.drillCategory} morphIdPrefix="ea-donut-drill" />
+            </div>
+          </Card>
+        </div>
+
+        <div className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12 items-stretch">
+          <Card tier="standard" className="lg:col-span-7 min-w-0">
             <CardHeader title="Monthly Cash Flow" subtitle="Synchronized inflow vs outflow bar cadence" action={<Badge tone="emerald">{vm.activeCurrency}</Badge>} />
             <div className="mt-4">
-              <Suspense fallback={<ChartCardSkeleton />}>
-                <CashFlowBarComparison data={vm.cashFlow6m} currency={vm.activeCurrency} />
-              </Suspense>
+              <CashFlowBarComparison data={vm.cashFlow6m} currency={vm.activeCurrency} />
             </div>
           </Card>
-        </div>
-
-        <div className="lg:col-span-4 min-w-0 space-y-4">
-          <Card tier="sunken">
-            <CardHeader title="Financial Health Score" subtitle="Sum of 5 weighted pillars" />
-            <div className="mt-3">
-              <Suspense fallback={<Skeleton className="h-[240px] w-full rounded-[var(--ea-radius-md)]" />}>
-                <HealthScoreGauge breakdown={vm.summary.healthBreakdown} />
-              </Suspense>
-            </div>
+          <Card tier="standard" className="lg:col-span-5 min-w-0">
+            <BlockRenderer descriptor={radarDotsBlock} />
           </Card>
-          <BlockRenderer descriptor={radarDotsBlock} />
         </div>
-      </PageSection>
-    ),
-
-    networth_categories: (
-      <PageSection key="networth_categories" stage="section" scrollReveal className="grid grid-cols-1 gap-[var(--space-4)] lg:grid-cols-12">
-        <NetWorthTrajectoryCard timeline={vm.summary.netWorthTimeline} activeCurrency={vm.activeCurrency} />
-        <Card tier="sunken" className="lg:col-span-4">
-          <CardHeader title="Category Allocation" subtitle="Select any slice or row to inspect" />
-          <div className="mt-3">
-            <Suspense fallback={<ChartCardSkeleton />}>
-              <CategoryAllocationDonut data={vm.summary.categoryBreakdown} currency={vm.activeCurrency} onSelectCategory={vm.setDrillCategory} activeDrillCategory={vm.drillCategory} morphIdPrefix="ea-donut-drill" />
-            </Suspense>
-          </div>
-        </Card>
       </PageSection>
     ),
 
@@ -498,16 +442,17 @@ export default function DashboardPage() {
   };
 
   return (
-    <PageIntro>
+    <PageIntro className={vm.activeDensity === "compact" ? "space-y-4" : "space-y-6"}>
       {!vm.user && !vm.loadingUser ? (
         <GuestGuard actionLabel="Sign in to sync your personal ledger, budgets, and AI insights"><></></GuestGuard>
       ) : null}
 
       <PageSection stage="header">
         <PageHeader
+          compact
           eyebrow={vm.headerMeta.today}
           title={vm.t("nav.dashboard")}
-          subtitle={`Monitor accounts, cash flow, and net worth trajectory in ${vm.activeCurrency}.`}
+          subtitle={`Monitor period savings, cash flow, category mix, and net worth in ${vm.activeCurrency}.`}
           actions={
             <>
               <select

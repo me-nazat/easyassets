@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useAppCore } from "@/contexts/AppContext";
 import { drawIn, INSTANT_TRANSITION, riseIn, SPRINGS, surfaceCrossfadeVariants, useMotionSafe } from "@/lib/motion";
@@ -140,8 +140,19 @@ export function SurfaceState({
 }: SurfaceStateProps) {
   const { enabled } = useMotionSafe();
   const { t } = useAppCore();
+  const [delayedLoading, setDelayedLoading] = useState(false);
 
-  const stateKey = loading ? "loading" : error ? "error" : isEmpty ? "empty" : "ready";
+  useEffect(() => {
+    if (!loading) {
+      const resetTimer = window.setTimeout(() => setDelayedLoading(false), 0);
+      return () => window.clearTimeout(resetTimer);
+    }
+    const timer = window.setTimeout(() => setDelayedLoading(true), 150);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+
+  const showSkeleton = loading && delayedLoading;
+  const stateKey = loading ? (showSkeleton ? "loading" : "pending") : error ? "error" : isEmpty ? "empty" : "ready";
   const errorMessage =
     error instanceof Error
       ? error.message
@@ -193,7 +204,13 @@ export function SurfaceState({
           aria-busy={loading || undefined}
         >
           {loading ? (
-            skeleton ?? <RouteSkeleton preset={skeletonPreset} />
+            showSkeleton ? (
+              skeleton ?? <RouteSkeleton preset={skeletonPreset} />
+            ) : (
+              <div aria-hidden="true" className="opacity-0 pointer-events-none select-none">
+                {skeleton ?? <RouteSkeleton preset={skeletonPreset} delayMs={0} />}
+              </div>
+            )
           ) : error ? (
             <SurfaceErrorState message={errorMessage} onRetry={onRetry} />
           ) : isEmpty ? (

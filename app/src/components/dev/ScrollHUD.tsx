@@ -40,7 +40,11 @@ export function ScrollHUD() {
       lenisActive: false,
       lerp: null,
       smoothWheel: false,
+      wheelMultiplier: null,
+      touchMultiplier: null,
       syncTouch: false,
+      autoRaf: false,
+      paused: false,
     },
   });
 
@@ -112,7 +116,11 @@ export function ScrollHUD() {
           lenisActive: false,
           lerp: null,
           smoothWheel: false,
+          wheelMultiplier: null,
+          touchMultiplier: null,
           syncTouch: false,
+          autoRaf: false,
+          paused: false,
         };
 
         setMetrics({

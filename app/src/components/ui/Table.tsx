@@ -22,8 +22,11 @@ export interface TableProps<T> {
   rows: ReadonlyArray<T>;
   getRowKey: (row: T, index: number) => string | number;
   isRowSelected?: (row: T) => boolean;
+  isRowDisabled?: (row: T) => boolean;
   highlightedRowKey?: string | number | null;
   onRowClick?: (row: T) => void;
+  loading?: boolean;
+  loadingRows?: number;
   footer?: ReactNode;
   className?: string;
 }
@@ -37,8 +40,11 @@ export function Table<T>({
   rows,
   getRowKey,
   isRowSelected,
+  isRowDisabled,
   highlightedRowKey,
   onRowClick,
+  loading = false,
+  loadingRows = 5,
   footer,
   className,
 }: TableProps<T>) {
@@ -93,14 +99,15 @@ export function Table<T>({
 
   return (
     <div
+      aria-busy={loading || undefined}
       className={cn(
-        "ea-surface w-full max-w-full min-w-0 rounded-[var(--ea-radius-lg)] overflow-hidden",
+        "ea-paper ea-foil-border w-full max-w-full min-w-0 rounded-[var(--ea-radius-lg)] overflow-hidden",
         className
       )}
     >
       <div data-lenis-prevent className="overflow-x-auto max-h-[640px]">
         <table className="w-full border-collapse text-left text-sm">
-          <thead className="sticky top-0 z-10 bg-[var(--ea-surface-2)] border-b border-[var(--ea-border)]">
+          <thead className="sticky top-0 z-10 bg-[var(--ea-surface-2)] border-b border-[var(--ea-gold-border)]/45">
             <tr>
               {visibleColumns.map((col) => (
                 <th
@@ -118,7 +125,7 @@ export function Table<T>({
                       onClick={() => handleSort(col.key)}
                       className={cn(
                         "ea-focus-outline inline-flex items-center gap-1 font-semibold uppercase tracking-[0.14em] rounded-[var(--ea-radius-sm)] px-1 -mx-1 py-0.5 transition-colors duration-[var(--duration-hover)] cursor-pointer",
-                        "hover:text-[var(--ea-ink)]",
+                        "hover:text-[var(--ea-primary-text)] active:scale-[0.98]",
                         col.align === "right" ? "justify-end" : "justify-start"
                       )}
                     >
@@ -139,10 +146,34 @@ export function Table<T>({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--ea-divider)]">
+            {loading ? (
+              Array.from({ length: loadingRows }, (_, rowIdx) => (
+                <tr key={`skeleton-${rowIdx}`} aria-hidden="true">
+                  {visibleColumns.map((col, colIdx) => (
+                    <td
+                      key={`${col.key}-${colIdx}`}
+                      className={cn(
+                        "px-4 py-3.5",
+                        col.align === "right" ? "text-right" : "text-left",
+                        col.className
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "h-4 rounded-[var(--ea-radius-sm)] ea-skeleton",
+                          col.align === "right" ? "ml-auto w-20" : colIdx === 0 ? "w-36" : "w-24"
+                        )}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : (
             <AnimatePresence initial={false}>
               {sortedRows.map((row, idx) => {
                 const rowKey = getRowKey(row, idx);
                 const selected = Boolean(isRowSelected?.(row));
+                const rowDisabled = Boolean(isRowDisabled?.(row));
                 const isFlashing = highlightedRowKey !== undefined && highlightedRowKey !== null && rowKey === highlightedRowKey;
                 const shouldStagger =
                   enabled && !firstPaintDone && idx < MOTION.stagger.maxRowStagger;
@@ -153,9 +184,10 @@ export function Table<T>({
                     layout={enableLayout ? "position" : false}
                     data-selected={selected ? "true" : undefined}
                     data-flashing={isFlashing ? "true" : undefined}
+                    aria-disabled={rowDisabled || undefined}
                     initial={shouldStagger ? { opacity: 0, y: 8 } : false}
                     animate={{
-                      opacity: 1,
+                      opacity: rowDisabled ? 0.5 : 1,
                       y: 0,
                       transition: shouldStagger
                         ? {
@@ -178,19 +210,19 @@ export function Table<T>({
                         : { opacity: 0, transition: INSTANT_TRANSITION }
                     }
                     whileHover={
-                      enabled && onRowClick
+                      enabled && onRowClick && !rowDisabled
                         ? ROW_HOVER_TARGET
                         : undefined
                     }
                     whileTap={
-                      enabled && onRowClick
+                      enabled && onRowClick && !rowDisabled
                         ? PRESSABLE_TARGET
                         : undefined
                     }
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    tabIndex={onRowClick ? 0 : undefined}
+                    onClick={onRowClick && !rowDisabled ? () => onRowClick(row) : undefined}
+                    tabIndex={onRowClick && !rowDisabled ? 0 : undefined}
                     onKeyDown={
-                      onRowClick
+                      onRowClick && !rowDisabled
                         ? (e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
@@ -201,12 +233,13 @@ export function Table<T>({
                     }
                     className={cn(
                       "group relative origin-top transition-colors duration-[var(--duration-hover)]",
-                      selected
-                        ? "bg-[var(--ea-gold-soft)] hover:bg-[var(--ea-gold-soft)]"
-                        : "even:bg-[var(--ea-surface-2)]/35 hover:bg-[var(--ea-gold-soft)]/55 active:bg-[var(--ea-gold-soft)]",
-                      "focus-within:bg-[var(--ea-surface-hover)]/50",
-                      "ea-focus-outline",
-                      onRowClick && "cursor-pointer"
+                      rowDisabled
+                        ? "opacity-50 pointer-events-none cursor-not-allowed"
+                        : selected
+                          ? "bg-[var(--ea-gold-soft)] hover:bg-[var(--ea-gold-soft)]"
+                          : "even:bg-[var(--ea-surface-2)]/35 hover:bg-[var(--ea-gold-soft)]/55 active:bg-[var(--ea-gold-soft)]",
+                      !rowDisabled && "focus-within:bg-[var(--ea-surface-hover)]/50 ea-focus-outline",
+                      onRowClick && !rowDisabled && "cursor-pointer"
                     )}
                   >
                     {visibleColumns.map((col, colIdx) => {
@@ -251,11 +284,12 @@ export function Table<T>({
                 );
               })}
             </AnimatePresence>
+            )}
           </tbody>
         </table>
       </div>
       {footer ? (
-        <div className="border-t border-[var(--ea-divider)] bg-[var(--ea-surface-2)]/40 px-4 py-2.5 text-xs text-[var(--ea-ink-muted)]">
+        <div className="border-t border-[var(--ea-divider)] bg-[var(--ea-surface-sunken)]/75 px-4 py-2.5 text-xs text-[var(--ea-ink-muted)]">
           {footer}
         </div>
       ) : null}

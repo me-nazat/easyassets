@@ -1,8 +1,9 @@
 /**
  * Explicit M1 Ambient Motion Allowlist ("Frequency & Timing discipline").
- * Every `repeat: Infinity` in app/src must be registered here, gated by
- * `useInViewOnce` (pauses off-screen) and `useMotionSafe`, and at most
- * 2 ambient animations may run simultaneously in one viewport.
+ * Every looping / `repeat: Infinity` animation in app/src must be registered here,
+ * gated by viewport visibility (`useInViewOnce` or `[data-ambient][data-visible="false"]`)
+ * and `useMotionSafe` / reduced-motion CSS guards, with at most 4 ambient animations
+ * active simultaneously in one viewport.
  */
 
 export interface AmbientAnimationSpec {
@@ -12,13 +13,18 @@ export interface AmbientAnimationSpec {
   rotationOnlyLinear?: boolean;
 }
 
-export const MAX_ACTIVE_AMBIENT_IN_VIEWPORT = 2;
+export const MAX_ACTIVE_AMBIENT_IN_VIEWPORT = 4;
 
 export const AMBIENT_ANIMATIONS: readonly AmbientAnimationSpec[] = [
   {
     id: "flow-diagram-pulse",
     file: "src/components/illustrations/FlowDiagram.tsx",
     purpose: "Subtle curved energy packet trace along the three-stage ingestion flow diagram when visible.",
+  },
+  {
+    id: "feature-diagram-orbs",
+    file: "src/components/illustrations/FeatureDiagram.tsx",
+    purpose: "Curved Bezier orb relay waves through the EasyAssets Kernel with 1.66s rest cadence when visible.",
   },
   {
     id: "progress-indeterminate",
@@ -29,6 +35,11 @@ export const AMBIENT_ANIMATIONS: readonly AmbientAnimationSpec[] = [
     id: "blocks-marquee",
     file: "src/components/ui/Marquee.tsx",
     purpose: "Continuous currency badge ticker inside /blocks catalogue when visible in viewport.",
+  },
+  {
+    id: "aurora-ambient",
+    file: "src/app/page.tsx",
+    purpose: "Slow atmospheric gold-emerald aurora drift in landing hero, paused offscreen and stopped under reduced motion.",
   },
 ] as const;
 

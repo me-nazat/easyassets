@@ -16,7 +16,7 @@ function OdometerDigitColumn({ digit, enabled }: { digit: number; enabled: boole
       <span
         style={{ transform: `translate3d(0, ${-digit * 10}%, 0)` }}
         className={cn(
-          "flex flex-col leading-[1.2em] will-change-transform",
+          "flex flex-col leading-[1.2em]",
           enabled && "transition-transform duration-[var(--duration-fx)] ease-[cubic-bezier(0.2,0,0,1)]"
         )}
       >
