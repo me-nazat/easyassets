@@ -51,7 +51,7 @@ export function CarouselBlock({
     slides.map((slide) => ({
       id: slide.id,
       content: (
-        <div className="ea-surface rounded-[var(--ea-radius-lg)] p-6 flex flex-col justify-between gap-4 min-h-40">
+        <div className="p-2 sm:p-3 flex flex-col justify-between gap-4 min-h-36">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <p className="text-[length:var(--text-caption)] font-bold uppercase tracking-widest text-[var(--ea-primary-text)]">

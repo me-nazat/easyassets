@@ -56,7 +56,7 @@ export function Carousel({
               }}
               className={cn(
                 "ea-focus-outline h-2 rounded-[var(--radius-pill)] transition-all duration-[var(--duration-hover)] cursor-pointer",
-                idx === safeIndex ? "w-6 bg-primary" : "w-2 bg-[var(--ea-border-strong)] hover:bg-[var(--ea-ink-muted)]"
+                idx === safeIndex ? "w-6 bg-[var(--ea-ink)]" : "w-2 bg-[var(--ea-border-strong)] hover:bg-[var(--ea-ink-muted)]"
               )}
             />
           ))}

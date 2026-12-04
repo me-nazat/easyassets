@@ -314,7 +314,12 @@ export function SmoothScroll({
           0,
           Math.round(dest.getBoundingClientRect().top + window.scrollY + targetOffset)
         );
-        lenisRef.current.scrollTo(exactDestY, { immediate, force: true });
+        lenisRef.current.scrollTo(exactDestY, {
+          immediate,
+          force: true,
+          duration: immediate ? 0 : 0.72,
+          easing: (t) => 1 - Math.pow(1 - t, 3),
+        });
       } else {
         nativeScrollTo(dest, { offset: targetOffset, immediate }, enabled);
       }
