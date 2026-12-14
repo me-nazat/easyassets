@@ -316,7 +316,7 @@ export default function ReportsPage() {
                         onClick={() => toggleCategory(cat)}
                         className={
                           active
-                            ? "rounded-[var(--radius-pill)] bg-primary px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                            ? "rounded-[var(--radius-pill)] bg-[var(--ea-gold)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ea-accent-ink)] cursor-pointer"
                             : "rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-2.5 py-1 text-[11px] font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
                         }
                       >

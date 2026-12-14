@@ -213,10 +213,9 @@ export function InteractiveMockup() {
   const scrollRotateX = useTransform(scrollY, [0, 360], [4, 0]);
   const scrollScale = useTransform(scrollY, [0, 420], [1, 0.97]);
   const scrollLiftY = useTransform(scrollY, [0, 460], [0, -20]);
-  const chipTopY = useTransform(scrollY, [0, 460], [0, -30]);
-  const chipBottomY = useTransform(scrollY, [0, 460], [0, -44]);
+  const chipDepthY = useTransform(scrollY, [0, 460], [0, -34]);
 
-  const cursorTilt = useCursorTilt({ maxDeg: 2.8 });
+  const cursorTilt = useCursorTilt({ maxDeg: 4.5 });
 
   useEffect(() => {
     if (!enabled || paused) return;
@@ -254,10 +253,10 @@ export function InteractiveMockup() {
     >
       <style>{VAULT_ENTRANCE_CSS}</style>
 
-      {/* Floating Glass Chip 1 (Parallax Layer A) */}
+      {/* Floating Glass Chip 1 (Parallax Layer 3) */}
       <motion.div
         aria-hidden="true"
-        style={enabled ? { y: chipTopY, ["--ea-vdelay" as string]: "310ms" } : undefined}
+        style={enabled ? { y: chipDepthY, ["--ea-vdelay" as string]: "310ms" } : undefined}
         className="ea-vault-chip hidden sm:block absolute -top-4 right-5 z-20 pointer-events-none"
       >
         <div className="flex items-center gap-2 ea-surface-elevated rounded-[var(--radius-pill)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ea-ink)] shadow-[var(--ea-elev-2)]">
@@ -266,10 +265,10 @@ export function InteractiveMockup() {
         </div>
       </motion.div>
 
-      {/* Floating Glass Chip 2 (Parallax Layer B — faster counter depth) */}
+      {/* Floating Glass Chip 2 (Parallax Layer 3) */}
       <motion.div
         aria-hidden="true"
-        style={enabled ? { y: chipBottomY, ["--ea-vdelay" as string]: "370ms" } : undefined}
+        style={enabled ? { y: chipDepthY, ["--ea-vdelay" as string]: "370ms" } : undefined}
         className="ea-vault-chip hidden sm:block absolute -bottom-3 left-5 z-20 pointer-events-none"
       >
         <div className="flex items-center gap-2 ea-surface-elevated rounded-[var(--radius-pill)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ea-emerald-text)] shadow-[var(--ea-elev-2)]">
@@ -311,7 +310,7 @@ export function InteractiveMockup() {
           {/* One-shot settle sheen pass */}
           <span
             aria-hidden="true"
-            className="ea-vault-settle-sheen pointer-events-none absolute inset-y-0 left-0 z-20 w-1/3 opacity-0 bg-gradient-to-r from-transparent via-white/20 dark:via-white/10 to-transparent"
+            className="ea-vault-settle-sheen pointer-events-none absolute inset-y-0 left-0 z-20 w-1/3 opacity-0 bg-gradient-to-r from-transparent via-[var(--ea-gold-bright)]/22 dark:via-[var(--ea-gold)]/12 to-transparent"
           />
 
           {cursorTilt.active ? (
@@ -411,7 +410,7 @@ export function InteractiveMockup() {
                           cy="50"
                           r={DONUT_RADIUS}
                           fill="none"
-                          stroke="#ffffff"
+                          stroke="white"
                           strokeWidth="18"
                           transform="rotate(-90 50 50)"
                           strokeDasharray={`${DONUT_CIRCUMFERENCE.toFixed(2)} ${DONUT_CIRCUMFERENCE.toFixed(2)}`}
@@ -552,9 +551,12 @@ export function InteractiveMockup() {
                             style={{ backgroundColor: seg.color }}
                             aria-hidden="true"
                           />
-                          <span className="truncate font-medium">{seg.label}</span>
+                          <span className="truncate font-medium">
+                            <span className="xl:hidden">{seg.shortLabel}</span>
+                            <span className="hidden xl:inline">{seg.label}</span>
+                          </span>
                         </span>
-                        <span className="shrink-0 font-semibold tabular-nums text-[var(--ea-ink)]">
+                        <span className="hidden shrink-0 font-semibold tabular-nums text-[var(--ea-ink)] xl:inline-flex">
                           {isActive ? (
                             <Money value={seg.amount} currency={mockCurrency} compact decimals={1} />
                           ) : (

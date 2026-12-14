@@ -41,7 +41,7 @@ export interface StatCardProps {
 const ICON_TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: "bg-[var(--ea-surface-2)] text-[var(--ea-ink-secondary)] border-[var(--ea-border)]",
   primary: "bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)] border-[var(--ea-gold-border)]",
-  ink: "bg-[#16181D] text-[#FAF8F4] border-black/20 dark:bg-[#F5F2EB] dark:text-[#111214] dark:border-white/30",
+  ink: "bg-[var(--ea-ink)] text-[var(--ea-surface)] border-[var(--ea-border-strong)]",
   emerald: "bg-accent-emerald/12 text-[var(--ea-emerald-text)] border-accent-emerald/25",
   amber: "bg-accent-amber/12 text-[var(--ea-amber-text)] border-accent-amber/30",
   rose: "bg-accent-rose/12 text-[var(--ea-rose-text)] border-accent-rose/25",

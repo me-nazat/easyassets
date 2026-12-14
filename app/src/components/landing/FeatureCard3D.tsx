@@ -18,7 +18,7 @@ export function FeatureCard3D({
   className?: string;
 }) {
   const { enabled } = useMotionSafe();
-  const tilt = useCursorTilt({ maxDeg: 3.6, disabled: !enabled });
+  const tilt = useCursorTilt({ maxDeg: 6, disabled: !enabled });
 
   return (
     <motion.div
@@ -37,7 +37,6 @@ export function FeatureCard3D({
         enabled
           ? {
             y: -2,
-            borderColor: "var(--ea-border-interactive)",
             transition: SPRINGS.snappy,
           }
           : undefined
@@ -47,7 +46,7 @@ export function FeatureCard3D({
       style={tilt.tiltStyle}
       className={cn(
         elevated ? "ea-surface-hero" : "ea-surface ea-interactive",
-        "ea-liquid-sheen relative rounded-[var(--ea-radius-lg)] p-6 sm:p-7 hover:shadow-[var(--ea-elev-3)]",
+        "ea-liquid-sheen relative rounded-[var(--ea-radius-lg)] p-6 sm:p-7 hover:border-[var(--ea-border-interactive)] hover:shadow-[var(--ea-elev-3)] transition-colors duration-[var(--duration-hover)]",
         className
       )}
     >

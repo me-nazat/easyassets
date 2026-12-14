@@ -137,7 +137,7 @@ export function AnimatedCounter({
       <span
         data-counter-tint={tintDir ?? "idle"}
         className={cn(
-          "tabular-nums transition-colors duration-[var(--duration-tint)]",
+          "ea-numeric tabular-nums transition-colors duration-[var(--duration-tint)]",
           className,
           tintClass
         )}
@@ -157,7 +157,7 @@ export function AnimatedCounter({
     <span
       data-counter-tint={tintDir ?? "idle"}
       className={cn(
-        "tabular-nums transition-colors duration-[var(--duration-tint)]",
+        "ea-numeric tabular-nums transition-colors duration-[var(--duration-tint)]",
         className,
         tintClass
       )}

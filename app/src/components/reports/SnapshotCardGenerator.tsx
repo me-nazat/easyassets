@@ -76,8 +76,8 @@ export function SnapshotCardGenerator() {
     ctx.fillRect(0, 0, W, H);
 
     const glow = ctx.createRadialGradient(1320, 180, 40, 1320, 180, 420);
-    glow.addColorStop(0, "rgba(218, 168, 62, 0.24)");
-    glow.addColorStop(1, "rgba(218, 168, 62, 0)");
+    glow.addColorStop(0, "rgba(194, 155, 75, 0.24)");
+    glow.addColorStop(1, "rgba(194, 155, 75, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
@@ -90,11 +90,11 @@ export function SnapshotCardGenerator() {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
-    ctx.font = 'bold 26px "Outfit", "Noto Sans Bengali", sans-serif';
+    ctx.font = 'bold 26px "Geist", "Noto Sans Bengali", sans-serif';
     ctx.fillText("EA", 86, 110);
 
     ctx.fillStyle = tkTextMain;
-    ctx.font = 'bold 38px "Outfit", "Noto Sans Bengali", sans-serif';
+    ctx.font = 'bold 38px "Geist", "Noto Sans Bengali", sans-serif';
     ctx.fillText("EasyAssets Snapshot", 156, 104);
     ctx.fillStyle = tkTextSec;
     ctx.font = '22px "Geist", "Noto Sans Bengali", sans-serif';
@@ -154,7 +154,7 @@ export function SnapshotCardGenerator() {
       const y = 200;
       const st = resolveStat(key);
       ctx.fillStyle = tkSurfaceDark2;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+      ctx.strokeStyle = "rgba(232, 211, 160, 0.12)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(x, y, cardW, 152, 20);
@@ -174,14 +174,14 @@ export function SnapshotCardGenerator() {
     });
 
     ctx.fillStyle = tkSurfaceDark2;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+    ctx.strokeStyle = "rgba(232, 211, 160, 0.12)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(72, 396, 860, 390, 20);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
-    ctx.font = 'bold 24px "Outfit", "Noto Sans Bengali", sans-serif';
+    ctx.font = 'bold 24px "Geist", "Noto Sans Bengali", sans-serif';
     ctx.fillText("Net Worth Trajectory", 104, 444);
 
     const spark = summary.sparklines.netWorth;
@@ -196,8 +196,8 @@ export function SnapshotCardGenerator() {
 
       // Area fill matching NetWorthForecastChart
       const areaGrad = ctx.createLinearGradient(0, 500, 0, 740);
-      areaGrad.addColorStop(0, "rgba(16, 185, 129, 0.28)");
-      areaGrad.addColorStop(1, "rgba(16, 185, 129, 0)");
+      areaGrad.addColorStop(0, "rgba(143, 199, 171, 0.24)");
+      areaGrad.addColorStop(1, "rgba(143, 199, 171, 0)");
       ctx.fillStyle = areaGrad;
       ctx.beginPath();
       ctx.moveTo(pts[0].x, 740);
@@ -233,7 +233,7 @@ export function SnapshotCardGenerator() {
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = tkTextMain;
-    ctx.font = 'bold 24px "Outfit", "Noto Sans Bengali", sans-serif';
+    ctx.font = 'bold 24px "Geist", "Noto Sans Bengali", sans-serif';
     ctx.fillText("Category Mix", 996, 444);
 
     const cats = prepareCategoryDonutSeries(summary.categoryBreakdown, 5);
@@ -352,7 +352,7 @@ export function SnapshotCardGenerator() {
                 onClick={() => toggleStat(st.key)}
                 className={
                   active
-                    ? "rounded-[var(--radius-pill)] bg-primary px-3 py-1 text-xs font-semibold text-white cursor-pointer"
+                    ? "rounded-[var(--radius-pill)] bg-[var(--ea-gold)] px-3 py-1 text-xs font-semibold text-[var(--ea-accent-ink)] cursor-pointer"
                     : "rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-3 py-1 text-xs font-medium text-[var(--ea-ink-secondary)] cursor-pointer hover:text-[var(--ea-ink)]"
                 }
               >

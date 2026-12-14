@@ -575,7 +575,7 @@ export default function SettingsPage() {
                               alt="EasyAssets 2FA QR Code"
                               width={160}
                               height={160}
-                              className="rounded-[var(--radius-control)] bg-white p-2"
+                              className="rounded-[var(--radius-control)] bg-[var(--color-surface-light)] p-2 border border-[var(--ea-border)]"
                             />
                             <div className="space-y-1 text-xs">
                               <p className="font-semibold text-[var(--ea-ink)]">Scan QR or enter secret</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useRef } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { TX_CATEGORIES, useTransactionsPage } from "@/hooks/useTransactionsPage";
@@ -9,7 +10,6 @@ import { computePercentDelta, deltaSemantics } from "@/lib/finance-math";
 import { INSTANT_TRANSITION, MOTION, popoverOriginVariants, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer";
-import { Sparkline } from "@/components/charts/Sparkline";
 import { GuestGuard } from "@/components/layout/GuestGuard";
 import { Badge } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -28,6 +28,10 @@ const BottomSheet = lazy(() =>
 const Modal = lazy(() =>
   import("@/components/ui/Modal").then((m) => ({ default: m.Modal }))
 );
+const Sparkline = dynamic(
+  () => import("@/components/charts/Sparkline").then((m) => m.Sparkline),
+  { ssr: false, loading: () => <span aria-hidden="true" className="inline-block h-[20px] w-[68px]" /> }
+);
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PageIntro, PageSection } from "@/components/ui/PageIntro";
 import { PrivacyAmount } from "@/components/ui/PrivacyAmount";
@@ -35,7 +39,17 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { StatCard } from "@/components/ui/StatCard";
 import { SurfaceState } from "@/components/ui/SurfaceState";
-import { Table } from "@/components/ui/Table";
+import type { Table as TableComponent } from "@/components/ui/Table";
+
+const Table = dynamic(
+  () => import("@/components/ui/Table").then((m) => m.Table),
+  {
+    ssr: false,
+    loading: () => (
+      <div aria-hidden="true" className="ea-skeleton h-64 w-full rounded-[var(--ea-radius-lg)]" />
+    ),
+  }
+) as typeof TableComponent;
 
 export default function TransactionsPage() {
   const { enabled } = useMotionSafe();
@@ -247,7 +261,7 @@ export default function TransactionsPage() {
                               }
                               className={cn(
                                 "ea-focus-outline rounded-[var(--radius-pill)] px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors",
-                                active ? "bg-primary text-white" : "border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
+                                active ? "bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]" : "border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)]"
                               )}
                             >
                               {cat}
@@ -510,7 +524,7 @@ export default function TransactionsPage() {
         {vm.scanOpen ? (
           <Modal open={vm.scanOpen} onClose={() => vm.setScanOpen(false)} title="Smart Receipt Scanner" description={`Upload or photograph a receipt to extract an editable ${formatCurrency(0, vm.currency).slice(0, 1)} entry via Gemini Vision.`}>
             <div className="space-y-4">
-              <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" disabled={vm.scanning} onChange={(e) => void vm.handleReceiptFile(e.target.files?.[0])} className="block w-full text-sm text-[var(--ea-ink-secondary)] file:mr-4 file:rounded-[var(--radius-control)] file:border-0 file:bg-primary file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white cursor-pointer" />
+              <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" disabled={vm.scanning} onChange={(e) => void vm.handleReceiptFile(e.target.files?.[0])} className="block w-full text-sm text-[var(--ea-ink-secondary)] file:mr-4 file:rounded-[var(--radius-control)] file:border-0 file:bg-[var(--ea-gold)] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-[var(--ea-accent-ink)] cursor-pointer" />
               {vm.scanning ? <p className="text-xs text-[var(--ea-primary-text)] font-medium">Extracting merchant, total, currency, and date with Gemini Vision...</p> : null}
               {vm.scanNotice ? <p className="rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)] p-3 text-xs text-[var(--ea-ink-secondary)]">{vm.scanNotice}</p> : null}
             </div>

@@ -67,7 +67,7 @@ export function CalendarBlock({
                 className={cn(
                   "ea-focus-outline relative flex h-8 items-center justify-center rounded-[var(--ea-radius-sm)] font-mono text-xs transition-colors cursor-pointer",
                   isPicked
-                    ? "bg-primary text-white font-bold"
+                    ? "bg-[var(--ea-gold)] text-[var(--ea-accent-ink)] font-bold"
                     : hasActivity
                       ? "bg-primary/10 text-[var(--ea-primary-text)] font-semibold hover:bg-primary/20"
                       : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)]"

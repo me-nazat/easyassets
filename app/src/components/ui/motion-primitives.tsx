@@ -210,7 +210,7 @@ export function useCursorTilt(options?: { maxDeg?: number; disabled?: boolean })
   const rotateY = useTransform(sx, [-0.5, 0.5], [-maxDeg, maxDeg]);
   const gx = useTransform(sx, [-0.5, 0.5], [15, 85]);
   const gy = useTransform(sy, [-0.5, 0.5], [15, 85]);
-  const glareBackground = useMotionTemplate`radial-gradient(310px circle at ${gx}% ${gy}%, rgba(200, 176, 138, 0.11), transparent 72%)`;
+  const glareBackground = useMotionTemplate`radial-gradient(310px circle at ${gx}% ${gy}%, var(--ea-spotlight-color), transparent 72%)`;
 
   function handlePointerMove(e: ReactPointerEvent<HTMLElement>) {
     if (!active || e.pointerType === "touch") return;
@@ -493,12 +493,12 @@ export function launchCurvedArcToken({
   node.style.fontSize = "11px";
   node.style.fontWeight = "700";
   node.style.fontVariantNumeric = "tabular-nums";
-  node.style.color = "#ffffff";
+  node.style.color = tone === "primary" ? "var(--ea-cta-ink)" : "var(--ea-surface)";
   node.style.background =
     tone === "primary"
-      ? "linear-gradient(135deg, #2A2D34, #141517)"
-      : "var(--color-accent-emerald)";
-  node.style.boxShadow = "0 8px 20px rgba(15, 17, 21, 0.24)";
+      ? "var(--ea-gold)"
+      : "var(--ea-emerald-text)";
+  node.style.boxShadow = "var(--ea-shadow-thumb)";
   document.body.appendChild(node);
 
   const anim = node.animate(

@@ -7,7 +7,6 @@ import { AnimatePresence, LayoutGroup, motion, Reorder, useDragControls } from "
 import { DEFAULT_WIDGET_ORDER, useDashboardPage, type WidgetKey } from "@/hooks/useDashboardPage";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer";
-import { ActivityHeatmap } from "@/components/charts/ActivityHeatmap";
 import { BudgetBulletBar } from "@/components/charts/diagrams/BudgetBulletBar";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { ChartSyncProvider } from "@/components/charts/kit";
@@ -46,6 +45,10 @@ const CategoryAllocationDonut = dynamic(
 );
 const SpendingTrendsAreaChart = dynamic(
   () => import("@/components/charts/WealthCharts").then((m) => m.SpendingTrendsAreaChart),
+  { loading: () => <ChartCardSkeleton delayMs={150} /> }
+);
+const ActivityHeatmap = dynamic(
+  () => import("@/components/charts/ActivityHeatmap").then((m) => m.ActivityHeatmap),
   { loading: () => <ChartCardSkeleton delayMs={150} /> }
 );
 const BottomSheet = lazy(() => import("@/components/ui/BottomSheet").then((m) => ({ default: m.BottomSheet })));

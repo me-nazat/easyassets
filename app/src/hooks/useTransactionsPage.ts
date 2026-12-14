@@ -11,8 +11,17 @@ import { convertCurrencyAmount, formatCurrency } from "@/lib/currency";
 import { getMonthBounds, getMonthDropdownOptions, toMonthKey } from "@/lib/dateUtils";
 import { buildGuestPreviewSummary } from "@/lib/guest-preview";
 import { MOTION } from "@/lib/motion";
+import type { ExternalToast } from "sonner";
 import { useTactileProps } from "@/components/ui/motion-primitives";
-import { toast } from "@/components/ui/Toast";
+
+const toast = {
+  success: (message: string, opts?: ExternalToast) => {
+    void import("@/components/ui/Toast").then((m) => m.toast.success(message, opts));
+  },
+  error: (message: string, opts?: ExternalToast) => {
+    void import("@/components/ui/Toast").then((m) => m.toast.error(message, opts));
+  },
+};
 
 export interface TxAttachment {
   fileToken: string;

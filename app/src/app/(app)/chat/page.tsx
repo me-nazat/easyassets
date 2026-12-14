@@ -41,7 +41,7 @@ interface ProposedAction {
 
 const STARTER_TONE_CLASSES: Record<BadgeTone, string> = {
   primary: "border-primary/20 bg-primary/10 text-[var(--ea-primary-text)]",
-  ink: "border-black/20 bg-[#16181D] text-[#FAF8F4] dark:border-white/30 dark:bg-[#F5F2EB] dark:text-[#111214]",
+  ink: "border-[var(--ea-border-strong)] bg-[var(--ea-ink)] text-[var(--ea-surface)]",
   emerald: "border-accent-emerald/25 bg-accent-emerald/10 text-[var(--ea-emerald-text)]",
   rose: "border-accent-rose/25 bg-accent-rose/10 text-[var(--ea-rose-text)]",
   amber: "border-accent-amber/25 bg-accent-amber/10 text-[var(--ea-amber-text)]",
@@ -663,7 +663,7 @@ export default function ChatCoachPage() {
                           transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
                           className={
                             m.role === "user"
-                              ? "ml-auto max-w-[84%] rounded-[var(--ea-radius-md)] bg-primary px-4 py-3 text-sm text-white"
+                              ? "ml-auto max-w-[84%] rounded-[var(--ea-radius-md)] border border-[var(--ea-champagne-border)] bg-[var(--ea-champagne-soft)] px-4 py-3 text-sm text-[var(--ea-ink)]"
                               : "mr-auto max-w-[90%] rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface-2)]/60 px-4 py-3 text-sm text-[var(--ea-ink)] space-y-2"
                           }
                         >

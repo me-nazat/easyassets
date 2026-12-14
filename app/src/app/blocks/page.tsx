@@ -235,7 +235,7 @@ export default function BlocksCataloguePage() {
                     className={cn(
                       "ea-focus-outline rounded-[var(--radius-pill)] border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
                       active
-                        ? "border-primary bg-primary text-white"
+                        ? "border-[var(--ea-gold)] bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]"
                         : "border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)]"
                     )}
                   >
@@ -380,7 +380,7 @@ export default function BlocksCataloguePage() {
                             className={cn(
                               "ea-focus-outline inline-flex items-center gap-1 rounded-[var(--ea-radius-sm)] px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
                               active
-                                ? "bg-primary text-white"
+                                ? "bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]"
                                 : "text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)]"
                             )}
                           >

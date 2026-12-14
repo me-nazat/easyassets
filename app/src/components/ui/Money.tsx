@@ -57,7 +57,7 @@ export function Money({
       data-currency={parts.code}
       lang={resolvedNumerals === "bengali" ? "bn" : undefined}
       className={cn(
-        "inline-flex items-baseline whitespace-nowrap tabular-nums",
+        "ea-numeric inline-flex items-baseline whitespace-nowrap tabular-nums",
         maskPrivacy && "transition-[filter,opacity] duration-[var(--duration-hover)]",
         blurred && "blur-[7px] select-none opacity-80",
         className
@@ -74,7 +74,7 @@ export function Money({
       >
         {parts.symbol}
       </span>
-      <span className={cn("tabular-nums", digitsClassName)}>{parts.digits}</span>
+      <span className={cn("ea-numeric tabular-nums", digitsClassName)}>{parts.digits}</span>
     </span>
   );
 }

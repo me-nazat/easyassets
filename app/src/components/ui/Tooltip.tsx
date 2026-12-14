@@ -36,6 +36,9 @@ export function Tooltip({
         if (!disabled) setOpen(true);
       }}
       onBlur={() => setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+      }}
     >
       {children}
       <AnimatePresence>
@@ -61,7 +64,7 @@ export function Tooltip({
             }
             style={{ transformOrigin: side === "top" ? "bottom center" : "top center" }}
             className={cn(
-              "pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-[var(--ea-radius-sm)] px-2.5 py-1.5 text-[11px] font-medium",
+              "pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 w-max max-w-[16rem] whitespace-normal text-center rounded-[var(--ea-radius-sm)] px-2.5 py-1.5 text-[11px] font-medium",
               "ea-surface-elevated text-[var(--ea-ink)]",
               side === "top" ? "bottom-full mb-2" : "top-full mt-2"
             )}

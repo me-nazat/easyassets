@@ -64,7 +64,7 @@ export function PageHeader({
         >
           <h1
             className={cn(
-              "font-heading text-[length:var(--text-title)] font-bold tracking-[-0.022em] text-[var(--ea-ink)]",
+              "ea-display text-[length:var(--text-title)] font-semibold tracking-[-0.022em] text-[var(--ea-ink)]",
               compact ? "leading-[1.08]" : "leading-[1.14]"
             )}
           >

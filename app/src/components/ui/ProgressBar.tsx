@@ -48,7 +48,7 @@ export function ProgressBar({
 
   const barFill = {
     primary:
-      "bg-[image:var(--ea-foil-gradient)] shadow-[inset_0_1px_0_rgba(255,252,236,0.55)]",
+      "bg-[var(--ea-gold)] shadow-[inset_0_1px_0_rgba(255,252,236,0.38)]",
     emerald:
       "bg-[linear-gradient(90deg,var(--ea-gold),var(--color-accent-emerald))] shadow-[inset_0_1px_0_rgba(255,252,236,0.35)]",
     amber: "bg-accent-amber",
@@ -82,10 +82,10 @@ export function ProgressBar({
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
-              className="h-full w-2/5 rounded-[var(--radius-pill)] bg-[image:var(--ea-foil-gradient)] shadow-[inset_0_1px_0_rgba(255,252,236,0.55)]"
+              className="h-full w-2/5 rounded-[var(--radius-pill)] bg-[var(--ea-gold)] shadow-[inset_0_1px_0_rgba(255,252,236,0.38)]"
             />
           ) : (
-            <div className="mx-auto h-full w-2/5 rounded-[var(--radius-pill)] bg-[image:var(--ea-foil-gradient)] opacity-80" />
+            <div className="mx-auto h-full w-2/5 rounded-[var(--radius-pill)] bg-[var(--ea-gold)] opacity-80" />
           )
         ) : (
           <motion.div
@@ -111,7 +111,7 @@ export function ProgressBar({
               ease: "easeInOut",
             }}
             style={{ transform: `scaleX(${ratio})`, transformOrigin: "left center" }}
-            className="pointer-events-none absolute inset-0 rounded-[var(--radius-pill)] bg-white/40"
+            className="pointer-events-none absolute inset-0 rounded-[var(--radius-pill)] bg-[var(--ea-gold-bright)]/35"
           />
         ) : null}
       </div>

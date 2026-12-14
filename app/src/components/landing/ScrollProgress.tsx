@@ -13,7 +13,7 @@ export function ScrollProgress() {
     <motion.div
       aria-hidden="true"
       style={{ scaleX: scrollYProgress, transformOrigin: "left center" }}
-      className="fixed inset-x-0 top-0 z-50 h-[2.5px] bg-gradient-to-r from-[var(--color-primary)] via-[var(--ea-gold-bright)] to-[var(--color-accent-emerald)] pointer-events-none"
+      className="fixed inset-x-0 top-0 z-50 h-[2.5px] bg-gradient-to-r from-[var(--ea-primary-text)] via-[var(--ea-gold)] to-[var(--ea-gold-bright)] pointer-events-none"
     />
   );
 }

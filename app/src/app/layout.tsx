@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Noto_Sans_Bengali, Outfit, Playfair_Display } from "next/font/google";
+import { Geist, Noto_Sans_Bengali, Playfair_Display } from "next/font/google";
 import Script from "next/script";
 import "lenis/dist/lenis.css";
 import "./globals.css";
@@ -11,13 +11,6 @@ const geist = Geist({
   variable: "--font-geist",
   display: "swap",
   fallback: ["system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-});
-
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-outfit",
-  display: "swap",
-  fallback: ["system-ui", "-apple-system", "sans-serif"],
 });
 
 const playfair = Playfair_Display({
@@ -99,28 +92,46 @@ export const metadata: Metadata = {
 const THEME_INIT_SCRIPT = `
 (function() {
   try {
+    var root = document.documentElement;
     var saved = localStorage.getItem('easyassets-theme');
     var path = window.location.pathname;
     var isMarketing = path === '/' || path.indexOf('/login') === 0 || path.indexOf('/register') === 0;
-    if (saved === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else if (saved === 'light') {
-      document.documentElement.classList.remove('dark');
-    } else if (isMarketing) {
-      document.documentElement.classList.remove('dark');
+    var prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var prefersLight = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+    var theme;
+    if (saved === 'dark' || saved === 'light') {
+      theme = saved;
+    } else if (prefersDark) {
+      theme = 'dark';
+    } else if (prefersLight) {
+      theme = 'light';
     } else {
-      document.documentElement.classList.add('dark');
+      theme = isMarketing ? 'light' : 'dark';
     }
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    root.dataset.theme = theme;
+    root.style.colorScheme = theme;
     var cookieMatch = document.cookie.match(/(?:^|; )ea-motion=(full|reduced|off)/);
     var savedMotion = cookieMatch ? cookieMatch[1] : localStorage.getItem('easyassets-motion');
     var osReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var motionMode = (savedMotion === 'full' || savedMotion === 'reduced' || savedMotion === 'off')
       ? savedMotion
       : (osReduced ? 'reduced' : 'full');
-    document.documentElement.dataset.motion = motionMode;
+    root.dataset.motion = motionMode;
   } catch (err) {
-    document.documentElement.classList.add('dark');
-    document.documentElement.dataset.motion = 'full';
+    var rootEl = document.documentElement;
+    var marketingPath = window.location.pathname === '/' || window.location.pathname.indexOf('/login') === 0 || window.location.pathname.indexOf('/register') === 0;
+    if (!marketingPath) {
+      rootEl.classList.add('dark');
+      rootEl.dataset.theme = 'dark';
+      rootEl.style.colorScheme = 'dark';
+    } else {
+      rootEl.classList.remove('dark');
+      rootEl.dataset.theme = 'light';
+      rootEl.style.colorScheme = 'light';
+    }
+    rootEl.dataset.motion = 'full';
   }
 })();
 `;
@@ -170,7 +181,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geist.variable} ${outfit.variable} ${playfair.variable} ${bengali.variable}`}
+      className={`${geist.variable} ${playfair.variable} ${bengali.variable}`}
       suppressHydrationWarning
     >
       <head>

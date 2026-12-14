@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -11,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { apiFetch } from "@/lib/client-api";
 import { FALLBACK_USD_RATES } from "@/lib/currency";
 import { MOTION, type MotionPreference } from "@/lib/motion";
@@ -119,9 +119,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [guestMode, setGuestMode] = useState(false);
   const [theme, setThemeState] = useState<ThemeMode>("dark");
   const themeRef = useRef<ThemeMode>("dark");
+  const fadeTimerRef = useRef<number | null>(null);
   useEffect(() => {
     themeRef.current = theme;
   }, [theme]);
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
+      }
+    };
+  }, []);
   const [currency, setCurrencyState] = useState("BDT");
   const [locale, setLocaleState] = useState<LocaleCode>("en");
   const [privacyMode, setPrivacyMode] = useState(false);
@@ -135,6 +143,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const html = document.documentElement;
     if (next === "dark") html.classList.add("dark");
     else html.classList.remove("dark");
+    html.dataset.theme = next;
+    html.style.colorScheme = next;
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
@@ -146,9 +156,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (next: ThemeMode) => {
       if (typeof document === "undefined") return;
       const html = document.documentElement;
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
       if (motionPreference !== "off") {
         html.classList.add("ea-theme-fade");
-        window.setTimeout(() => html.classList.remove("ea-theme-fade"), MOTION.durationsMs.fxDigit);
+        fadeTimerRef.current = window.setTimeout(() => {
+          html.classList.remove("ea-theme-fade");
+          fadeTimerRef.current = null;
+        }, 250);
       }
       writeThemeClass(next);
     },
@@ -198,7 +215,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         );
 
         try {
+          themeRef.current = next;
           const transition = docWithVt.startViewTransition(() => {
+            flushSync(() => {
+              setThemeState(next);
+            });
             writeThemeClass(next);
           });
 
@@ -219,9 +240,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
               );
             })
             .catch(() => { });
-          startTransition(() => {
-            setThemeState(next);
-          });
           return;
         } catch {
           // Fall through cleanly to class crossfade

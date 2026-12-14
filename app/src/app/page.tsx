@@ -1,26 +1,25 @@
 "use client";
 
-import { Fragment, useRef } from "react";
+import { useRef } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowRightIcon,
   LockClosedIcon,
-  MoonIcon,
   ShieldCheckIcon,
   SparklesIcon,
-  SunIcon,
 } from "@heroicons/react/24/outline";
 import { useLandingPage } from "@/hooks/useLandingPage";
+import { useActiveSection } from "@/hooks/useActiveSection";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
-import { fadeUp, INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
+import { driftIn, fadeDown, MOTION, scaleIn, slideInLeft, useMotionSafe } from "@/lib/motion";
 import { BlockRenderer } from "@/components/blocks/BlockRenderer";
-import { EasyAssetsLogo } from "@/components/brand/EasyAssetsLogo";
-import { FeatureDiagram, TrustSchematicMark } from "@/components/illustrations/FeatureDiagram";
-import { ProcessDiagram, type ProcessStepItem } from "@/components/illustrations/ProcessDiagram";
-import { BentoCapabilities } from "@/components/landing/BentoCapabilities";
+import { TrustSchematicMark } from "@/components/illustrations/FeatureDiagram";
+import type { ProcessStepItem } from "@/components/illustrations/ProcessDiagram";
+import { CursorGoldLight } from "@/components/landing/CursorGoldLight";
 import { InteractiveMockup } from "@/components/landing/InteractiveMockup";
+import { LandingHeader } from "@/components/landing/LandingHeader";
 import { ScrollProgress } from "@/components/landing/ScrollProgress";
 import { SplitRevealHeading } from "@/components/landing/SplitRevealHeading";
 import { useInViewOnce } from "@/components/motion/useInViewOnce";
@@ -29,9 +28,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
 import { MotionList, MotionListItem } from "@/components/ui/MotionList";
-import { PeakCompletionBanner } from "@/components/ui/PeakSuccess";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
 
@@ -39,6 +36,49 @@ const PricingSection = dynamic(
   () => import("@/components/landing/PricingSection").then((m) => m.PricingSection),
   {
     loading: () => <Skeleton className="ea-delayed-skeleton h-[420px] w-full rounded-[var(--ea-radius-lg)]" />,
+  }
+);
+
+// Below-the-fold sections & diagrams are split into lazy chunks so the hero paints first.
+const BentoCapabilities = dynamic(
+  () => import("@/components/landing/BentoCapabilities").then((m) => m.BentoCapabilities),
+  {
+    loading: () => <Skeleton className="ea-delayed-skeleton h-80 w-full rounded-[var(--ea-radius-lg)]" />,
+  }
+);
+
+const PinnedStory = dynamic(
+  () => import("@/components/landing/PinnedStory").then((m) => m.PinnedStory),
+  {
+    loading: () => <div aria-hidden="true" className="hidden h-[420vh] lg:block" />,
+  }
+);
+
+const StackedStory = dynamic(
+  () => import("@/components/landing/PinnedStory").then((m) => m.StackedStory),
+  {
+    loading: () => <Skeleton className="ea-delayed-skeleton mx-4 mt-10 h-96 rounded-[var(--ea-radius-lg)] lg:hidden" />,
+  }
+);
+
+const ProcessDiagram = dynamic(
+  () => import("@/components/illustrations/ProcessDiagram").then((m) => m.ProcessDiagram),
+  {
+    loading: () => <Skeleton className="ea-delayed-skeleton h-[220px] w-full rounded-[var(--ea-radius-lg)]" />,
+  }
+);
+
+const FeatureDiagram = dynamic(
+  () => import("@/components/illustrations/FeatureDiagram").then((m) => m.FeatureDiagram),
+  {
+    loading: () => <Skeleton className="ea-delayed-skeleton h-[260px] w-full rounded-[var(--ea-radius-lg)]" />,
+  }
+);
+
+const LandingFooter = dynamic(
+  () => import("@/components/landing/LandingFooter").then((m) => m.LandingFooter),
+  {
+    loading: () => <footer aria-hidden="true" className="h-[320px] border-t border-[var(--ea-divider)] bg-[var(--ea-surface)]" />,
   }
 );
 
@@ -78,6 +118,8 @@ const HOW_IT_WORKS_STEPS: ProcessStepItem[] = [
   },
 ];
 
+const LANDING_NAV_SECTIONS = ["story", "features", "how-it-works", "pricing", "numbers", "security"] as const;
+
 const SECURITY_BADGES = [
   { kind: "vault" as const, name: "AES-256-GCM Vault", phrase: "Authenticated field encryption" },
   { kind: "fido" as const, name: "WebAuthn FIDO2", phrase: "Passkeys & TOTP 2FA" },
@@ -94,6 +136,7 @@ export default function LandingPage() {
     rootMargin: "120px 0px",
   });
   const vm = useLandingPage({ proofStripRef, headerRef });
+  const activeHref = useActiveSection(LANDING_NAV_SECTIONS);
   const { t, user } = vm;
   const [
     navMenuBlock,
@@ -105,146 +148,69 @@ export default function LandingPage() {
     blocksLinkBlock,
   ] = vm.descriptors;
 
-  const heroWords = t("landing.heroLeadWords").split(" ").filter(Boolean);
+  const rawLead = t("landing.heroLeadWords");
+  const heroLeadLines = rawLead.includes("—")
+    ? rawLead
+        .split("—")
+        .map((part, idx) => (idx === 0 ? `${part.trim()}—` : part.trim()))
+        .filter(Boolean)
+    : [rawLead];
   const heroAccent = t("landing.heroAccentWord");
 
   return (
     <div className="relative min-h-dvh bg-[var(--ea-bg)] text-[var(--ea-ink)] overflow-x-clip">
       <ScrollProgress />
+      <CursorGoldLight />
 
-      {/* Architectural Drafting Grid & Scroll-Linked Champagne Gold Atmosphere */}
+      {/* Architectural Drafting Grid & Top Champagne Gold Atmosphere (Parallax Layer 1) */}
       <div
         aria-hidden="true"
-        className="ea-drafting-grid pointer-events-none fixed inset-0 z-0 opacity-70"
+        className="ea-drafting-grid pointer-events-none absolute inset-0 z-0 opacity-70"
       />
       <motion.div
         aria-hidden="true"
         data-ambient="aurora-ambient"
         data-visible={heroInView ? "true" : "false"}
         style={enabled ? { y: vm.auroraY } : undefined}
-        className="ea-aurora pointer-events-none fixed inset-0 z-0 overflow-hidden dark:opacity-45"
+        className="ea-aurora pointer-events-none absolute inset-x-0 top-0 z-0 h-[920px] overflow-hidden dark:opacity-45"
       >
-        <div className="absolute -top-48 left-[-8%] h-[480px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(200,176,138,0.16)_0%,rgba(251,231,168,0.06)_48%,transparent_72%)]" />
-        <div className="absolute top-[12%] right-[-10%] h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(43,196,138,0.08)_0%,transparent_70%)]" />
-        <div className="absolute bottom-[-12%] left-[22%] h-[360px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(196,144,42,0.09)_0%,transparent_70%)]" />
+        <div className="absolute -top-48 left-[-8%] h-[480px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(194,155,75,0.14)_0%,rgba(232,211,160,0.06)_48%,transparent_72%)]" />
+        <div className="absolute top-[12%] right-[-10%] h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(46,107,79,0.06)_0%,transparent_70%)]" />
+        <div className="absolute bottom-[-12%] left-[22%] h-[360px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(194,155,75,0.09)_0%,transparent_70%)]" />
       </motion.div>
 
-      {/* Scroll-linked Floating Gilded Glass Header */}
-      <header
-        ref={headerRef}
-        data-app-header="true"
-        data-scrolled="false"
-        className="sticky top-0 z-40 border-b border-transparent bg-transparent shadow-none transition-[background-color,border-color,box-shadow,backdrop-filter] duration-[var(--duration-small)] data-[scrolled=true]:bg-[var(--ea-glass)] data-[scrolled=true]:backdrop-blur-[18px] data-[scrolled=true]:backdrop-saturate-[140%] data-[scrolled=true]:border-[var(--ea-gold-border)] data-[scrolled=true]:shadow-[var(--ea-elev-2)]"
-      >
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Link
-            href="/"
-            aria-label="EasyAssets Home"
-            className="rounded-[var(--ea-radius-sm)] focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)]"
-          >
-            <EasyAssetsLogo animated />
-          </Link>
-
-          <div className="hidden md:block">
-            <BlockRenderer descriptor={navMenuBlock} />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <motion.button
-              type="button"
-              {...vm.chipMotion}
-              onClick={() => vm.setLocale(vm.locale === "en" ? "bn" : "en")}
-              aria-label="Switch language"
-              className="ea-focus-outline hidden sm:inline-flex h-9 items-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-2.5 text-xs font-semibold text-[var(--ea-ink-secondary)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] cursor-pointer transition-colors"
-            >
-              {vm.locale === "en" ? "EN" : "বাং"}
-            </motion.button>
-            <motion.button
-              type="button"
-              data-theme-toggle-trigger="true"
-              whileTap={vm.iconMotion.whileTap}
-              whileHover={enabled ? { y: -1, transition: SPRINGS.snappy } : undefined}
-              onClick={(e) => vm.toggleTheme(e)}
-              aria-label="Toggle theme"
-              className="ea-focus-outline ea-hit-expand flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] text-[var(--ea-ink-secondary)] hover:border-[var(--ea-border-interactive)] hover:text-[var(--ea-ink)] cursor-pointer transition-colors"
-            >
-              <AnimatePresence mode="popLayout" initial={false}>
-                {vm.theme === "dark" ? (
-                  <motion.span
-                    key="sun"
-                    initial={enabled ? { opacity: 0, rotate: -48, scale: 0.72 } : false}
-                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                    exit={enabled ? { opacity: 0, rotate: 48, scale: 0.72 } : undefined}
-                    transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                    className="inline-flex"
-                  >
-                    <SunIcon className="h-4 w-4 text-[var(--ea-gold)]" strokeWidth={1.5} aria-hidden="true" />
-                  </motion.span>
-                ) : (
-                  <motion.span
-                    key="moon"
-                    initial={enabled ? { opacity: 0, rotate: -48, scale: 0.72 } : false}
-                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                    exit={enabled ? { opacity: 0, rotate: 48, scale: 0.72 } : undefined}
-                    transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-                    className="inline-flex"
-                  >
-                    <MoonIcon className="h-4 w-4 text-[var(--ea-primary-text)]" strokeWidth={1.5} aria-hidden="true" />
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </motion.button>
-            {user ? (
-              <Link href="/dashboard">
-                <Button size="sm" sheen>
-                  {t("landing.goDashboard")}
-                </Button>
-              </Link>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="hidden sm:inline-flex h-9 items-center rounded-[var(--radius-control)] px-3 text-xs font-semibold text-[var(--ea-ink-secondary)] hover:text-[var(--ea-ink)] hover:bg-[var(--ea-surface-hover)]/70 transition-colors"
-                >
-                  {t("landing.signIn")}
-                </Link>
-                <Link href="/register">
-                  <Button size="sm" sheen>
-                    {t("landing.openVault")}
-                  </Button>
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+      <LandingHeader
+        vm={vm}
+        headerRef={headerRef}
+        navMenuBlock={navMenuBlock}
+        navItems={vm.navItems}
+        activeHref={activeHref}
+      />
 
       <main className="relative z-10">
         {/* Split Editorial Hero */}
         <section ref={heroAtmosphereRef} className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:py-20">
-          <div className="relative z-10 grid grid-cols-1 items-center gap-10 lg:gap-12 lg:grid-cols-12">
-            <div className="lg:col-span-6 space-y-[var(--space-6)]">
+          <div className="relative z-10 grid grid-cols-1 items-center gap-10 lg:gap-12 xl:grid-cols-12">
+            <div className="xl:col-span-6 space-y-[var(--space-6)]">
               <div className="ea-enter-fade" style={{ ["--i" as string]: 0 }}>
                 <BlockRenderer descriptor={heroBadgeBlock} />
               </div>
 
-              <h1 className="font-heading text-[clamp(2.55rem,3.4vw+1.45rem,4.75rem)] leading-[1.04] tracking-[-0.032em] font-semibold text-[var(--ea-ink)]">
-                {heroWords.map((word, idx) => (
-                  <Fragment key={`${word}-${idx}`}>
-                    <span className="inline-block overflow-hidden align-bottom">
-                      <span
-                        className="ea-enter-mask inline-block"
-                        style={{ ["--i" as string]: Math.min(idx + 1, 6) }}
-                      >
-                        {word}
-                      </span>
-                    </span>{" "}
-                  </Fragment>
+              <h1 className="font-heading text-[clamp(2.55rem,3.4vw+1.45rem,4.75rem)] leading-[1.06] tracking-[-0.032em] font-semibold text-[var(--ea-ink)]">
+                {heroLeadLines.map((line, idx) => (
+                  <span key={`${line}-${idx}`} className="block overflow-hidden">
+                    <span
+                      className="ea-enter-mask block"
+                      style={{ ["--i" as string]: idx + 1 }}
+                    >
+                      {line}
+                    </span>
+                  </span>
                 ))}
-                <span className="inline-block overflow-hidden align-bottom">
+                <span className="block overflow-hidden">
                   <span
-                    className="ea-enter-mask inline-block font-display italic font-medium ea-text-gradient pr-1.5"
-                    style={{ ["--i" as string]: Math.min(heroWords.length + 1, 7) }}
+                    className="ea-enter-mask block font-display italic font-medium ea-text-gradient tracking-[-0.01em]"
+                    style={{ ["--i" as string]: heroLeadLines.length + 1 }}
                   >
                     {heroAccent}
                   </span>
@@ -284,21 +250,27 @@ export default function LandingPage() {
                 <div className="ea-hairline-gold" aria-hidden="true" />
                 <div className="grid grid-cols-3 gap-3 pt-1">
                   <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)]/75 px-3 py-2.5">
-                    <p className="ea-eyebrow text-[var(--ea-primary-text)]">Settlement</p>
+                    <p className="ea-eyebrow text-[var(--ea-primary-text)]">
+                      {t("landing.heroSettlement")}
+                    </p>
                     <p className="mt-0.5 text-xs font-semibold text-[var(--ea-ink)] tabular-nums">
-                      BDT + 9 FX
+                      {t("landing.heroSettlementValue")}
                     </p>
                   </div>
                   <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)]/75 px-3 py-2.5">
-                    <p className="ea-eyebrow text-[var(--ea-emerald-text)]">Custody</p>
+                    <p className="ea-eyebrow text-[var(--ea-emerald-text)]">
+                      {t("landing.heroCustody")}
+                    </p>
                     <p className="mt-0.5 text-xs font-semibold text-[var(--ea-ink)]">
-                      Zero Trackers
+                      {t("landing.heroCustodyValue")}
                     </p>
                   </div>
                   <div className="rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)]/75 px-3 py-2.5">
-                    <p className="ea-eyebrow text-[var(--ea-ink-muted)]">Access</p>
+                    <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
+                      {t("landing.heroAccess")}
+                    </p>
                     <p className="mt-0.5 text-xs font-semibold text-[var(--ea-ink)]">
-                      Passkeys + 2FA
+                      {t("landing.heroAccessValue")}
                     </p>
                   </div>
                 </div>
@@ -308,7 +280,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-6 lg:min-h-[640px]">
+            <div className="mx-auto w-full max-w-[720px] xl:col-span-6 xl:min-h-[640px] xl:max-w-none">
               <InteractiveMockup />
             </div>
           </div>
@@ -320,16 +292,10 @@ export default function LandingPage() {
           className="border-y border-[var(--ea-gold-border)] bg-[var(--ea-surface)]/65 py-8 overflow-hidden space-y-6"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 flex flex-col lg:flex-row items-center justify-between gap-6">
-            <motion.p
-              style={enabled ? { y: vm.stripSlowY } : undefined}
-              className="text-[length:var(--text-small)] font-medium text-[var(--ea-ink-secondary)] text-center lg:text-left max-w-md"
-            >
+            <p className="text-[length:var(--text-small)] font-medium text-[var(--ea-ink-secondary)] text-center lg:text-left max-w-md">
               {t("landing.proofLabel")}
-            </motion.p>
-            <motion.div
-              style={enabled ? { y: vm.stripFastY } : undefined}
-              className="flex flex-wrap items-center justify-center lg:justify-end gap-x-7 gap-y-3"
-            >
+            </p>
+            <div className="flex flex-wrap items-center justify-center lg:justify-end gap-x-7 gap-y-3">
               {INFRASTRUCTURE_MARKS.map((mark) => (
                 <Tooltip key={mark.name} content={mark.detail}>
                   <span
@@ -345,12 +311,15 @@ export default function LandingPage() {
                   </span>
                 </Tooltip>
               ))}
-            </motion.div>
+            </div>
           </div>
           <div className="mx-auto max-w-7xl px-4 sm:px-6">
             <BlockRenderer descriptor={marqueeBlock} />
           </div>
         </section>
+
+        <PinnedStory />
+        <StackedStory />
 
         {/* Features & Bento Atelier */}
         <section
@@ -358,7 +327,7 @@ export default function LandingPage() {
           className="mx-auto max-w-7xl px-4 py-[var(--ea-section-y)] sm:px-6 space-y-[var(--space-10)]"
         >
           <motion.div
-            variants={variants(fadeUp)}
+            variants={variants(scaleIn)}
             initial={enabled ? "hidden" : false}
             whileInView={enabled ? "visible" : undefined}
             viewport={MOTION.viewport.standard}
@@ -423,7 +392,13 @@ export default function LandingPage() {
           className="border-t border-[var(--ea-divider)] bg-[var(--ea-surface)]/40"
         >
           <div className="mx-auto max-w-7xl px-4 py-[var(--ea-section-y)] sm:px-6 space-y-[var(--space-10)]">
-            <div className="max-w-2xl mx-auto text-center space-y-3">
+            <motion.div
+              variants={variants(fadeDown)}
+              initial={enabled ? "hidden" : false}
+              whileInView={enabled ? "visible" : undefined}
+              viewport={MOTION.viewport.standard}
+              className="max-w-2xl mx-auto text-center space-y-3"
+            >
               <p className="ea-eyebrow text-[var(--ea-primary-text)]">{t("landing.howEyebrow")}</p>
               <h2 className="font-heading text-[length:var(--text-title)] font-bold tracking-tight text-[var(--ea-ink)]">
                 <SplitRevealHeading as="span" text={t("landing.howHeadlinePrefix")} className="inline" />{" "}
@@ -434,7 +409,7 @@ export default function LandingPage() {
               <p className="text-[length:var(--text-body)] text-[var(--ea-ink-secondary)] leading-relaxed">
                 {t("landing.howSub")}
               </p>
-            </div>
+            </motion.div>
             <ProcessDiagram steps={HOW_IT_WORKS_STEPS} />
             <FeatureDiagram />
           </div>
@@ -448,16 +423,22 @@ export default function LandingPage() {
           className="border-t border-[var(--ea-divider)] mx-auto max-w-7xl px-4 py-[var(--ea-section-y)] sm:px-6 space-y-8"
         >
           <div className="grid grid-cols-1 gap-[var(--space-8)] lg:grid-cols-12 items-start">
-            <div className="lg:col-span-4 space-y-4">
+            <motion.div
+              variants={variants(slideInLeft)}
+              initial={enabled ? "hidden" : false}
+              whileInView={enabled ? "visible" : undefined}
+              viewport={MOTION.viewport.standard}
+              className="lg:col-span-4 space-y-4"
+            >
               <p className="ea-eyebrow text-[var(--ea-primary-text)]">{t("landing.numbersEyebrow")}</p>
               <h2 className="font-heading text-[length:var(--text-title)] font-bold text-[var(--ea-ink)]">
-                Engineered as one verifiable system.
+                {t("landing.numbersHeadline")}
               </h2>
               <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed">
-                Every chart, forecast band, and settlement equation is backed by deterministic minor-unit arithmetic.
+                {t("landing.numbersBody")}
               </p>
               <BlockRenderer descriptor={blocksLinkBlock} />
-            </div>
+            </motion.div>
             <MotionList
               className="lg:col-span-8 grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-12"
               stagger={MOTION.stagger.cards}
@@ -511,6 +492,12 @@ export default function LandingPage() {
 
         {/* Customer Testimonial + FAQ Accordion */}
         <section className="mx-auto max-w-5xl px-4 pb-[var(--ea-section-y)] sm:px-6 space-y-8">
+          <motion.div
+            variants={variants(driftIn)}
+            initial={enabled ? "hidden" : false}
+            whileInView={enabled ? "visible" : undefined}
+            viewport={MOTION.viewport.standard}
+          >
           <Card tier="hero" tilt padding="none" className="p-8 sm:p-12">
             <blockquote className="relative space-y-6">
               <div className="flex items-center justify-between gap-2">
@@ -537,15 +524,22 @@ export default function LandingPage() {
               </footer>
             </blockquote>
           </Card>
+          </motion.div>
           <BlockRenderer descriptor={accordionBlock} />
         </section>
 
         {/* Smoked Obsidian & Champagne Final Security CTA Band */}
         <section id="security" className="ea-cv-section mx-auto max-w-7xl px-4 pb-[var(--ea-section-y)] sm:px-6">
-          <div className="dark relative overflow-hidden rounded-[var(--ea-radius-hero)] border border-white/12 bg-[#0B0C0E] text-[var(--ea-ink)] p-8 sm:p-14 shadow-[var(--ea-elev-4)]">
+          <motion.div
+            variants={variants(scaleIn)}
+            initial={enabled ? "hidden" : false}
+            whileInView={enabled ? "visible" : undefined}
+            viewport={MOTION.viewport.standard}
+            className="dark relative overflow-hidden rounded-[var(--ea-radius-hero)] border border-[var(--ea-border)] bg-[var(--ea-bg)] text-[var(--ea-ink)] p-8 sm:p-14 shadow-[var(--ea-elev-4)]"
+          >
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-64 w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(200,176,138,0.12)_0%,transparent_72%)]"
+              className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-64 w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(232,211,160,0.12)_0%,transparent_72%)]"
             />
             <span
               aria-hidden="true"
@@ -579,10 +573,13 @@ export default function LandingPage() {
               </div>
               <p className="text-xs text-[var(--ea-ink-muted)] pt-1">{t("landing.ctaSecurityNote")}</p>
             </div>
-            <div className="relative z-10 mt-10 pt-8 border-t border-white/10 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <MotionList
+              className="relative z-10 mt-10 pt-8 border-t border-[var(--ea-border)] grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              stagger={MOTION.stagger.cards}
+            >
               {SECURITY_BADGES.map((badge, idx) => (
                 <MotionListItem key={badge.name} index={idx} stagger={MOTION.stagger.cards}>
-                  <div className="flex items-start gap-2.5 rounded-[var(--ea-radius-md)] border border-white/10 bg-white/[0.03] px-3.5 py-3 h-full">
+                  <div className="flex items-start gap-2.5 rounded-[var(--ea-radius-md)] border border-[var(--ea-border)] bg-[var(--ea-surface)]/40 px-3.5 py-3 h-full">
                     <TrustSchematicMark kind={badge.kind} className="text-[var(--ea-primary-text)] mt-0.5 shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[var(--ea-ink)]">{badge.name}</p>
@@ -591,124 +588,12 @@ export default function LandingPage() {
                   </div>
                 </MotionListItem>
               ))}
-            </div>
-          </div>
+            </MotionList>
+          </motion.div>
         </section>
       </main>
 
-      {/* Grounded Editorial Footer */}
-      <footer className="ea-cv-section border-t border-[var(--ea-divider)] bg-[var(--ea-surface)] py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-10">
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-4 space-y-4">
-              <EasyAssetsLogo />
-              <p className="text-[length:var(--text-small)] text-[var(--ea-ink-secondary)] leading-relaxed max-w-sm">
-                {t("tagline")}
-              </p>
-              <form onSubmit={vm.handleDigestSubmit} className="space-y-2 max-w-sm">
-                <p className="ea-eyebrow text-[var(--ea-ink-muted)]">
-                  Release Notes &amp; Product Updates
-                </p>
-                {vm.digestSubscribed ? (
-                  <PeakCompletionBanner
-                    show={vm.digestSubscribed}
-                    title={`Subscribed ${vm.digestEmail}`}
-                    subtitle="Release notes & changelog dispatches active."
-                  />
-                ) : (
-                  <div className="flex gap-2 items-start">
-                    <div className="flex-1 min-w-0">
-                      <Input
-                        type="email"
-                        aria-label="Email for changelog updates"
-                        value={vm.digestEmail}
-                        onChange={(e) => {
-                          vm.setDigestEmail(e.target.value);
-                          if (vm.digestError) vm.setDigestError(undefined);
-                        }}
-                        error={vm.digestError}
-                        placeholder="you@domain.com"
-                        className="h-10 text-xs"
-                      />
-                    </div>
-                    <Button type="submit" size="sm" variant="secondary" className="h-10 shrink-0">
-                      Subscribe
-                    </Button>
-                  </div>
-                )}
-              </form>
-            </div>
-            <div className="lg:col-span-8 grid grid-cols-2 gap-6 sm:grid-cols-4">
-              {[
-                {
-                  heading: "Platform",
-                  links: [
-                    { label: "Dashboard", href: "/dashboard" },
-                    { label: "Transactions", href: "/transactions" },
-                    { label: "My Month", href: "/my-month" },
-                    { label: "Budgets", href: "/budget" },
-                  ],
-                },
-                {
-                  heading: "Planning",
-                  links: [
-                    { label: "What-If Forecast", href: "/forecast" },
-                    { label: "FIRE Planner", href: "/fire" },
-                    { label: "Net Worth", href: "/networth" },
-                    { label: "Debt Payoff", href: "/debts" },
-                  ],
-                },
-                {
-                  heading: "Collaboration",
-                  links: [
-                    { label: "Bill Splitter", href: "/bill-split" },
-                    { label: "Trip Budgets", href: "/tours" },
-                    { label: "Household", href: "/household" },
-                    { label: "AI Coach", href: "/chat" },
-                  ],
-                },
-                {
-                  heading: "Security & Craft",
-                  links: [
-                    { label: "Settings & 2FA", href: "/settings" },
-                    { label: "Motion Lab", href: "/motion-lab" },
-                    { label: "Block Catalogue", href: "/blocks" },
-                    { label: "Create Vault", href: "/register" },
-                  ],
-                },
-              ].map((col) => (
-                <div key={col.heading} className="space-y-2.5">
-                  <p className="ea-eyebrow text-[var(--ea-ink)]">{col.heading}</p>
-                  <ul className="space-y-2 text-[length:var(--text-small)] text-[var(--ea-ink-secondary)]">
-                    {col.links.map((link) => (
-                      <li key={link.href}>
-                        <Link
-                          href={link.href}
-                          className="ea-focus-outline hover:text-[var(--ea-primary-text)] transition-colors"
-                        >
-                          {link.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--ea-divider)] pt-6 text-xs text-[var(--ea-ink-muted)]">
-            <span>{t("landing.footerCopy")}</span>
-            <a
-              href="/api/health"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--ea-border)] bg-[var(--ea-bg)] px-3 py-1 text-[11px] font-medium hover:border-[var(--ea-border-interactive)] transition-colors"
-            >
-              <span className="inline-flex h-2 w-2 rounded-full bg-accent-emerald" aria-hidden="true" />
-              <span>{t("landing.footerStatus")}</span>
-            </a>
-          </div>
-        </div>
-      </footer>
+      <LandingFooter vm={vm} />
     </div>
   );
 }

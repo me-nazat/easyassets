@@ -135,7 +135,7 @@ export default function BankImportPage() {
             }}
             frequencyActionId="action:bank-import"
             disabled={!user || importing}
-            className="inline-flex h-11 items-center gap-2 rounded-[var(--radius-control)] bg-primary px-5 text-sm font-semibold text-white shadow-[var(--ea-elev-2)] hover:opacity-95 disabled:opacity-50"
+            className="ea-btn-primary inline-flex h-11 items-center gap-2 px-5 text-sm disabled:opacity-50"
           >
             <MaterialIcon name="upload_file" size={20} />
             {importing ? "Reconciling..." : "Import & Reconcile Rows"}

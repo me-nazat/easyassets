@@ -6,13 +6,11 @@ import type { BlockDescriptor } from "@/blocks";
 import { useApp } from "@/contexts/AppContext";
 import { useHydrated } from "@/lib/motion";
 import { useTactileProps } from "@/components/ui/motion-primitives";
-import { useParallax } from "@/components/motion/useParallax";
 
 export function useLandingPage({
-  proofStripRef,
   headerRef,
 }: {
-  proofStripRef: RefObject<HTMLElement | null>;
+  proofStripRef?: RefObject<HTMLElement | null>;
   headerRef: RefObject<HTMLElement | null>;
 }) {
   const { user, theme, toggleTheme, locale, setLocale, t } = useApp();
@@ -21,13 +19,7 @@ export function useLandingPage({
   const iconMotion = useTactileProps("iconButton");
 
   const { scrollYProgress } = useScroll();
-  const auroraY = useTransform(scrollYProgress, [0, 1], [0, -72]);
-
-  const { progress: proofProgress, y: stripSlowY } = useParallax({
-    targetRef: proofStripRef,
-    range: [12, -20],
-  });
-  const stripFastY = useTransform(proofProgress, [0, 1], [22, -56]);
+  const auroraY = useTransform(scrollYProgress, [0, 1], [0, -64]);
 
   const [digestEmail, setDigestEmail] = useState("");
   const [digestSubscribed, setDigestSubscribed] = useState(false);
@@ -50,29 +42,33 @@ export function useLandingPage({
     e.preventDefault();
     const cleaned = digestEmail.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
-      setDigestError("Enter a valid email address");
+      setDigestError(t("landing.footerInvalidEmail"));
       return;
     }
     setDigestError(undefined);
     setDigestSubscribed(true);
     void import("@/components/ui/Toast").then((m) =>
-      m.toast.success("Subscribed to EasyAssets release notes")
+      m.toast.success(t("landing.footerSubscribedToast"))
     );
   }
+
+  const navItems = useMemo(
+    () => [
+      { id: "story", label: t("landing.storyEyebrow"), href: "#story" },
+      { id: "features", label: t("landing.navCapabilities"), href: "#features" },
+      { id: "how", label: t("landing.navNumbers"), href: "#how-it-works" },
+      { id: "pricing", label: t("landing.navPricing"), href: "#pricing" },
+      { id: "numbers", label: t("landing.navScale"), href: "#numbers" },
+    ],
+    [t]
+  );
 
   const descriptors = useMemo<BlockDescriptor[]>(() => {
     return [
       {
         id: "navigation-menu",
         analyticsId: "landing-nav",
-        props: {
-          items: [
-            { id: "features", label: "Capabilities", href: "#features" },
-            { id: "how", label: "Architecture", href: "#how-it-works" },
-            { id: "pricing", label: "Pricing", href: "#pricing" },
-            { id: "numbers", label: "Scale", href: "#numbers" },
-          ],
-        },
+        props: { items: navItems },
       },
       {
         id: "button",
@@ -96,14 +92,14 @@ export function useLandingPage({
         id: "link",
         analyticsId: "landing-blocks-link",
         props: {
-          label: "Explore 41 interactive UI blocks",
+          label: t("landing.blocksLinkLabel"),
           href: "/blocks",
-          description: "Inspect live props playground and TSX snippets.",
+          description: t("landing.blocksLinkDescription"),
           variant: "card",
         },
       },
     ];
-  }, [t, user]);
+  }, [navItems, t, user]);
 
   return {
     user,
@@ -115,13 +111,12 @@ export function useLandingPage({
     chipMotion,
     iconMotion,
     auroraY,
-    stripSlowY,
-    stripFastY,
     digestEmail,
     setDigestEmail,
     digestSubscribed,
     digestError,
     setDigestError,
+    navItems,
     descriptors,
     handleDigestSubmit,
   };

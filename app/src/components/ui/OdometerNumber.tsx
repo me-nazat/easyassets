@@ -11,7 +11,7 @@ function OdometerDigitColumn({ digit, enabled }: { digit: number; enabled: boole
     <span
       data-odometer-digit={digit}
       aria-hidden="true"
-      className="relative inline-block h-[1.2em] w-[0.62em] overflow-hidden align-bottom tabular-nums"
+      className="relative inline-block h-[1.2em] w-[0.62em] overflow-hidden align-bottom tabular-nums ea-numeric"
     >
       <span
         style={{ transform: `translate3d(0, ${-digit * 10}%, 0)` }}
@@ -54,7 +54,7 @@ export function OdometerNumber({
   return (
     <span
       aria-label={formattedText}
-      className={cn("inline-flex items-baseline whitespace-nowrap tabular-nums", className)}
+      className={cn("ea-numeric inline-flex items-baseline whitespace-nowrap tabular-nums", className)}
     >
       <span className="sr-only">{formattedText}</span>
       {parts.sign ? <span aria-hidden="true">{parts.sign}</span> : null}

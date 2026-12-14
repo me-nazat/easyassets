@@ -238,7 +238,8 @@ export function Table<T>({
                         : selected
                           ? "bg-[var(--ea-gold-soft)] hover:bg-[var(--ea-gold-soft)]"
                           : "even:bg-[var(--ea-surface-2)]/35 hover:bg-[var(--ea-gold-soft)]/55 active:bg-[var(--ea-gold-soft)]",
-                      !rowDisabled && "focus-within:bg-[var(--ea-surface-hover)]/50 ea-focus-outline",
+                      !rowDisabled &&
+                        "focus-within:bg-[var(--ea-surface-hover)]/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-focus)] focus-visible:bg-[var(--ea-gold-soft)]/50",
                       onRowClick && !rowDisabled && "cursor-pointer"
                     )}
                   >
@@ -261,7 +262,7 @@ export function Table<T>({
                             <span
                               aria-hidden="true"
                               className={cn(
-                                "pointer-events-none absolute inset-0 border-y border-primary/85 ea-row-flash-bar",
+                                "pointer-events-none absolute inset-0 border-y border-[var(--ea-gold)] ea-row-flash-bar",
                                 isFirstCol && "border-l rounded-l-[var(--radius-control)]",
                                 isLastCol && "border-r rounded-r-[var(--radius-control)]"
                               )}
@@ -271,7 +272,7 @@ export function Table<T>({
                             <span
                               aria-hidden="true"
                               className={cn(
-                                "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[linear-gradient(180deg,var(--ea-gold-bright),var(--color-primary))] transition-opacity duration-[var(--duration-hover)]",
+                                "pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[var(--ea-gold)] transition-opacity duration-[var(--duration-hover)]",
                                 selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                               )}
                             />

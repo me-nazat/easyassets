@@ -20,16 +20,16 @@ export function renderReportCharts2xPng(
   if (!ctx) return null;
 
   const isDark = options.dark ?? false;
-  const bgSolid = isDark ? "#0B1221" : "#FFFFFF";
-  const cardBg = isDark ? "#111A2E" : "#F8FAFC";
-  const borderCol = isDark ? "rgba(255, 255, 255, 0.12)" : "#D8E0EC";
-  const gridCol = isDark ? "rgba(255, 255, 255, 0.08)" : "#E2E8F0";
-  const ink = isDark ? "#F8FAFC" : "#0F172A";
-  const inkSec = isDark ? "#CBD5E1" : "#334155";
-  const inkMuted = isDark ? "#94A3B8" : "#64748B";
-  const primary = isDark ? "#3B82F6" : "#136DEC";
-  const emerald = "#10B981";
-  const rose = "#FF2A5F";
+  const bgSolid = isDark ? "#0E0C09" : "#FBF8F1";
+  const cardBg = isDark ? "#16130E" : "#FFFEFA";
+  const borderCol = isDark ? "rgba(232, 211, 160, 0.16)" : "rgba(120, 95, 40, 0.16)";
+  const gridCol = isDark ? "rgba(232, 211, 160, 0.10)" : "rgba(120, 95, 40, 0.10)";
+  const ink = isDark ? "#F3EEE2" : "#1C1A15";
+  const inkSec = isDark ? "#D8D0C0" : "#454036";
+  const inkMuted = isDark ? "#A39A88" : "#6B6457";
+  const primary = isDark ? "#D9B56A" : "#7A5A18";
+  const emerald = isDark ? "#8FC7AB" : "#2E6B4F";
+  const rose = isDark ? "#E0A18C" : "#8A4B2A";
   const palette = CHART_SERIES_VARS.map((v) => readCssToken(v.slice(4, -1)) || primary);
 
   // Solid opaque background fill (never transparent)
@@ -38,7 +38,7 @@ export function renderReportCharts2xPng(
 
   // Header metadata ribbon
   ctx.fillStyle = ink;
-  ctx.font = '700 28px "Outfit", "Geist", "Noto Sans Bengali", sans-serif';
+  ctx.font = '700 28px "Geist", "Noto Sans Bengali", sans-serif';
   ctx.fillText("EasyAssets Visual Summary", 48, 52);
   ctx.fillStyle = inkMuted;
   ctx.font = '500 18px "Geist", "Noto Sans Bengali", sans-serif';
@@ -62,7 +62,7 @@ export function renderReportCharts2xPng(
   ctx.stroke();
 
   ctx.fillStyle = ink;
-  ctx.font = '700 22px "Outfit", "Geist", "Noto Sans Bengali", sans-serif';
+  ctx.font = '700 22px "Geist", "Noto Sans Bengali", sans-serif';
   ctx.fillText(
     report.budgets.length > 0 ? "Cash-Flow & Budget Waterfall" : "Cash Flow Snapshot",
     leftX + 28,
@@ -197,7 +197,7 @@ export function renderReportCharts2xPng(
   ctx.stroke();
 
   ctx.fillStyle = ink;
-  ctx.font = '700 22px "Outfit", "Geist", "Noto Sans Bengali", sans-serif';
+  ctx.font = '700 22px "Geist", "Noto Sans Bengali", sans-serif';
   ctx.fillText("Category Allocation Donut", rightX + 28, cardY + 42);
   ctx.fillStyle = inkMuted;
   ctx.font = '500 15px "Geist", "Noto Sans Bengali", sans-serif';
@@ -252,7 +252,7 @@ export function renderReportCharts2xPng(
     ctx.font = '600 14px "Geist", sans-serif';
     ctx.fillText("TOTAL", cx, cy - 10);
     ctx.fillStyle = ink;
-    ctx.font = '700 24px "Outfit", "Geist", "Noto Sans Bengali", sans-serif';
+    ctx.font = '700 24px "Geist", "Noto Sans Bengali", sans-serif';
     ctx.fillText(formatChartCurrencyTick(totalSliceAmt, report.currency, { fixedDecimals: 1 }), cx, cy + 20);
     ctx.textAlign = "left";
   } else {

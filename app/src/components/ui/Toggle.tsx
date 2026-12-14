@@ -72,7 +72,7 @@ export function Toggle({
           "ea-focus-outline ea-hit-expand group relative inline-flex h-7 w-12 shrink-0 items-center rounded-[var(--radius-pill)] border transition-[background-color,border-color,box-shadow] duration-[var(--duration-hover)] cursor-pointer px-1",
           "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
           checked
-            ? "bg-[#1A1C20] border-[#141517] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_2px_8px_rgba(17,18,20,0.20)] dark:bg-[#F5F2EB] dark:border-white/60 dark:shadow-[inset_0_1px_0_#ffffff,0_2px_10px_rgba(0,0,0,0.45)]"
+            ? "bg-[var(--ea-ink)] border-[var(--ea-ink)] shadow-[inset_0_1px_0_rgba(255,254,250,0.14),var(--ea-shadow-thumb)] dark:shadow-[inset_0_1px_0_rgba(232,211,160,0.16),var(--ea-shadow-thumb)]"
             : "bg-[var(--ea-surface-sunken)] border-[var(--ea-border-strong)] hover:border-[var(--ea-border-interactive)]"
         )}
       >
@@ -96,10 +96,10 @@ export function Toggle({
               : INSTANT_TRANSITION
           }
           className={cn(
-            "relative inline-flex h-5 w-5 items-center justify-center rounded-full border shadow-[0_2px_6px_rgba(17,18,20,0.28),inset_0_1px_0_rgba(255,255,255,0.85)]",
+            "relative inline-flex h-5 w-5 items-center justify-center rounded-full border shadow-[var(--ea-shadow-thumb)]",
             checked
-              ? "bg-[#FAF8F4] border-black/15 dark:bg-[#111214] dark:border-black/25 dark:shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
-              : "bg-[#FFFDF8] border-[var(--ea-border-strong)] dark:bg-[#D5D8DF] dark:border-white/25"
+              ? "bg-[var(--ea-surface)] border-[var(--ea-border)] shadow-[var(--ea-shadow-thumb),inset_0_1px_0_rgba(255,254,250,0.7)] dark:bg-[var(--ea-surface-3)] dark:border-[var(--ea-border-strong)]"
+              : "bg-[var(--ea-surface-3)] border-[var(--ea-border-strong)]"
           )}
         >
           {loading ? (

@@ -272,7 +272,7 @@ function BeforeAfterComparison({
       afterNode = (
         <AnticipationButton
           onAction={() => setLocalTick((c) => c + 1)}
-          className="w-full rounded-[var(--radius-control)] bg-primary px-3 py-2 text-xs font-semibold text-white"
+          className="ea-btn-primary w-full px-3 py-2 text-xs"
         >
           85 ms Wind-up Submit (Tap Again Cancels)
         </AnticipationButton>
@@ -312,7 +312,7 @@ function BeforeAfterComparison({
               transform: cycle % 2 === 1 ? "translateX(110px)" : "translateX(0px)",
               transition: active ? "transform 280ms linear" : "none",
             }}
-            className="rounded bg-[var(--ea-ink-muted)] px-2 py-0.5 text-[10px] font-bold text-white"
+            className="rounded bg-[var(--ea-surface-3)] border border-[var(--ea-border)] px-2 py-0.5 text-[10px] font-bold text-[var(--ea-ink)]"
           >
             Linear snap
           </div>
@@ -325,7 +325,7 @@ function BeforeAfterComparison({
             initial={false}
             animate={{ x: cycle % 2 === 1 ? 110 : 0 }}
             transition={active ? { duration: 0.28, ease: EA_EASE } : INSTANT_TRANSITION}
-            className="rounded bg-primary px-2 py-0.5 text-[10px] font-bold text-white"
+            className="rounded bg-[var(--ea-gold)] px-2 py-0.5 text-[10px] font-bold text-[var(--ea-accent-ink)]"
           >
             EA_EASE settle
           </motion.div>
@@ -366,7 +366,7 @@ function BeforeAfterComparison({
                 className={cn(
                   "rounded-[var(--radius-control)] px-2.5 py-1 text-[11px] font-semibold border",
                   afterGroup === g
-                    ? "border-primary bg-primary text-white"
+                    ? "border-[var(--ea-gold)] bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]"
                     : "border-[var(--ea-border)] text-[var(--ea-ink-secondary)]"
                 )}
               >
@@ -413,7 +413,7 @@ function BeforeAfterComparison({
             initial={{ x: 0, y: 12 }}
             animate={{ x: 130, y: 12 }}
             transition={active ? { duration: 0.28 } : INSTANT_TRANSITION}
-            className="inline-block rounded-full bg-[var(--ea-ink-muted)] px-2 py-0.5 text-[10px] font-bold text-white"
+            className="inline-block rounded-full bg-[var(--ea-surface-3)] border border-[var(--ea-border)] px-2 py-0.5 text-[10px] font-bold text-[var(--ea-ink)]"
           >
             Straight
           </motion.span>
@@ -422,7 +422,7 @@ function BeforeAfterComparison({
       afterNode = (
         <div className="relative h-14 rounded-[var(--radius-control)] border border-primary/30 bg-primary/5 p-2">
           <ArcedMotion key={`aa-${cycle}`} from={{ x: 0, y: 16 }} to={{ x: 130, y: 6 }} arcHeight={26}>
-            <span className="inline-block rounded-full bg-accent-emerald px-2 py-0.5 text-[10px] font-bold text-white">
+            <span className="inline-block rounded-full bg-accent-emerald px-2 py-0.5 text-[10px] font-bold text-[var(--ea-positive-ink)]">
               +৳500 Arc
             </span>
           </ArcedMotion>
@@ -695,7 +695,7 @@ function MotionLabContent() {
                 className={cn(
                   "min-h-[44px] rounded-[var(--radius-control)] border px-3.5 text-xs font-semibold transition-colors cursor-pointer",
                   reducedOverride
-                    ? "border-primary bg-primary text-white"
+                    ? "border-[var(--ea-gold)] bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]"
                     : "border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink)]"
                 )}
               >
@@ -708,7 +708,7 @@ function MotionLabContent() {
                 className={cn(
                   "min-h-[44px] rounded-[var(--radius-control)] border px-3.5 text-xs font-semibold transition-colors cursor-pointer",
                   coarseOverride
-                    ? "border-primary bg-primary text-white"
+                    ? "border-[var(--ea-gold)] bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]"
                     : "border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink)]"
                 )}
               >
@@ -725,7 +725,7 @@ function MotionLabContent() {
                 className={cn(
                   "min-h-[44px] rounded-[var(--radius-control)] border px-3.5 text-xs font-semibold transition-colors cursor-pointer",
                   highFreqOverride
-                    ? "border-primary bg-primary text-white"
+                    ? "border-[var(--ea-gold)] bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]"
                     : "border-[var(--ea-border)] bg-[var(--ea-surface-2)] text-[var(--ea-ink)]"
                 )}
               >

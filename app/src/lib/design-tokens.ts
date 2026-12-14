@@ -1,42 +1,36 @@
 /**
  * EasyAssets Semantic Design Tokens & Perceptual Categorical Palette.
- * Tuned for White Gold (Light) and Restrained Obsidian & Champagne (Dark).
+ * Tuned for White Gold (Light) and Warm Espresso & Champagne (Dark).
  * All 10 categorical data tokens are curated in OKLCH, stay inside sRGB gamut,
- * and maintain >= 3:1 contrast against both light (#FFFBF0 / #F0E4C8)
- * and dark (#121417 / #181B20) card surfaces.
+ * and keep finance colours muted (sage / terracotta / ochre), never neon.
  */
 
 export const THEME_COLORS = {
-  dark: "#0B0C0E",
-  darkSunken: "#0E1013",
-  darkSurface: "#121417",
-  darkRaised: "#181B20",
-  darkElevated: "#20242B",
-  light: "#F6EEDC",
-  primary: "#7C520D",
-  obsidian: "#141517",
-  obsidianTop: "#1E2024",
-  ivory: "#FAF8F4",
-  alabaster: "#F5F2EB",
-  alabasterInk: "#111214",
-  champagne: "#C8B08A",
-  gold: "#C8B08A",
-  emerald: "#2EB88A",
-  emeraldLight: "#0E9F72",
-  amber: "#D4AE6A",
-  rose: "#D92654",
+  dark: "#0E0C09",
+  darkSunken: "#0B0907",
+  darkSurface: "#16130E",
+  darkRaised: "#1E1A13",
+  darkElevated: "#241F16",
+  light: "#FBF8F1",
+  primary: "#6F4E12",
+  espresso: "#14110C",
+  gold: "#C29B4B",
+  champagne: "#D9B56A",
+  emerald: "#2E6B4F",
+  emeraldLight: "#2E6B4F",
+  amber: "#7A4A00",
+  rose: "#8A4B2A",
 } as const;
 
 export const CTA_TOKENS = {
   light: {
-    bgTop: "#1E2024",
-    bgBottom: "#141517",
-    ink: "#FAF8F4",
-    topHighlight: "rgba(255, 255, 255, 0.12)",
+    gradient: "linear-gradient(135deg, #F1DFAE, #D4AF61 45%, #B38A3A 70%, #E9CF8C)",
+    ink: "#1C1A15",
+    topHighlight: "rgba(255, 255, 255, 0.62)",
   },
   dark: {
-    bg: "#F5F2EB",
-    ink: "#111214",
+    gradient: "linear-gradient(135deg, #F1DFAE, #D4AF61 45%, #B38A3A 70%, #E9CF8C)",
+    ink: "#14110C",
   },
 } as const;
 
@@ -62,30 +56,30 @@ export const CHART_SERIES_VARS = [
 ] as const;
 
 export const CHART_SERIES_OKLCH = [
-  "oklch(0.54 0.14 76)",
-  "oklch(0.51 0.13 218)",
-  "oklch(0.51 0.14 162)",
-  "oklch(0.50 0.16 254)",
-  "oklch(0.52 0.13 122)",
-  "oklch(0.53 0.15 48)",
-  "oklch(0.51 0.19 14)",
-  "oklch(0.51 0.18 318)",
-  "oklch(0.50 0.17 282)",
-  "oklch(0.52 0.11 190)",
+  "oklch(0.56 0.11 78)",
+  "oklch(0.54 0.08 210)",
+  "oklch(0.55 0.10 155)",
+  "oklch(0.54 0.09 250)",
+  "oklch(0.57 0.10 120)",
+  "oklch(0.56 0.12 48)",
+  "oklch(0.54 0.13 18)",
+  "oklch(0.54 0.10 330)",
+  "oklch(0.53 0.09 290)",
+  "oklch(0.56 0.08 190)",
 ] as const;
 
 /** Print-safe sRGB equivalents matching CHART_SERIES_OKLCH for server PDF vector rendering. */
 export const CHART_SERIES_PRINT_RGB: ReadonlyArray<readonly [number, number, number]> = [
-  [168, 114, 18],   // Chart 1: Burnished Gold
-  [44, 134, 178],   // Chart 2: Imperial Cerulean
-  [16, 152, 110],   // Chart 3: Sovereign Jade
-  [48, 108, 212],   // Chart 4: Royal Cobalt
-  [104, 154, 42],   // Chart 5: Olive Leaf
-  [208, 106, 40],   // Chart 6: Copper Amber
-  [212, 46, 88],    // Chart 7: Velvet Crimson
-  [168, 66, 178],   // Chart 8: Orchid Plum
-  [112, 88, 212],   // Chart 9: Deep Indigo
-  [24, 148, 144],   // Chart 10: Byzantine Teal
+  [166, 130, 61],   // Chart 1: Burnished Ochre
+  [86, 124, 140],   // Chart 2: Muted Steel
+  [84, 134, 104],   // Chart 3: Sage
+  [101, 111, 146],  // Chart 4: Dusty Indigo
+  [112, 128, 66],   // Chart 5: Olive Leaf
+  [166, 106, 63],   // Chart 6: Terracotta
+  [162, 88, 76],    // Chart 7: Clay
+  [137, 99, 124],   // Chart 8: Muted Mauve
+  [117, 98, 137],   // Chart 9: Dusty Plum
+  [73, 133, 130],   // Chart 10: Seafoam
 ];
 
 /**

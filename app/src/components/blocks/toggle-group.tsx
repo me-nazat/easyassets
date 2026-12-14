@@ -80,7 +80,7 @@ export function ToggleGroupBlock({
               className={cn(
                 "ea-focus-outline inline-flex items-center gap-1.5 rounded-[var(--ea-radius-sm)] px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 isSelected
-                  ? "bg-primary text-white shadow-[var(--shadow-soft)]"
+                  ? "bg-[var(--ea-gold)] text-[var(--ea-accent-ink)] shadow-[var(--shadow-soft)]"
                   : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)]"
               )}
             >
@@ -90,7 +90,7 @@ export function ToggleGroupBlock({
                   className={cn(
                     "rounded-full px-1.5 py-0.5 text-[length:var(--text-caption)]",
                     isSelected
-                      ? "bg-white/20 text-white"
+                      ? "bg-[var(--ea-accent-ink)]/14 text-[var(--ea-accent-ink)]"
                       : "bg-[var(--ea-surface-2)] text-[var(--ea-ink-muted)]"
                   )}
                 >

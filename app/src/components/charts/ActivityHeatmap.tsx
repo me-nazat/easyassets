@@ -1016,8 +1016,8 @@ export const ActivityHeatmap = memo(function ActivityHeatmap({
                       const textToneClass =
                         cell.level >= 4
                           ? series === "earning"
-                            ? "text-[#042319]"
-                            : "text-white"
+                            ? "text-[var(--ea-positive-ink)]"
+                            : "text-[var(--ea-negative-ink)]"
                           : "text-[var(--ea-ink)]";
                       const ariaVal =
                         cell.value === 0 ? zeroCurrencyLabel : formatCurrency(cell.value, currency);

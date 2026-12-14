@@ -17,6 +17,10 @@ export interface NavMenuItem {
 export interface NavigationMenuBlockProps {
   items?: ReadonlyArray<NavMenuItem>;
   className?: string;
+  /** Hash of the section currently in the reading band (marketing header). */
+  activeHref?: string;
+  /** Shared layoutId used to slide the active pill between anchors. */
+  layoutId?: string;
 }
 
 const DEFAULT_MENU: NavMenuItem[] = [
@@ -37,6 +41,8 @@ const DEFAULT_MENU: NavMenuItem[] = [
 export function NavigationMenuBlock({
   items = DEFAULT_MENU,
   className,
+  activeHref,
+  layoutId = "ea-landing-nav-pill",
 }: NavigationMenuBlockProps) {
   const { enabled } = useMotionSafe();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -57,13 +63,35 @@ export function NavigationMenuBlock({
     >
       {items.map((item) => {
         if (!item.children || item.children.length === 0) {
+          const isActive = Boolean(activeHref && activeHref === item.href);
           return (
             <Link
               key={item.id}
               href={item.href ?? "#"}
-              className="ea-focus-outline rounded-[var(--radius-pill)] px-3.5 py-1.5 text-sm font-medium text-[var(--ea-ink-secondary)] transition-colors duration-[var(--duration-hover)] hover:bg-[var(--ea-gold-soft)] hover:text-[var(--ea-ink)]"
+              aria-current={isActive ? "location" : undefined}
+              className={cn(
+                "ea-focus-outline relative rounded-[var(--radius-pill)] px-3.5 py-1.5 text-sm font-medium transition-colors duration-[var(--duration-hover)]",
+                isActive
+                  ? "text-[var(--ea-pill-active-ink)]"
+                  : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-gold-soft)] hover:text-[var(--ea-ink)]"
+              )}
             >
-              {item.label}
+              {isActive ? (
+                enabled ? (
+                  <motion.span
+                    aria-hidden="true"
+                    layoutId={layoutId}
+                    transition={SPRINGS.snappy}
+                    className="ea-pill-active absolute inset-0 -z-10 rounded-[var(--radius-pill)]"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="ea-pill-active absolute inset-0 -z-10 rounded-[var(--radius-pill)]"
+                  />
+                )
+              ) : null}
+              <span className="relative z-10">{item.label}</span>
             </Link>
           );
         }

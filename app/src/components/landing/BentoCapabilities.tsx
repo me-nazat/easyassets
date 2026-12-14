@@ -331,7 +331,7 @@ export function BentoCapabilities() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={MOTION.viewport.standard}
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
-              className="w-full rounded-[var(--radius-control)] border border-black/15 bg-[#16181D] text-[#FAF8F4] dark:border-white/15 dark:bg-[#F5F2EB] dark:text-[#111214] px-3 py-2 flex items-center justify-between gap-2 shadow-[var(--shadow-soft)]"
+              className="w-full rounded-[var(--radius-control)] border border-[var(--ea-border-strong)] bg-[var(--ea-surface-2)] text-[var(--ea-ink)] px-3 py-2 flex items-center justify-between gap-2 shadow-[var(--shadow-soft)]"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 <span className="h-1.5 w-1.5 rounded-full bg-accent-emerald shrink-0" aria-hidden="true" />
@@ -442,7 +442,7 @@ export function BentoCapabilities() {
                 step={5000}
                 value={fireSavings}
                 onChange={(e) => setFireSavings(Number(e.target.value))}
-                className="w-full accent-emerald-500 cursor-pointer"
+                className="w-full accent-[var(--ea-positive)] cursor-pointer"
               />
             </div>
           </div>
@@ -474,11 +474,10 @@ export function BentoCapabilities() {
                 d={fireArea}
                 fill="url(#ea-bento-fire-area)"
                 initial={enabled ? { opacity: 0 } : false}
-                animate={{ d: fireArea, opacity: fireReady ? 1 : 0 }}
+                animate={{ opacity: fireReady ? 1 : 0 }}
                 transition={
                   enabled
                     ? {
-                        d: { duration: 0.14, ease: CHART_EASE },
                         opacity: { duration: 0.5, delay: 0.35, ease: CHART_EASE },
                       }
                     : INSTANT_TRANSITION
@@ -492,14 +491,12 @@ export function BentoCapabilities() {
                 strokeLinecap="round"
                 initial={enabled ? { pathLength: 0, opacity: 0.25 } : false}
                 animate={{
-                  d: fireCurve,
                   pathLength: fireReady ? 1 : 0,
                   opacity: fireReady ? 1 : 0.25,
                 }}
                 transition={
                   enabled
                     ? {
-                        d: { duration: 0.14, ease: CHART_EASE },
                         pathLength: { duration: 0.95, ease: CHART_EASE },
                         opacity: { duration: 0.2, ease: CHART_EASE },
                       }
@@ -515,14 +512,12 @@ export function BentoCapabilities() {
                 strokeWidth="1.5"
                 initial={enabled ? { scale: 0, opacity: 0 } : false}
                 animate={{
-                  cy: fireEndY,
                   scale: fireReady ? 1 : 0,
                   opacity: fireReady ? 1 : 0,
                 }}
                 transition={
                   enabled
                     ? {
-                        cy: { duration: 0.14, ease: CHART_EASE },
                         scale: { ...SPRINGS.bouncy, delay: fireEntered ? 0.72 : 0 },
                         opacity: { duration: 0.25, delay: fireEntered ? 0.72 : 0 },
                       }

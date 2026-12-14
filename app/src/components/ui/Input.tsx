@@ -47,6 +47,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     placeholder,
     onFocus,
     onBlur,
+    onChange,
     ...rest
   },
   ref
@@ -57,6 +58,9 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   const isNumeric = type === "number" || type === "date";
   const { enabled } = useMotionSafe();
   const [focused, setFocused] = useState(false);
+  const [uncontrolledHasValue, setUncontrolledHasValue] = useState(() =>
+    typeof defaultValue === "string" ? defaultValue.length > 0 : typeof defaultValue === "number"
+  );
   const [isShaking, setIsShaking] = useState(false);
   const prevErrorRef = useRef<string | undefined>(undefined);
 
@@ -80,18 +84,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         : typeof value === "number"
       : undefined;
   const hasValue =
-    hasControlledValue !== undefined
-      ? hasControlledValue
-      : typeof defaultValue === "string"
-        ? defaultValue.length > 0
-        : typeof defaultValue === "number";
+    hasControlledValue !== undefined ? hasControlledValue : uncontrolledHasValue;
 
   const isDisabled = Boolean(disabled || loading);
   const showClear = !isDisabled && Boolean(onClear || clearable) && hasValue;
   const supportsFloating =
     Boolean(label) &&
     !compact &&
-    !leftAdornment &&
     type !== "date" &&
     type !== "time" &&
     type !== "datetime-local";
@@ -125,64 +124,74 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             ? "opacity-55 cursor-not-allowed bg-[var(--ea-surface-sunken)]"
             : "hover:border-[var(--ea-border-strong)] active:border-[var(--ea-border-interactive)]",
           error
-            ? "border-accent-rose focus-within:border-accent-rose focus-within:!shadow-[0_0_0_3px_rgba(217,38,84,0.22)]"
+            ? "border-accent-rose focus-within:border-accent-rose focus-within:!shadow-[0_0_0_3px_var(--ea-error-ring)]"
             : "border-[var(--ea-border)] focus-within:border-[var(--ea-border-interactive)]"
         )}
       >
-        {supportsFloating && label ? (
-          <label
-            htmlFor={inputId}
-            className={cn(
-              "pointer-events-none absolute left-3.5 origin-left transition-[top,transform,font-size,color] duration-[var(--duration-hover)] ease-[var(--ease-smooth-out)]",
-              isFloated
-                ? "top-2 translate-y-0 text-[11px] font-semibold leading-none tracking-wide"
-                : "top-1/2 -translate-y-1/2 text-sm font-medium",
-              error
-                ? "text-[var(--ea-rose-text)]"
-                : focused
-                  ? "text-[var(--ea-primary-text)]"
-                  : "text-[var(--ea-ink-muted)]"
-            )}
-          >
-            {label}
-            {rest.required ? <span className="ml-0.5 text-[var(--ea-rose-text)]">*</span> : null}
-          </label>
-        ) : null}
-
         {leftAdornment ? (
           <span className="shrink-0 flex items-center text-[var(--ea-ink-muted)] transition-colors duration-[var(--duration-hover)] group-focus-within:text-[var(--ea-primary-text)]">
             {leftAdornment}
           </span>
         ) : null}
 
-        <input
-          ref={ref}
-          id={inputId}
-          type={type}
-          disabled={isDisabled}
-          value={value}
-          defaultValue={defaultValue}
-          placeholder={placeholder}
-          onFocus={(e: FocusEvent<HTMLInputElement>) => {
-            setFocused(true);
-            onFocus?.(e);
-          }}
-          onBlur={(e: FocusEvent<HTMLInputElement>) => {
-            setFocused(false);
-            onBlur?.(e);
-          }}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={descId}
-          className={cn(
-            "w-full bg-transparent text-sm text-[var(--ea-ink)] placeholder:text-[var(--ea-ink-muted)]",
-            supportsFloating ? "pt-4 pb-1" : "py-2",
-            supportsFloating && !isFloated && "placeholder:opacity-0 focus:placeholder:opacity-100",
-            "focus:outline-none disabled:cursor-not-allowed",
-            isNumeric && "tabular-nums",
-            className
-          )}
-          {...rest}
-        />
+        <div className="relative flex-1 min-w-0 flex items-center">
+          {supportsFloating && label ? (
+            <label
+              htmlFor={inputId}
+              className={cn(
+                "pointer-events-none absolute left-0 origin-left truncate max-w-full transition-[top,transform,font-size,color] duration-[var(--duration-hover)] ease-[var(--ease-smooth-out)]",
+                isFloated
+                  ? "top-2 translate-y-0 text-[11px] font-semibold leading-none tracking-wide"
+                  : "top-1/2 -translate-y-1/2 text-sm font-medium",
+                error
+                  ? "text-[var(--ea-rose-text)]"
+                  : focused
+                    ? "text-[var(--ea-primary-text)]"
+                    : "text-[var(--ea-ink-muted)]"
+              )}
+            >
+              {label}
+              {rest.required ? <span className="ml-0.5 text-[var(--ea-rose-text)]">*</span> : null}
+            </label>
+          ) : null}
+
+          <input
+            ref={ref}
+            id={inputId}
+            type={type}
+            disabled={isDisabled}
+            value={value}
+            defaultValue={defaultValue}
+            placeholder={placeholder}
+            onFocus={(e: FocusEvent<HTMLInputElement>) => {
+              setFocused(true);
+              if (value === undefined) setUncontrolledHasValue(e.currentTarget.value.length > 0);
+              onFocus?.(e);
+            }}
+            onBlur={(e: FocusEvent<HTMLInputElement>) => {
+              setFocused(false);
+              if (value === undefined) setUncontrolledHasValue(e.currentTarget.value.length > 0);
+              onBlur?.(e);
+            }}
+            onChange={(e) => {
+              if (value === undefined) {
+                setUncontrolledHasValue(e.target.value.length > 0);
+              }
+              onChange?.(e);
+            }}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={descId}
+            className={cn(
+              "w-full bg-transparent text-sm text-[var(--ea-ink)] placeholder:text-[var(--ea-ink-muted)]",
+              supportsFloating ? "pt-4 pb-1" : "py-2",
+              supportsFloating && !isFloated && "placeholder:opacity-0 focus:placeholder:opacity-100",
+              "focus:outline-none disabled:cursor-not-allowed",
+              isNumeric && "tabular-nums",
+              className
+            )}
+            {...rest}
+          />
+        </div>
 
         {loading ? (
           <span

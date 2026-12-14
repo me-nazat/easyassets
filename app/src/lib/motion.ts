@@ -335,6 +335,29 @@ export const fadeUp: Variants = {
   },
 };
 
+/** Masked line reveal for editorial headings and hero statements. */
+export const maskReveal: Variants = {
+  hidden: { opacity: 0, y: 22, clipPath: "inset(0 0 100% 0)" },
+  visible: {
+    opacity: 1,
+    y: 0,
+    clipPath: "inset(0 0 -12% 0)",
+    transition: {
+      ...SPRINGS.smooth,
+      opacity: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+    },
+  },
+  exit: {
+    opacity: 0,
+    y: -8,
+    clipPath: "inset(0 0 100% 0)",
+    transition: {
+      duration: MOTION.durations.exitSmall,
+      ease: MOTION.easings.standard,
+    },
+  },
+};
+
 /** Downward spring entrance for top bars, headers, and dropped banners. */
 export const fadeDown: Variants = {
   hidden: { opacity: 0, y: -12 },
@@ -493,6 +516,8 @@ export const staggerContainer: Variants = {
     },
   },
 };
+
+export const stagger = staggerContainer;
 
 export const staggerFast: Variants = {
   hidden: { opacity: 0 },
@@ -772,7 +797,7 @@ export function fireMilestoneConfetti(originEl?: HTMLElement | null): void {
     ticks: 90,
     scalar: 0.88,
     disableForReducedMotion: true,
-    colors: ["#D4A43C", "#F6DF9A", "#0E9F72", "#966008", "#FAF6EE"],
+    colors: ["#E8D3A0", "#D4AF61", "#B38A3A", "#2E6B4F", "#F6E7C6"],
     origin,
   });
 }

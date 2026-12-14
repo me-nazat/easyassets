@@ -45,22 +45,47 @@ describe("EasyAssets Design Language & Token Discipline Audit", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("restricts Playfair (font-display) strictly to landing (/) and My Month month-word", () => {
+  it("reserves Playfair Display for page titles, hero figures and editorial quotes", () => {
     const allowedRel = new Set([
       "src/app/globals.css",
       "src/app/page.tsx",
       "src/app/(app)/my-month/page.tsx",
+      "src/app/login/page.tsx",
+      "src/app/register/page.tsx",
+      "src/components/ui/PageHeader.tsx",
+      "src/components/auth/AuthShell.tsx",
+      "src/components/landing/PinnedStory.tsx",
     ]);
     const offenders: string[] = [];
     for (const file of allSrcFiles) {
       const rel = path.relative(root, file);
       if (allowedRel.has(rel)) continue;
       const text = fs.readFileSync(file, "utf8");
-      if (/\bfont-display\b/.test(text)) {
+      if (/\b(font-display|ea-display|ea-figure|ea-editorial-serif)\b/.test(text)) {
         offenders.push(rel);
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("uses Geist for UI/headings and retires Outfit", () => {
+    const css = fs.readFileSync(path.join(srcRoot, "app/globals.css"), "utf8");
+    const layout = fs.readFileSync(path.join(srcRoot, "app/layout.tsx"), "utf8");
+    expect(css).toContain("--font-heading: var(--font-geist)");
+    expect(css).not.toContain("--font-outfit");
+    expect(layout).not.toContain("Outfit");
+    expect(css).toContain("--font-bengali: var(--font-bengali), \"Hind Siliguri\"");
+  });
+
+  it("routes every monetary figure through the ea-numeric tabular utility", () => {
+    for (const rel of [
+      "src/components/ui/Money.tsx",
+      "src/components/ui/AnimatedCounter.tsx",
+      "src/components/ui/OdometerNumber.tsx",
+    ]) {
+      const text = fs.readFileSync(path.join(root, rel), "utf8");
+      expect(text, rel).toContain("ea-numeric");
+    }
   });
 
   it("restricts .ea-grain noise texture strictly to shell body (layout.tsx) and CSS definition, with zero per-card .ea-noise", () => {

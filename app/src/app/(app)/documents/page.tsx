@@ -159,7 +159,7 @@ export default function DocumentsVaultPage() {
           }}
           className={
             aiSearchMode
-              ? "inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] bg-primary px-4 text-sm font-semibold text-white"
+              ? "inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--ea-gold)] px-4 text-sm font-semibold text-[var(--ea-accent-ink)]"
               : "inline-flex h-12 items-center gap-2 rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface)] px-4 text-sm font-semibold text-[var(--ea-ink)] hover:border-primary/40"
           }
         >

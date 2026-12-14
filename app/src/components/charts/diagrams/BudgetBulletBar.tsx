@@ -125,7 +125,7 @@ export function BudgetBulletBar({
               ease: MOTION.easings.standard,
             }}
             style={{ transform: `scaleX(${spentWidthPct / 100})`, transformOrigin: "left center" }}
-            className="pointer-events-none absolute inset-y-0.5 left-0 w-full rounded-r-[3px] bg-white/35"
+            className="pointer-events-none absolute inset-y-0.5 left-0 w-full rounded-r-[3px] bg-[var(--ea-gold-bright)]/35"
           />
         ) : null}
 

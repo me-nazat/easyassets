@@ -45,10 +45,10 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "active:bg-[var(--ea-surface-hover)]",
   ].join(" "),
   danger: [
-    "bg-[#BA173F] text-white border border-transparent",
-    "shadow-[inset_0_1px_0_rgba(255,255,255,0.28),var(--shadow-soft)]",
-    "hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.34),var(--ea-rose-glow)]",
-    "active:shadow-[inset_0_2px_4px_rgba(0,0,0,0.35)]",
+    "bg-[var(--ea-negative)] text-[var(--ea-surface)] border border-transparent",
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.24),var(--shadow-soft)]",
+    "hover:brightness-105 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.30),var(--ea-rose-glow)]",
+    "active:shadow-[inset_0_2px_4px_rgba(0,0,0,0.28)]",
   ].join(" "),
 };
 

@@ -99,7 +99,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   const useSpotlightGlow = spotlight && resolvedVariant !== "sunken" && !disabled && !loading;
 
   const tactileProps = useTactileProps(isInteractive ? "interactiveCard" : "staticCard", disabled || loading);
-  const tiltCtrl = useCursorTilt({ maxDeg: 3.5, disabled: !shouldTilt || !enabled });
+  const tiltCtrl = useCursorTilt({ maxDeg: 6, disabled: !shouldTilt || !enabled });
   const spotlightCtrl = useSpotlight({ disabled: !useSpotlightGlow });
 
   return (
@@ -162,11 +162,14 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
       {loading ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] bg-[var(--ea-surface)]/55 p-4 flex flex-col justify-between"
+          className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] bg-[var(--ea-surface)] p-5 flex flex-col justify-between gap-3"
         >
-          <div className="ea-skeleton h-3 w-28 rounded-[var(--ea-radius-sm)]" />
-          <div className="ea-skeleton h-7 w-40 rounded-[var(--ea-radius-sm)]" />
-          <div className="ea-skeleton h-3 w-full rounded-[var(--ea-radius-sm)]" />
+          <div className="flex items-center justify-between gap-3">
+            <div className="ea-skeleton h-3 w-24 rounded-[var(--ea-radius-sm)]" />
+            <div className="ea-skeleton h-5 w-12 rounded-[var(--radius-pill)]" />
+          </div>
+          <div className="ea-skeleton h-8 w-44 rounded-[var(--ea-radius-sm)]" />
+          <div className="ea-skeleton h-3 w-3/4 rounded-[var(--ea-radius-sm)]" />
         </div>
       ) : null}
       {children}

@@ -9,11 +9,11 @@ const TONE_MAP: Record<BadgeTone, string> = {
   primary:
     "bg-[var(--ea-champagne-soft)] text-[var(--ea-primary-text)] border-[var(--ea-champagne-border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.38)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
   ink:
-    "bg-[#16181D] text-[#FAF8F4] border-black/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] dark:bg-[#F5F2EB] dark:text-[#111214] dark:border-white/50 dark:shadow-[inset_0_1px_0_#ffffff]",
+    "bg-[var(--ea-ink)] text-[var(--ea-surface)] border-[var(--ea-border-strong)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,246,226,0.16)]",
   emerald:
     "bg-accent-emerald/12 text-[var(--ea-emerald-text)] border-accent-emerald/30",
   amber:
-    "bg-accent-amber/10 text-[var(--ea-amber-text)] border-accent-amber/28 dark:bg-[#D4AE6A]/10 dark:border-[#D4AE6A]/25",
+    "bg-accent-amber/10 text-[var(--ea-amber-text)] border-accent-amber/28",
   rose:
     "bg-accent-rose/12 text-[var(--ea-rose-text)] border-accent-rose/30",
 };

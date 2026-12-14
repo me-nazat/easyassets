@@ -120,7 +120,7 @@ export function ChartErrorState({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3.5 inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] bg-primary px-3.5 text-xs font-semibold text-white hover:brightness-110 focus-visible:outline-none focus-visible:shadow-[var(--ea-focus-ring)] cursor-pointer"
+          className="ea-btn-primary mt-3.5 inline-flex h-8 items-center gap-1.5 px-3.5 text-xs"
         >
           <MaterialIcon name="refresh" size={20} className="!text-[16px] !w-4 !h-4" />
           Retry
@@ -151,8 +151,8 @@ export function ChartSkeleton({
           className
         )}
       >
-        <div className="relative h-36 w-36 shrink-0 rounded-full border-[14px] border-[var(--ea-surface-2)] animate-pulse flex items-center justify-center">
-          <div className="h-8 w-16 rounded bg-[var(--ea-surface-2)]" />
+        <div className="relative h-36 w-36 shrink-0 rounded-full border-[14px] border-[var(--ea-surface-2)] ea-skeleton flex items-center justify-center">
+          <div className="h-8 w-16 rounded-[var(--ea-radius-sm)] ea-skeleton" />
         </div>
         <div className="w-full max-w-[200px] space-y-2.5">
           {[1, 2, 3, 4].map((row) => (
@@ -179,7 +179,7 @@ export function ChartSkeleton({
           className
         )}
       >
-        <div className="h-28 w-28 rounded-full border-[10px] border-b-transparent border-[var(--ea-surface-2)] animate-pulse" />
+        <div className="h-28 w-28 rounded-full border-[10px] border-b-transparent border-[var(--ea-surface-2)] ea-skeleton" />
         <div className="w-full space-y-2">
           {[1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-7 w-full rounded-[var(--radius-control)]" />
@@ -199,7 +199,7 @@ export function ChartSkeleton({
           className
         )}
       >
-        <svg viewBox="0 0 180 180" className="h-44 w-44 animate-pulse" aria-hidden="true">
+        <svg viewBox="0 0 180 180" className="h-44 w-44 opacity-75" aria-hidden="true">
           <polygon
             points="90,16 160,67 133,150 47,150 20,67"
             fill="none"

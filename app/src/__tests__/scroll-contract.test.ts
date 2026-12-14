@@ -73,6 +73,7 @@ describe("Liquid Scroll Architecture Contracts", () => {
   it("restricts frosted glass / backdrop-blur strictly to topbar, sidebar, command palette, popovers, and sticky headers", () => {
     const allowedBlurFiles = new Set([
       "src/app/page.tsx",
+      "src/components/landing/LandingHeader.tsx",
       "src/app/blocks/page.tsx",
       "src/app/motion-lab/page.tsx",
       "src/app/(app)/transactions/page.tsx",

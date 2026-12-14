@@ -107,10 +107,10 @@ export function RadioGroupBlock({
                 aria-hidden="true"
                 className={cn(
                   "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
-                  isChecked ? "border-primary bg-primary" : "border-[var(--ea-border-strong)]"
+                  isChecked ? "border-[var(--ea-gold)] bg-[var(--ea-gold)]" : "border-[var(--ea-border-strong)]"
                 )}
               >
-                {isChecked ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                {isChecked ? <span className="h-1.5 w-1.5 rounded-full bg-[var(--ea-accent-ink)]" /> : null}
               </span>
               <span className="min-w-0 flex-1 space-y-0.5">
                 <span className="flex flex-wrap items-center gap-2">

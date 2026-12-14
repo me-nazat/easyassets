@@ -19,6 +19,7 @@ export interface SegmentedControlProps<T extends string = string> {
   layoutId?: string;
   disabled?: boolean;
   loading?: boolean;
+  fullWidth?: boolean;
   className?: string;
 }
 
@@ -29,6 +30,7 @@ export function SegmentedControl<T extends string = string>({
   layoutId = "ea-segment-pill",
   disabled = false,
   loading = false,
+  fullWidth = false,
   className,
 }: SegmentedControlProps<T>) {
   const { enabled } = useMotionSafe();
@@ -58,6 +60,7 @@ export function SegmentedControl<T extends string = string>({
         aria-disabled={disabled || undefined}
         className={cn(
           "inline-flex min-h-10 max-w-full flex-wrap items-center rounded-[var(--radius-control)] border border-[var(--ea-border)] bg-[var(--ea-surface-sunken)] p-[3px] gap-0.5",
+          fullWidth && "w-full flex-nowrap",
           disabled && "opacity-55 pointer-events-none",
           className
         )}
@@ -77,7 +80,8 @@ export function SegmentedControl<T extends string = string>({
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
               onClick={() => onChange(opt.value)}
               className={cn(
-                "ea-focus-outline relative whitespace-nowrap inline-flex items-center justify-center rounded-[var(--ea-radius-sm)] px-2.5 sm:px-3 h-8 text-xs font-semibold cursor-pointer transition-colors duration-[var(--duration-hover)] shrink-0",
+                "ea-focus-outline relative whitespace-nowrap inline-flex items-center justify-center rounded-[var(--ea-radius-sm)] px-2.5 sm:px-3 h-8 text-xs font-semibold cursor-pointer transition-colors duration-[var(--duration-hover)]",
+                fullWidth ? "flex-1 min-w-0" : "shrink-0",
                 "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
                 selected
                   ? "text-[var(--ea-pill-active-ink)] font-semibold"
@@ -90,18 +94,18 @@ export function SegmentedControl<T extends string = string>({
                   animate={
                     enabled && stretchDelta > 0
                       ? {
-                          scaleX: [1, peakScaleX, 0.965, 1],
-                          scaleY: [1, 0.91, 1.03, 1],
-                        }
+                        scaleX: [1, peakScaleX, 0.965, 1],
+                        scaleY: [1, 0.91, 1.03, 1],
+                      }
                       : undefined
                   }
                   transition={
                     enabled
                       ? {
-                          layout: SPRINGS.snappy,
-                          scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
-                          scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
-                        }
+                        layout: SPRINGS.snappy,
+                        scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                        scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                      }
                       : INSTANT_TRANSITION
                   }
                   className={cn(

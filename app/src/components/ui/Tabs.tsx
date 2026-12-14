@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { LayoutGroup, motion } from "framer-motion";
 import { INSTANT_TRANSITION, MOTION, SPRINGS, useMotionSafe } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,35 @@ export function Tabs<T extends string = string>({
     items.findIndex((i) => i.id === value)
   );
   const prevIdxRef = useRef(activeIdx);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [stretchDelta, setStretchDelta] = useState(0);
+
+  function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    if (disabled || loading) return;
+    const enabledIndices = items
+      .map((item, idx) => (item.disabled ? -1 : idx))
+      .filter((idx) => idx !== -1);
+    if (enabledIndices.length === 0) return;
+
+    let nextIndex: number | undefined;
+    if (e.key === "ArrowRight") {
+      const pos = enabledIndices.indexOf(currentIndex);
+      nextIndex = enabledIndices[(pos + 1) % enabledIndices.length];
+    } else if (e.key === "ArrowLeft") {
+      const pos = enabledIndices.indexOf(currentIndex);
+      nextIndex = enabledIndices[(pos - 1 + enabledIndices.length) % enabledIndices.length];
+    } else if (e.key === "Home") {
+      nextIndex = enabledIndices[0];
+    } else if (e.key === "End") {
+      nextIndex = enabledIndices[enabledIndices.length - 1];
+    }
+
+    if (nextIndex !== undefined && items[nextIndex]) {
+      e.preventDefault();
+      onChange(items[nextIndex].id);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  }
 
   useEffect(() => {
     const delta = Math.abs(activeIdx - prevIdxRef.current);
@@ -64,19 +92,24 @@ export function Tabs<T extends string = string>({
           className
         )}
       >
-        {items.map((item) => {
+        {items.map((item, idx) => {
           const active = item.id === value;
           const itemDisabled = Boolean(disabled || loading || item.disabled);
           return (
             <motion.button
               key={item.id}
+              ref={(el) => {
+                tabRefs.current[idx] = el;
+              }}
               role="tab"
               type="button"
+              tabIndex={active ? 0 : -1}
               disabled={itemDisabled}
               aria-selected={active}
               whileTap={itemDisabled ? undefined : tapProps.whileTap}
               transition={enabled ? SPRINGS.snappy : INSTANT_TRANSITION}
               onClick={() => onChange(item.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
               className={cn(
                 "ea-focus-outline relative whitespace-nowrap inline-flex items-center gap-2 rounded-[var(--ea-radius-sm)] px-3.5 h-8 text-xs font-semibold cursor-pointer transition-colors duration-[var(--duration-hover)] shrink-0",
                 "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
@@ -91,22 +124,22 @@ export function Tabs<T extends string = string>({
                   animate={
                     enabled && stretchDelta > 0
                       ? {
-                          scaleX: [1, peakScaleX, 0.97, 1],
-                          scaleY: [1, 0.92, 1.03, 1],
-                        }
+                        scaleX: [1, peakScaleX, 0.97, 1],
+                        scaleY: [1, 0.92, 1.03, 1],
+                      }
                       : undefined
                   }
                   transition={
                     enabled
                       ? {
-                          layout: SPRINGS.snappy,
-                          scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
-                          scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
-                        }
+                        layout: SPRINGS.snappy,
+                        scaleX: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                        scaleY: { duration: MOTION.durations.small, ease: MOTION.easings.smoothOut },
+                      }
                       : INSTANT_TRANSITION
                   }
                   className={cn(
-                    "absolute inset-0 rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface)] dark:bg-[#232730] border border-[var(--ea-border-strong)] shadow-[var(--ea-elev-1)]",
+                    "absolute inset-0 rounded-[var(--ea-radius-sm)] bg-[var(--ea-surface-3)] border border-[var(--ea-border-strong)] shadow-[var(--ea-elev-1)]",
                     loading && "ea-skeleton"
                   )}
                 >

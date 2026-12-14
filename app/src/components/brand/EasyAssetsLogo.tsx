@@ -75,7 +75,7 @@ export function EasyAssetsLogo({
         {/* Subtle recessed champagne-gold vault hairline ring */}
         <path
           d="M21.5 10.5H42.5L53.5 21.5V42.5L42.5 53.5H21.5L10.5 42.5V21.5L21.5 10.5Z"
-          stroke="rgba(232, 193, 102, 0.22)"
+          stroke="var(--ea-gold-border)"
           strokeWidth="1"
           strokeLinejoin="round"
         />

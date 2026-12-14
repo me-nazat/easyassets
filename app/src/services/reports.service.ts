@@ -279,18 +279,19 @@ export async function generatePdfReport(
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
 
-  // Branded Header Banner
-  doc.setFillColor(10, 14, 27);
+  // Branded Header Banner (warm espresso + gold, print-safe)
+  doc.setFillColor(20, 17, 12);
   doc.rect(0, 0, pageWidth, 84, "F");
-  doc.setFillColor(19, 109, 236);
+  doc.setFillColor(194, 155, 75);
   doc.roundedRect(40, 22, 34, 34, 6, 6, "F");
-  doc.setTextColor(255, 255, 255);
+  doc.setTextColor(28, 26, 21);
   doc.setFontSize(15);
   doc.text("EA", 47, 44);
   doc.setFontSize(18);
+  doc.setTextColor(243, 238, 226);
   doc.text("EasyAssets Financial Report", 86, 39);
   doc.setFontSize(9.5);
-  doc.setTextColor(180, 195, 220);
+  doc.setTextColor(190, 178, 155);
   doc.text(
     `Topic: ${report.topic.toUpperCase()}  |  Period: ${report.startDate} to ${report.endDate}  |  Generated: ${report.generatedAt}  |  Currency: ${report.currency}`,
     86,
@@ -315,7 +316,7 @@ export async function generatePdfReport(
       ["Transactions Count", String(report.kpis.transactionCount), "Matching filter criteria"],
     ],
     styles: { fontSize: 9, cellPadding: 6 },
-    headStyles: { fillColor: [19, 109, 236] },
+    headStyles: { fillColor: [143, 107, 38], textColor: [255, 254, 250] },
   });
 
   const afterSummaryY = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 220;
@@ -329,8 +330,8 @@ export async function generatePdfReport(
   if (options.chartSnapshotPng?.startsWith("data:image/png;base64,")) {
     try {
       const imgHeight = Math.round((chartBoxW * 720) / 1600);
-      doc.setFillColor(246, 248, 251);
-      doc.setDrawColor(216, 224, 236);
+      doc.setFillColor(251, 248, 241);
+      doc.setDrawColor(232, 226, 214);
       doc.setLineWidth(0.75);
       doc.roundedRect(40, chartTopY, chartBoxW, imgHeight + 8, 8, 8, "FD");
       doc.addImage(options.chartSnapshotPng, "PNG", 44, chartTopY + 4, chartBoxW - 8, imgHeight);
@@ -343,14 +344,14 @@ export async function generatePdfReport(
 
   if (!embedded2xOk) {
     const chartBoxH = 168;
-    doc.setFillColor(246, 248, 251);
-    doc.setDrawColor(216, 224, 236);
+    doc.setFillColor(251, 248, 241);
+    doc.setDrawColor(232, 226, 214);
     doc.setLineWidth(0.75);
     doc.roundedRect(40, chartTopY, chartBoxW, chartBoxH, 8, 8, "FD");
 
     // Left sub-panel: Cash-Flow & Budget Waterfall Bridge
     doc.setFontSize(9.5);
-    doc.setTextColor(11, 18, 33);
+    doc.setTextColor(28, 26, 21);
     doc.text(
       report.budgets.length > 0 ? "Cash-Flow & Budget Waterfall" : "Cash Flow Snapshot",
       54,
@@ -385,7 +386,7 @@ export async function generatePdfReport(
       const barW = Math.min(24, stepW * 0.56);
 
       // Baseline 0 hairline
-      doc.setDrawColor(200, 210, 225);
+      doc.setDrawColor(220, 212, 198);
       doc.setLineWidth(0.7);
       doc.line(plotL, mapY(0), plotL + plotW, mapY(0));
 
@@ -399,16 +400,16 @@ export async function generatePdfReport(
 
         const rgb: readonly [number, number, number] =
           step.kind === "income"
-            ? [19, 109, 236]
+            ? [46, 107, 79]
             : step.kind === "net"
-              ? [16, 185, 129]
+              ? [143, 107, 38]
               : step.kind === "overspent"
-                ? [255, 42, 95]
-                : CHART_SERIES_PRINT_RGB[hashCategorySlot(step.label)] ?? [19, 109, 236];
+                ? [138, 75, 42]
+                : CHART_SERIES_PRINT_RGB[hashCategorySlot(step.label)] ?? [143, 107, 38];
 
         if (idx + 1 < steps.length) {
           const nextCx = plotL + (idx + 1) * stepW + stepW / 2;
-          doc.setDrawColor(160, 175, 195);
+          doc.setDrawColor(190, 180, 160);
           doc.setLineWidth(1.2);
           doc.line(bx + barW, y2, nextCx - barW / 2, y2);
         }
@@ -417,35 +418,35 @@ export async function generatePdfReport(
         doc.roundedRect(bx, yTop, barW, barH, 2, 2, "F");
 
         doc.setFontSize(6.5);
-        doc.setTextColor(86, 98, 117);
+        doc.setTextColor(107, 100, 87);
         doc.text(step.label.slice(0, 7), cx, chartTopY + chartBoxH - 12, { align: "center" });
       });
     } else {
       const flowMax = Math.max(1, report.kpis.totalIncome, report.kpis.totalExpense, Math.abs(report.kpis.netCashFlow));
       const barAreaW = chartBoxW / 2 - 110;
       const flowBars: Array<{ label: string; value: number; rgb: readonly [number, number, number] }> = [
-        { label: "Income", value: report.kpis.totalIncome, rgb: [16, 185, 129] },
-        { label: "Expense", value: report.kpis.totalExpense, rgb: [255, 42, 95] },
+        { label: "Income", value: report.kpis.totalIncome, rgb: [46, 107, 79] },
+        { label: "Expense", value: report.kpis.totalExpense, rgb: [138, 75, 42] },
         {
           label: "Net",
           value: Math.abs(report.kpis.netCashFlow),
-          rgb: report.kpis.netCashFlow >= 0 ? [19, 109, 236] : [255, 42, 95],
+          rgb: report.kpis.netCashFlow >= 0 ? [143, 107, 38] : [138, 75, 42],
         },
       ];
       flowBars.forEach((b, idx) => {
         const rowY = chartTopY + 38 + idx * 36;
         doc.setFontSize(8);
-        doc.setTextColor(86, 98, 117);
+        doc.setTextColor(107, 100, 87);
         doc.text(b.label, 54, rowY + 10);
 
-        doc.setFillColor(232, 238, 246);
+        doc.setFillColor(240, 235, 225);
         doc.roundedRect(102, rowY, barAreaW, 14, 3, 3, "F");
 
         const w = Math.max(2, (b.value / flowMax) * barAreaW);
         doc.setFillColor(b.rgb[0], b.rgb[1], b.rgb[2]);
         doc.roundedRect(102, rowY, w, 14, 3, 3, "F");
 
-        doc.setTextColor(11, 18, 33);
+        doc.setTextColor(28, 26, 21);
         doc.text(formatPdfMoney(b.value, report.currency, { compact: true }), 108 + barAreaW, rowY + 10);
       });
     }
@@ -453,7 +454,7 @@ export async function generatePdfReport(
     // Right sub-panel: Vector Category Allocation Donut (Top-5 + Other parity)
     const rightX = 40 + chartBoxW / 2 + 12;
     doc.setFontSize(9.5);
-    doc.setTextColor(11, 18, 33);
+    doc.setTextColor(28, 26, 21);
     doc.text("Category Allocation Donut", rightX, chartTopY + 18);
 
     const topCats = prepareCategoryDonutSeries(
@@ -475,8 +476,8 @@ export async function generatePdfReport(
       topCats.forEach((cat, idx) => {
         const rgb: readonly [number, number, number] =
           cat.category === "Other"
-            ? [120, 130, 145]
-            : CHART_SERIES_PRINT_RGB[hashCategorySlot(cat.category)] ?? [19, 109, 236];
+            ? [150, 140, 122]
+            : CHART_SERIES_PRINT_RGB[hashCategorySlot(cat.category)] ?? [143, 107, 38];
         const sweep = (cat.amount / stackTotal) * Math.PI * 2;
         const steps = Math.max(3, Math.ceil((sweep / (Math.PI * 2)) * 28));
         doc.setFillColor(rgb[0], rgb[1], rgb[2]);
@@ -499,22 +500,22 @@ export async function generatePdfReport(
         doc.setFillColor(rgb[0], rgb[1], rgb[2]);
         doc.circle(rightX + 104, legendY - 2.5, 3.2, "F");
         doc.setFontSize(7.8);
-        doc.setTextColor(11, 18, 33);
+        doc.setTextColor(28, 26, 21);
         doc.text(`${cat.category.slice(0, 14)} (${cat.share}%)`, rightX + 112, legendY);
       });
 
       // Punch solid center circle matching background panel
-      doc.setFillColor(246, 248, 251);
+      doc.setFillColor(251, 248, 241);
       doc.circle(dCx, dCy, innerR, "F");
       doc.setFontSize(6.5);
-      doc.setTextColor(100, 116, 139);
+      doc.setTextColor(120, 112, 98);
       doc.text("TOTAL", dCx, dCy - 2, { align: "center" });
       doc.setFontSize(7.2);
-      doc.setTextColor(11, 18, 33);
+      doc.setTextColor(28, 26, 21);
       doc.text(formatPdfMoney(stackTotal, report.currency, { compact: true }), dCx, dCy + 7, { align: "center" });
     } else {
       doc.setFontSize(8);
-      doc.setTextColor(120, 130, 145);
+      doc.setTextColor(120, 112, 98);
       doc.text("No category expenses recorded in selected range.", rightX, chartTopY + 46);
     }
 
@@ -532,7 +533,7 @@ export async function generatePdfReport(
         `${c.sharePct}%`,
       ]),
       styles: { fontSize: 8.5, cellPadding: 5 },
-      headStyles: { fillColor: [16, 185, 129] },
+      headStyles: { fillColor: [143, 107, 38], textColor: [255, 254, 250] },
     });
   }
 
@@ -554,7 +555,7 @@ export async function generatePdfReport(
           ])
         : [["—", "—", "—", "No transactions match the selected filters.", "—"]],
     styles: { fontSize: 8, cellPadding: 4.5 },
-    headStyles: { fillColor: [18, 24, 43] },
+    headStyles: { fillColor: [30, 26, 19], textColor: [255, 254, 250] },
     showHead: "everyPage",
   });
 
@@ -564,7 +565,7 @@ export async function generatePdfReport(
     doc.setPage(i);
     const pageH = doc.internal.pageSize.getHeight();
     doc.setFontSize(8);
-    doc.setTextColor(130);
+    doc.setTextColor(120, 112, 98);
     doc.text(
       `EasyAssets · Every asset. Every decision. One intelligent platform.   Page ${i} of ${pageCount}`,
       40,

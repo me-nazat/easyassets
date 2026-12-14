@@ -54,7 +54,7 @@ export function Slider({
             <div className="h-full w-full ea-skeleton" />
           ) : (
             <div
-              className="h-full bg-[image:var(--ea-foil-gradient)] transition-[width] duration-75"
+              className="h-full bg-[var(--ea-gold)] transition-[width] duration-75"
               style={{ width: `${pct}%` }}
             />
           )}

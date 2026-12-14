@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -49,6 +49,9 @@ export function Modal({
   shakeKey = 0,
 }: ModalProps) {
   const { enabled, variants } = useMotionSafe();
+  const modalId = useId();
+  const titleId = `${modalId}-title`;
+  const descId = `${modalId}-desc`;
   const panelRef = useRef<HTMLDivElement>(null);
   const dialogContainerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -153,7 +156,9 @@ export function Modal({
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={title ?? "Dialog"}
+          aria-labelledby={title ? titleId : undefined}
+          aria-label={title ? undefined : "Dialog"}
+          aria-describedby={description ? descId : undefined}
         >
           <motion.div
             initial={enabled ? { opacity: 0 } : false}
@@ -206,10 +211,10 @@ export function Modal({
                 <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--ea-divider)]">
                   <div className="space-y-1">
                     {title ? (
-                      <h2 className="font-heading text-lg font-semibold text-[var(--ea-ink)]">{title}</h2>
+                      <h2 id={titleId} className="font-heading text-lg font-semibold text-[var(--ea-ink)]">{title}</h2>
                     ) : null}
                     {description ? (
-                      <p className="text-xs text-[var(--ea-ink-muted)]">{description}</p>
+                      <p id={descId} className="text-xs text-[var(--ea-ink-muted)]">{description}</p>
                     ) : null}
                   </div>
                   <IconButton

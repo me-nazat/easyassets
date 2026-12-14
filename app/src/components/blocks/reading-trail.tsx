@@ -75,7 +75,7 @@ export function ReadingTrailBlock({
                 className={cn(
                   "ea-focus-outline rounded-[var(--radius-pill)] px-3 py-1 text-xs font-semibold transition-colors",
                   isCurrent
-                    ? "bg-primary text-white"
+                    ? "bg-[var(--ea-gold)] text-[var(--ea-accent-ink)]"
                     : "text-[var(--ea-ink-secondary)] hover:bg-[var(--ea-surface-hover)] hover:text-[var(--ea-ink)]"
                 )}
               >

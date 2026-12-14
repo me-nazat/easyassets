@@ -65,14 +65,68 @@
     "language": "Language",
     "theme": "Theme",
     "dark": "Dark",
-    "light": "Light"
+    "light": "Light",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
   },
   "auth": {
     "signInTitle": "Welcome back to EasyAssets",
     "signInSubtitle": "Sign in to your encrypted personal finance ledger.",
     "registerTitle": "Create your EasyAssets vault",
     "registerSubtitle": "Start tracking every asset, budget, and goal with BDT-first precision.",
-    "continueGuest": "Continue in guest preview"
+    "continueGuest": "Continue in guest preview",
+    "signInTagline": "A calm room for the numbers that shape your life.",
+    "registerTagline": "Begin with a blank ledger. Keep every number legible.",
+    "vaultUnlockedTitle": "Vault unlocked",
+    "vaultUnlockedSubtitle": "Opening your financial command center...",
+    "vaultCreatedTitle": "Vault created & encrypted",
+    "vaultCreatedSubtitle": "Initializing your base workspace...",
+    "newToEasyAssets": "New to EasyAssets?",
+    "createAccount": "Create an account",
+    "alreadyHaveAccount": "Already have an account?",
+    "signInLink": "Sign in",
+    "emailLabel": "Email address",
+    "emailPlaceholder": "you@domain.com",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "totpLabel": "2FA / Recovery Code",
+    "totpPlaceholder": "123456 or XXXX-XXXX",
+    "rememberSession": "Keep session active for 30 days",
+    "signInAction": "Sign in",
+    "verifySignIn": "Verify & Sign in",
+    "unlockedLabel": "Unlocked",
+    "or": "or",
+    "passkeySignIn": "Sign in with Passkey",
+    "guestPreview": "Guest preview",
+    "guestPreviewBody": "Explore the full workspace with seeded demo data — nothing is written to a real ledger.",
+    "fillDemo": "Fill seeded demo",
+    "demoFilled": "Demo credentials filled — click Sign in to explore.",
+    "signInToast": "Signed in to EasyAssets",
+    "passkeyToast": "Verified with passkey",
+    "vaultCreatedToast": "EasyAssets vault created",
+    "fullNameLabel": "Full name",
+    "fullNamePlaceholder": "Amina Rahman",
+    "registerEmailPlaceholder": "amina@domain.com",
+    "passwordHelper": "Minimum 8 characters. Protected with bcrypt cost 12.",
+    "newPasswordPlaceholder": "Create a strong password",
+    "baseCurrency": "Base currency",
+    "localeLabel": "Locale",
+    "createVaultAction": "Create EasyAssets Vault",
+    "createdLabel": "Created",
+    "notReady": "Not ready to commit?",
+    "notReadyBody": "Open a guest workspace with seeded data first.",
+    "chipEncryption": "Vault-grade encryption",
+    "chipPasskeys": "Passkeys + TOTP",
+    "chipZeroTrackers": "Zero trackers",
+    "errorTotpRequired": "Enter your 6-digit authenticator code or recovery code.",
+    "errorSignIn": "Could not sign in.",
+    "errorPasskey": "Passkey sign-in failed.",
+    "errorRegister": "Could not create account.",
+    "methodPassword": "Password",
+    "methodPasskey": "Passkey",
+    "methodTotpStep": "2FA Check",
+    "passkeyHint": "Use Face ID, Touch ID, Windows Hello, or a hardware FIDO2 security key bound to your vault.",
+    "backToPassword": "Back to password"
   },
   "settings": {
     "title": "Settings & Security",
@@ -113,6 +167,7 @@
     "navWorkflow": "How It Works",
     "navPricing": "Pricing",
     "navNumbers": "Architecture",
+    "navScale": "Scale",
     "navSecurity": "Security",
     "pricingEyebrow": "Transparent Plans",
     "pricingHeadline": "Real value in Taka, zero lock-in.",
@@ -132,6 +187,12 @@
     "heroPrimaryAuthCta": "Open Dashboard",
     "heroSecondaryCta": "See How It Works",
     "heroProofLine": "Free forever · BDT-first · Your keys, your data",
+    "heroSettlement": "Settlement",
+    "heroSettlementValue": "BDT + 9 FX",
+    "heroCustody": "Custody",
+    "heroCustodyValue": "Zero Trackers",
+    "heroAccess": "Access",
+    "heroAccessValue": "Passkeys + 2FA",
     "heroChipRate": "Savings rate 32%",
     "heroChipSaved": "৳ 12,400 saved this month",
     "proofLabel": "Native BDT (৳) accounting paired with live FX across 10 major household & remittance currencies.",
@@ -140,6 +201,10 @@
     "bentoHeadlineAccent": "decisions.",
     "bentoSub": "Every module shares unified balance-sheet accounting, live multi-currency rates, and private vault storage.",
     "numbersEyebrow": "Platform Footprint",
+    "numbersHeadline": "Engineered as one verifiable system.",
+    "numbersBody": "Every chart, forecast band, and settlement equation is backed by deterministic minor-unit arithmetic.",
+    "blocksLinkLabel": "Explore 41 interactive UI blocks",
+    "blocksLinkDescription": "Inspect live props playground and TSX snippets.",
     "numbersModulesLabel": "Workspace Modules",
     "numbersModulesHint": "Budgeting, My Month, FIRE, trips & security under one roof",
     "numbersCurrenciesLabel": "Supported Currencies",
@@ -155,7 +220,41 @@
     "ctaSub": "Start in English or বাংলা with BDT (৳) defaults, passkey authentication, and instant Excel or PDF audit exports.",
     "ctaSecurityNote": "Passkeys · 2FA · AES-256-GCM · Bring your own AI key",
     "footerCopy": "© 2026 EasyAssets. Every asset. Every decision.",
-    "footerStatus": "All systems operational"
+    "footerStatus": "All systems operational",
+    "footerPlatform": "Platform",
+    "footerPlanning": "Planning",
+    "footerCollaboration": "Collaboration",
+    "footerCraft": "Security & Craft",
+    "footerSettings": "Settings & 2FA",
+    "footerBlocks": "Block Catalogue",
+    "footerCreateVault": "Create Vault",
+    "footerUpdates": "Release Notes & Product Updates",
+    "footerSubscribe": "Subscribe",
+    "footerEmailAria": "Email for changelog updates",
+    "footerEmailPlaceholder": "you@domain.com",
+    "footerSubscribedTitle": "Subscribed",
+    "footerSubscribedBody": "Release notes & changelog dispatches active.",
+    "footerInvalidEmail": "Enter a valid email address",
+    "footerSubscribedToast": "Subscribed to EasyAssets release notes",
+    "storyEyebrow": "Live workspace",
+    "storyHeadlinePrefix": "One calm surface for every",
+    "storyHeadlineAccent": "financial decision",
+    "storySub": "Watch the workspace change shape as your money moves — from net worth and envelopes to FIRE, shared trips and guided coaching.",
+    "storyStepNetWorth": "Net worth",
+    "storyStepBudgets": "Envelopes",
+    "storyStepFire": "FIRE",
+    "storyStepTrips": "Trips",
+    "storyStepCoach": "AI coach",
+    "storyNetWorthTitle": "Your position, in one quiet line",
+    "storyNetWorthBody": "Assets, liabilities and hourly FX resolve into a single trajectory you can actually read.",
+    "storyBudgetsTitle": "Envelopes that breathe with the month",
+    "storyBudgetsBody": "Category caps, rollover and pace alerts stay visible without turning the page into a spreadsheet.",
+    "storyFireTitle": "See the finish line before you commit",
+    "storyFireBody": "Model contribution pace, inflation and withdrawal bands, then keep the milestone in view.",
+    "storyTripsTitle": "Shared money without shared chaos",
+    "storyTripsBody": "Trip pools, split rules and settlement paths show exactly where every Taka travels.",
+    "storyCoachTitle": "Advice tied to your real ledger",
+    "storyCoachBody": "Ask in plain language and get answers grounded in your categories, pace and health pillars — with confirmation before any write."
   },
   "dashboard": {
     "heroNetWorth": "Total Net Worth",
@@ -246,44 +345,161 @@
     "linkLabel": "Inspect full audit ledger"
   },
   "meta": {
-    "home": { "title": "EasyAssets · Personal Finance & Wealth Workspace", "description": "Track BDT and multi-currency accounts, budgets, monthly cash flow, savings goals, and collaborative trip expenses in one encrypted workspace." },
-    "blocks": { "title": "Block Catalogue", "description": "Interactive UI block showcase, copy-paste TSX snippets, and built-in props playground for EasyAssets." },
-    "motionLab": { "title": "Motion Lab", "description": "Nineteen principled animation and micro-interaction studies engineered for 60 fps fluidity." },
-    "login": { "title": "Sign In", "description": "Sign in with password, TOTP 2FA, or FIDO2 passkey to your encrypted EasyAssets vault." },
-    "register": { "title": "Create Vault", "description": "Create your BDT-first personal finance vault with zero external telemetry." },
-    "snapshot": { "title": "Shared Snapshot", "description": "Read-only 30-day financial health and allocation snapshot card." },
-    "accounts": { "title": "Accounts", "description": "Manage bank accounts, bKash and Nagad mobile wallets, cards, and liquid cash balances." },
-    "achievements": { "title": "Milestones", "description": "Track financial habits, savings streaks, and verified resilience milestones." },
-    "analytics": { "title": "Analytics", "description": "Cash-flow Sankey routing, 5-pillar Financial Health, monthly calendar heatmap, spending trends, and benchmark targets." },
-    "automationRules": { "title": "Automation Rules", "description": "Configure automatic transaction matching and rule-based category tagging." },
-    "bankImport": { "title": "Bank CSV Import", "description": "Import and deduplicate Bangladeshi bank and mobile wallet statements safely." },
-    "benchmarks": { "title": "Benchmarks", "description": "Compare monthly savings ratios, emergency runway, and debt targets against your goals." },
-    "billSplit": { "title": "Bill Splitter", "description": "Split shared bills evenly or by custom BDT shares with instant settlement tracking." },
-    "budget": { "title": "Budgets & Guardrails", "description": "Configure category spending limits, monthly rollover rules, and overrun alerts." },
-    "chat": { "title": "AI Coach", "description": "Ask your private Gemini or OpenRouter financial assistant about cash flow and savings." },
-    "dashboard": { "title": "Dashboard", "description": "Consolidated BDT and multi-FX net worth, monthly cash velocity, budgets, and insights." },
-    "debts": { "title": "Debt Payoff Planner", "description": "Simulate Debt Avalanche and Snowball payoff schedules to save interest in Taka." },
-    "documents": { "title": "Document Vault", "description": "Browse encrypted receipts, attachments, and searchable proof documents." },
-    "fire": { "title": "FIRE Planner", "description": "Model financial independence timelines, safe withdrawal rates, and corpus targets." },
-    "forecast": { "title": "What-If Forecast", "description": "Simulate income shifts, monthly burn adjustments, and compounding net worth bands." },
-    "goals": { "title": "Savings Goals", "description": "Create wealth reserves, track progress rings, and automate recurring deposits." },
-    "history": { "title": "Activity History", "description": "Inspect audit logs for ledger edits, security sessions, and rule executions." },
-    "household": { "title": "Household Space", "description": "Share family or flatmate budgets and settle shared recurring household bills." },
-    "investments": { "title": "Investments", "description": "Track equities, DPS certificates, Sanchaypatra, and fixed-income allocations." },
-    "myMonth": { "title": "My Month", "description": "Inspect daily inflows and outflows in a calendar matrix and edit entries directly." },
-    "networth": { "title": "Net Worth", "description": "Track assets, liabilities, liquidity composition, and long-term balance sheet delta." },
-    "notifications": { "title": "Notifications", "description": "Review budget threshold alerts, passkey events, and settlement reminders." },
-    "overview": { "title": "Overview", "description": "Five-pillar Financial Health score, cash flow Sankey, and prioritized monthly actions." },
-    "recurring": { "title": "Subscriptions", "description": "Detect recurring monthly bills, utility mandates, and SaaS commitments." },
-    "reports": { "title": "Reports Studio", "description": "Build live financial statements, branded PDF reports, styled Excel workbooks, and PNG cards." },
-    "settings": { "title": "Settings & Security", "description": "Manage profile preferences, BDT currency base, Bangla locale, passkeys, and 2FA." },
-    "taxCenter": { "title": "Tax Center", "description": "Log deductible rebates, investments, and export annual tax schedule statements." },
-    "tours": { "title": "Trip Budgets", "description": "Manage group travel pools, shared settlements, and itinerary expenses." },
-    "toursNew": { "title": "New Trip", "description": "Launch a collaborative trip expense workspace with instant share invite links." },
-    "toursJoin": { "title": "Join Trip", "description": "Link your participant seat to a shared group trip budget." },
-    "toursDetail": { "title": "Trip Workspace", "description": "Review shared trip balances, checklists, and member settlements." },
-    "txDetail": { "title": "Receipt Attachment", "description": "View uploaded receipt image or document attached to a ledger entry." },
-    "transactions": { "title": "Transactions", "description": "Search, filter, scan receipts, bulk edit, and export your full BDT ledger." },
-    "wealthGoals": { "title": "Wealth Goals", "description": "Set target reserves and compound monthly milestones toward financial freedom." }
+    "home": {
+      "title": "EasyAssets · Personal Finance & Wealth Workspace",
+      "description": "Track BDT and multi-currency accounts, budgets, monthly cash flow, savings goals, and collaborative trip expenses in one encrypted workspace."
+    },
+    "blocks": {
+      "title": "Block Catalogue",
+      "description": "Interactive UI block showcase, copy-paste TSX snippets, and built-in props playground for EasyAssets."
+    },
+    "motionLab": {
+      "title": "Motion Lab",
+      "description": "Nineteen principled animation and micro-interaction studies engineered for 60 fps fluidity."
+    },
+    "login": {
+      "title": "Sign In",
+      "description": "Sign in with password, TOTP 2FA, or FIDO2 passkey to your encrypted EasyAssets vault."
+    },
+    "register": {
+      "title": "Create Vault",
+      "description": "Create your BDT-first personal finance vault with zero external telemetry."
+    },
+    "snapshot": {
+      "title": "Shared Snapshot",
+      "description": "Read-only 30-day financial health and allocation snapshot card."
+    },
+    "accounts": {
+      "title": "Accounts",
+      "description": "Manage bank accounts, bKash and Nagad mobile wallets, cards, and liquid cash balances."
+    },
+    "achievements": {
+      "title": "Milestones",
+      "description": "Track financial habits, savings streaks, and verified resilience milestones."
+    },
+    "analytics": {
+      "title": "Analytics",
+      "description": "Cash-flow Sankey routing, 5-pillar Financial Health, monthly calendar heatmap, spending trends, and benchmark targets."
+    },
+    "automationRules": {
+      "title": "Automation Rules",
+      "description": "Configure automatic transaction matching and rule-based category tagging."
+    },
+    "bankImport": {
+      "title": "Bank CSV Import",
+      "description": "Import and deduplicate Bangladeshi bank and mobile wallet statements safely."
+    },
+    "benchmarks": {
+      "title": "Benchmarks",
+      "description": "Compare monthly savings ratios, emergency runway, and debt targets against your goals."
+    },
+    "billSplit": {
+      "title": "Bill Splitter",
+      "description": "Split shared bills evenly or by custom BDT shares with instant settlement tracking."
+    },
+    "budget": {
+      "title": "Budgets & Guardrails",
+      "description": "Configure category spending limits, monthly rollover rules, and overrun alerts."
+    },
+    "chat": {
+      "title": "AI Coach",
+      "description": "Ask your private Gemini or OpenRouter financial assistant about cash flow and savings."
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "description": "Consolidated BDT and multi-FX net worth, monthly cash velocity, budgets, and insights."
+    },
+    "debts": {
+      "title": "Debt Payoff Planner",
+      "description": "Simulate Debt Avalanche and Snowball payoff schedules to save interest in Taka."
+    },
+    "documents": {
+      "title": "Document Vault",
+      "description": "Browse encrypted receipts, attachments, and searchable proof documents."
+    },
+    "fire": {
+      "title": "FIRE Planner",
+      "description": "Model financial independence timelines, safe withdrawal rates, and corpus targets."
+    },
+    "forecast": {
+      "title": "What-If Forecast",
+      "description": "Simulate income shifts, monthly burn adjustments, and compounding net worth bands."
+    },
+    "goals": {
+      "title": "Savings Goals",
+      "description": "Create wealth reserves, track progress rings, and automate recurring deposits."
+    },
+    "history": {
+      "title": "Activity History",
+      "description": "Inspect audit logs for ledger edits, security sessions, and rule executions."
+    },
+    "household": {
+      "title": "Household Space",
+      "description": "Share family or flatmate budgets and settle shared recurring household bills."
+    },
+    "investments": {
+      "title": "Investments",
+      "description": "Track equities, DPS certificates, Sanchaypatra, and fixed-income allocations."
+    },
+    "myMonth": {
+      "title": "My Month",
+      "description": "Inspect daily inflows and outflows in a calendar matrix and edit entries directly."
+    },
+    "networth": {
+      "title": "Net Worth",
+      "description": "Track assets, liabilities, liquidity composition, and long-term balance sheet delta."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "description": "Review budget threshold alerts, passkey events, and settlement reminders."
+    },
+    "overview": {
+      "title": "Overview",
+      "description": "Five-pillar Financial Health score, cash flow Sankey, and prioritized monthly actions."
+    },
+    "recurring": {
+      "title": "Subscriptions",
+      "description": "Detect recurring monthly bills, utility mandates, and SaaS commitments."
+    },
+    "reports": {
+      "title": "Reports Studio",
+      "description": "Build live financial statements, branded PDF reports, styled Excel workbooks, and PNG cards."
+    },
+    "settings": {
+      "title": "Settings & Security",
+      "description": "Manage profile preferences, BDT currency base, Bangla locale, passkeys, and 2FA."
+    },
+    "taxCenter": {
+      "title": "Tax Center",
+      "description": "Log deductible rebates, investments, and export annual tax schedule statements."
+    },
+    "tours": {
+      "title": "Trip Budgets",
+      "description": "Manage group travel pools, shared settlements, and itinerary expenses."
+    },
+    "toursNew": {
+      "title": "New Trip",
+      "description": "Launch a collaborative trip expense workspace with instant share invite links."
+    },
+    "toursJoin": {
+      "title": "Join Trip",
+      "description": "Link your participant seat to a shared group trip budget."
+    },
+    "toursDetail": {
+      "title": "Trip Workspace",
+      "description": "Review shared trip balances, checklists, and member settlements."
+    },
+    "txDetail": {
+      "title": "Receipt Attachment",
+      "description": "View uploaded receipt image or document attached to a ledger entry."
+    },
+    "transactions": {
+      "title": "Transactions",
+      "description": "Search, filter, scan receipts, bulk edit, and export your full BDT ledger."
+    },
+    "wealthGoals": {
+      "title": "Wealth Goals",
+      "description": "Set target reserves and compound monthly milestones toward financial freedom."
+    }
   }
 }

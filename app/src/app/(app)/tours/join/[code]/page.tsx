@@ -68,7 +68,7 @@ export default function JoinTourPage() {
                 />
                 <AnticipationButton
                   onAction={() => void handleJoin()}
-                  className="inline-flex h-11 w-full items-center justify-center rounded-[var(--radius-control)] bg-primary px-4 text-sm font-semibold text-white hover:opacity-95"
+                  className="ea-btn-primary inline-flex h-11 w-full items-center justify-center px-4 text-sm"
                 >
                   Link Account &amp; Open Trip
                 </AnticipationButton>

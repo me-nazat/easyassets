@@ -52,7 +52,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             ? "opacity-55 cursor-not-allowed bg-[var(--ea-surface-sunken)]"
             : "hover:border-[var(--ea-border-strong)] active:border-[var(--ea-border-interactive)]",
           error
-            ? "border-accent-rose focus-within:border-accent-rose focus-within:!shadow-[0_0_0_3px_rgba(217,38,84,0.22)]"
+            ? "border-accent-rose focus-within:border-accent-rose focus-within:!shadow-[0_0_0_3px_var(--ea-error-ring)]"
             : "border-[var(--ea-border)] focus-within:border-[var(--ea-border-interactive)]"
         )}
       >
@@ -76,7 +76,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           {...rest}
         >
           {options.map((opt) => (
-            <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+            <option
+              key={opt.value}
+              value={opt.value}
+              disabled={opt.disabled}
+              className="bg-[var(--ea-surface)] text-[var(--ea-ink)]"
+            >
               {opt.label}
             </option>
           ))}
