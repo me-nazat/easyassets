@@ -776,7 +776,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ) : (
               <Link
                 href="/login"
-                className="ea-focus-outline ea-btn-primary flex w-full h-10 items-center justify-center rounded-[var(--radius-control)] px-3 text-xs font-semibold transition-all duration-[var(--duration-hover)]"
+                className="ea-focus-outline ea-btn-secondary flex w-full h-9 items-center justify-center rounded-[var(--radius-control)] px-3 text-xs font-semibold transition-all duration-[var(--duration-hover)]"
               >
                 {collapsed ? "In" : t("landing.signIn")}
               </Link>
@@ -1049,7 +1049,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <Link
                             href="/login"
                             onClick={() => setAvatarOpen(false)}
-                            className="ea-focus-outline ea-btn-primary flex w-full items-center justify-center rounded-[var(--radius-control)] py-2 text-xs font-semibold transition-all duration-[var(--duration-hover)]"
+                            className="ea-focus-outline ea-btn-secondary flex w-full items-center justify-center rounded-[var(--radius-control)] py-2 text-xs font-semibold transition-all duration-[var(--duration-hover)]"
                           >
                             {t("landing.signIn")}
                           </Link>

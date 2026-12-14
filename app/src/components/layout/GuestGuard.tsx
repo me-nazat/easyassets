@@ -18,9 +18,9 @@ export function GuestGuard({
   if (user) return <>{children}</>;
 
   return (
-    <div className="ea-surface rounded-[var(--ea-radius-lg)] p-5 flex flex-wrap items-center justify-between gap-4 border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)]">
+    <div className="ea-surface rounded-[var(--ea-radius-lg)] px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-gold-border)] bg-[var(--ea-surface)] text-[var(--ea-primary-text)]">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--ea-gold-border)] bg-[var(--ea-gold-soft)] text-[var(--ea-primary-text)]">
           <MaterialIcon name="lock" size={16} />
         </span>
         <div>
@@ -39,7 +39,7 @@ export function GuestGuard({
           </Button>
         </Link>
         <Link href="/register">
-          <Button size="sm">Create vault</Button>
+          <Button size="sm" variant="secondary">Create vault</Button>
         </Link>
       </div>
     </div>

@@ -39,14 +39,14 @@ function AuthGoldArt({ tagline }: { tagline: string }) {
       <svg viewBox="0 0 420 520" className="relative z-10 h-full w-full" aria-hidden="true">
         <defs>
           <linearGradient id={washId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="var(--ea-gold-300)" stopOpacity="0.28" />
-            <stop offset="55%" stopColor="var(--ea-gold-500)" stopOpacity="0.10" />
-            <stop offset="100%" stopColor="var(--ea-positive)" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="var(--ea-gold-bright)" stopOpacity="0.20" />
+            <stop offset="60%" stopColor="var(--ea-gold)" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="var(--ea-gold)" stopOpacity="0.01" />
           </linearGradient>
-          <linearGradient id={edgeId} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="var(--ea-gold)" />
-            <stop offset="70%" stopColor="var(--ea-gold-700)" />
-            <stop offset="100%" stopColor="var(--ea-positive)" />
+          <linearGradient id={edgeId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="var(--ea-gold-bright)" />
+            <stop offset="52%" stopColor="var(--ea-gold)" />
+            <stop offset="100%" stopColor="var(--ea-primary-text)" />
           </linearGradient>
         </defs>
 
@@ -133,7 +133,8 @@ function AuthGoldArt({ tagline }: { tagline: string }) {
         <motion.path
           d="M 74 398 C 132 376, 172 384, 210 368 C 248 352, 294 358, 346 334"
           fill="none"
-          stroke="var(--ea-positive)"
+          stroke="var(--ea-gold)"
+          strokeOpacity="0.45"
           strokeWidth="1"
           strokeDasharray="2 8"
           {...draw(0.72)}
@@ -187,10 +188,10 @@ export function AuthShell({
       <div aria-hidden="true" className="ea-drafting-grid pointer-events-none absolute inset-0 z-0 opacity-60" />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 z-0 h-96 w-[44rem] -translate-x-1/2 rounded-full"
+        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[420px]"
         style={{
           background:
-            "radial-gradient(circle, var(--ea-spotlight-color) 0%, var(--ea-gold-soft) 54%, transparent 76%)",
+            "radial-gradient(ellipse 85% 75% at 50% 0%, var(--ea-spotlight-color) 0%, transparent 72%)",
         }}
       />
 

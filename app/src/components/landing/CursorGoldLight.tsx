@@ -78,10 +78,10 @@ export function CursorGoldLight() {
       ref={lightRef}
       aria-hidden="true"
       data-ambient="cursor-gold-light"
-      className="pointer-events-none fixed left-0 top-0 z-[2] -ml-[230px] -mt-[230px] h-[460px] w-[460px] rounded-full opacity-80 will-change-transform"
+      className="pointer-events-none fixed left-0 top-0 z-[2] -ml-[230px] -mt-[230px] h-[460px] w-[460px] rounded-full opacity-50 will-change-transform"
       style={{
         background:
-          "radial-gradient(circle, rgba(232,211,160,0.16) 0%, rgba(194,155,75,0.07) 38%, transparent 70%)",
+          "radial-gradient(circle, rgba(226,201,138,0.14) 0%, rgba(182,141,64,0.04) 42%, transparent 72%)",
       }}
     />
   );

@@ -72,7 +72,7 @@ export function Toggle({
           "ea-focus-outline ea-hit-expand group relative inline-flex h-7 w-12 shrink-0 items-center rounded-[var(--radius-pill)] border transition-[background-color,border-color,box-shadow] duration-[var(--duration-hover)] cursor-pointer px-1",
           "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none",
           checked
-            ? "bg-[var(--ea-ink)] border-[var(--ea-ink)] shadow-[inset_0_1px_0_rgba(255,254,250,0.14),var(--ea-shadow-thumb)] dark:shadow-[inset_0_1px_0_rgba(232,211,160,0.16),var(--ea-shadow-thumb)]"
+            ? "bg-[var(--ea-gold)] border-[var(--ea-gold)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_3px_rgba(20,18,14,0.12)]"
             : "bg-[var(--ea-surface-sunken)] border-[var(--ea-border-strong)] hover:border-[var(--ea-border-interactive)]"
         )}
       >

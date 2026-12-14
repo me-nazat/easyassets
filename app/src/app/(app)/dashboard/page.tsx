@@ -279,7 +279,7 @@ export default function DashboardPage() {
                     />
                   </div>
                   <div className="flex items-center gap-2">
-                    <Button size="sm" sheen onClick={() => vm.setQuickAddOpen(true)} leftIcon={<AppIcon name="add" size={16} />}>
+                    <Button size="sm" variant="secondary" onClick={() => vm.setQuickAddOpen(true)} leftIcon={<AppIcon name="add" size={16} />}>
                       Quick Add
                     </Button>
                     <Link
@@ -297,9 +297,9 @@ export default function DashboardPage() {
         </motion.div>
 
         <div className="grid grid-cols-1 gap-[var(--space-4)] sm:grid-cols-3">
-          <StatCard compact label={vm.t("dashboard.kpiIncome")} value={vm.summary.monthlyIncome} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.incomePct)} deltaTone={vm.incSem.tone} deltaArrow={vm.incSem.arrow} deltaTitle={vm.incSem.title} iconTone="emerald" icon={<AppIcon name="trending_up" size={16} />} sparkline={vm.summary.sparklines.income} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.income.length)} sparklineTone="emerald" />
-          <StatCard compact label={vm.t("dashboard.kpiExpense")} value={vm.summary.monthlyExpense} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.expensePct)} deltaTone={vm.expSem.tone} deltaArrow={vm.expSem.arrow} deltaTitle={vm.expSem.title} iconTone="rose" icon={<AppIcon name="credit_card" size={16} />} sparkline={vm.summary.sparklines.expense} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.expense.length)} sparklineTone="rose" />
-          <StatCard compact label={vm.t("dashboard.heroNetWorth")} value={vm.summary.netWorth} currency={vm.activeCurrency} delta={`${vm.summary.deltas.netWorthPct >= 0 ? "+" : ""}${vm.summary.deltas.netWorthPct}% ${vm.t("dashboard.heroDeltaHint")}`} deltaTone={vm.nwSem.tone} deltaArrow={vm.nwSem.arrow} deltaTitle={vm.nwSem.title} iconTone="primary" icon={<AppIcon name="account_balance" size={16} />} sparkline={vm.summary.sparklines.netWorth} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.netWorth.length)} sparklineTone={vm.nwSem.tone === "rose" ? "rose" : "emerald"} />
+          <StatCard label={vm.t("dashboard.kpiIncome")} value={vm.summary.monthlyIncome} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.incomePct)} deltaTone={vm.incSem.tone} deltaArrow={vm.incSem.arrow} deltaTitle={vm.incSem.title} iconTone="emerald" icon={<AppIcon name="trending_up" size={16} />} sparkline={vm.summary.sparklines.income} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.income.length)} sparklineTone="emerald" />
+          <StatCard label={vm.t("dashboard.kpiExpense")} value={vm.summary.monthlyExpense} currency={vm.activeCurrency} delta={vm.formatDelta(vm.summary.deltas.expensePct)} deltaTone={vm.expSem.tone} deltaArrow={vm.expSem.arrow} deltaTitle={vm.expSem.title} iconTone="rose" icon={<AppIcon name="credit_card" size={16} />} sparkline={vm.summary.sparklines.expense} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.expense.length)} sparklineTone="rose" />
+          <StatCard label={vm.t("dashboard.heroNetWorth")} value={vm.summary.netWorth} currency={vm.activeCurrency} delta={`${vm.summary.deltas.netWorthPct >= 0 ? "+" : ""}${vm.summary.deltas.netWorthPct}% ${vm.t("dashboard.heroDeltaHint")}`} deltaTone={vm.nwSem.tone} deltaArrow={vm.nwSem.arrow} deltaTitle={vm.nwSem.title} iconTone="primary" icon={<AppIcon name="account_balance" size={16} />} sparkline={vm.summary.sparklines.netWorth} sparklineLabels={vm.trendLabels.slice(-vm.summary.sparklines.netWorth.length)} sparklineTone={vm.nwSem.tone === "rose" ? "rose" : "emerald"} />
         </div>
       </PageSection>
     ),

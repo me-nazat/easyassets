@@ -174,9 +174,7 @@ export default function LandingPage() {
         style={enabled ? { y: vm.auroraY } : undefined}
         className="ea-aurora pointer-events-none absolute inset-x-0 top-0 z-0 h-[920px] overflow-hidden dark:opacity-45"
       >
-        <div className="absolute -top-48 left-[-8%] h-[480px] w-[520px] rounded-full bg-[radial-gradient(circle,rgba(194,155,75,0.14)_0%,rgba(232,211,160,0.06)_48%,transparent_72%)]" />
-        <div className="absolute top-[12%] right-[-10%] h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle,rgba(46,107,79,0.06)_0%,transparent_70%)]" />
-        <div className="absolute bottom-[-12%] left-[22%] h-[360px] w-[560px] rounded-full bg-[radial-gradient(circle,rgba(194,155,75,0.09)_0%,transparent_70%)]" />
+        <div className="absolute -top-32 inset-x-0 h-[620px] bg-[radial-gradient(ellipse_75%_60%_at_50%_0%,rgba(226,201,138,0.12)_0%,transparent_72%)]" />
       </motion.div>
 
       <LandingHeader

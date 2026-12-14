@@ -6,31 +6,31 @@
  */
 
 export const THEME_COLORS = {
-  dark: "#0E0C09",
-  darkSunken: "#0B0907",
-  darkSurface: "#16130E",
-  darkRaised: "#1E1A13",
-  darkElevated: "#241F16",
-  light: "#FBF8F1",
+  dark: "#0A0908",
+  darkSunken: "#070605",
+  darkSurface: "#12110F",
+  darkRaised: "#1A1815",
+  darkElevated: "#221F1B",
+  light: "#FAF9F6",
   primary: "#6F4E12",
-  espresso: "#14110C",
-  gold: "#C29B4B",
-  champagne: "#D9B56A",
-  emerald: "#2E6B4F",
-  emeraldLight: "#2E6B4F",
-  amber: "#7A4A00",
-  rose: "#8A4B2A",
+  espresso: "#14120F",
+  gold: "#B68D40",
+  champagne: "#D4B26A",
+  emerald: "#275D45",
+  emeraldLight: "#275D45",
+  amber: "#855A10",
+  rose: "#94422C",
 } as const;
 
 export const CTA_TOKENS = {
   light: {
-    gradient: "linear-gradient(135deg, #F1DFAE, #D4AF61 45%, #B38A3A 70%, #E9CF8C)",
-    ink: "#1C1A15",
-    topHighlight: "rgba(255, 255, 255, 0.62)",
+    gradient: "linear-gradient(135deg, #EAD6A4 0%, #D4B46E 48%, #BC964B 100%)",
+    ink: "#171410",
+    topHighlight: "rgba(255, 255, 255, 0.40)",
   },
   dark: {
-    gradient: "linear-gradient(135deg, #F1DFAE, #D4AF61 45%, #B38A3A 70%, #E9CF8C)",
-    ink: "#14110C",
+    gradient: "linear-gradient(135deg, #EFE0B8 0%, #D9B974 48%, #C09A4E 100%)",
+    ink: "#14120F",
   },
 } as const;
 
